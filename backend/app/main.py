@@ -1,0 +1,56 @@
+"""
+FastAPI application entry point for the Clinical Workflow System.
+Sets up CORS, middleware, routes, and application lifespan events.
+"""
+
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import settings
+from app.api.routes import health, chat
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Handle application startup and shutdown events."""
+    # Startup
+    print(f"Starting {settings.app_name} v{settings.app_version}")
+    print(f"Environment: {settings.app_env}")
+    print(f"High reasoning model: {settings.high_reasoning_model}")
+    print(f"Low reasoning model: {settings.low_reasoning_model}")
+    yield
+    # Shutdown
+    print("Shutting down Clinical Workflow System...")
+
+
+app = FastAPI(
+    title=settings.app_name,
+    version=settings.app_version,
+    description="AI-Orchestrated Autonomous Clinical Workflow System with dual-model routing",
+    lifespan=lifespan,
+)
+
+# CORS middleware - allow all origins in development
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"] if settings.app_debug else [],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Register route modules
+app.include_router(health.router, prefix="/api", tags=["Health"])
+app.include_router(chat.router, prefix="/api", tags=["Chat"])
+
+
+@app.get("/", tags=["Root"])
+async def root():
+    """Root endpoint with system info."""
+    return {
+        "system": settings.app_name,
+        "version": settings.app_version,
+        "status": "operational",
+        "docs": "/docs",
+    }
