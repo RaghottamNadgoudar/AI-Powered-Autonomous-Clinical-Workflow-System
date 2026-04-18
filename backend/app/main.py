@@ -10,18 +10,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.api.routes import health, chat, audit, auth
 from app.api.middleware.audit_middleware import AuditMiddleware
+from app.core.orchestrator.dispatcher import register_agent
+from app.agents.icu_agent import icu_agent
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Handle application startup and shutdown events."""
-    # Startup
+    # Register departmental agents with the dispatcher
+    register_agent("icu", icu_agent)
+
     print(f"Starting {settings.app_name} v{settings.app_version}")
     print(f"Environment: {settings.app_env}")
     print(f"High reasoning model: {settings.high_reasoning_model}")
-    print(f"Low reasoning model: {settings.low_reasoning_model}")
+    print(f"Low reasoning model:  {settings.low_reasoning_model}")
+    print(f"Agents registered:    icu")
     yield
-    # Shutdown
     print("Shutting down Clinical Workflow System...")
 
 
