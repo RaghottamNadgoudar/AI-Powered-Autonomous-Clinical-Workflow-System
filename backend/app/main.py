@@ -8,7 +8,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.api.routes import health, chat
+from app.api.routes import health, chat, audit
+from app.api.middleware.audit_middleware import AuditMiddleware
 
 
 @asynccontextmanager
@@ -40,9 +41,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Audit middleware — logs every API request to immutable trail
+app.add_middleware(AuditMiddleware)
+
 # Register route modules
 app.include_router(health.router, prefix="/api", tags=["Health"])
 app.include_router(chat.router, prefix="/api", tags=["Chat"])
+app.include_router(audit.router, prefix="/api", tags=["Audit"])
 
 
 @app.get("/", tags=["Root"])

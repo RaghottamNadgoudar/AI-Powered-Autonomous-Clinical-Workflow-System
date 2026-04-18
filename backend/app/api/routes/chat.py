@@ -10,6 +10,8 @@ from typing import Optional
 from datetime import datetime, timezone
 
 from app.core.llm.router import intent_router
+from app.services.audit_logger import audit_logger
+from app.models.audit import EventType, AuditLogCreate
 
 router = APIRouter()
 
@@ -51,6 +53,19 @@ async def chat(request: ChatRequest):
         llm_response = await intent_router.route_query(
             query=request.message,
             force_tier=request.force_tier,
+        )
+
+        # Log this LLM call to the audit trail
+        await audit_logger.log_llm_call(
+            action=f"Chat query routed to {llm_response.tier}",
+            model_used=llm_response.model,
+            model_tier=llm_response.tier,
+            latency_ms=llm_response.latency_ms,
+            details={
+                "complexity_score": classification["complexity_score"],
+                "tokens_used": llm_response.usage,
+                "message_length": len(request.message),
+            },
         )
 
         return ChatResponse(
