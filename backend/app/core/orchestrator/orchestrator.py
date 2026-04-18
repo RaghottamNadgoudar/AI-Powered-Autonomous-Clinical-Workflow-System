@@ -1,0 +1,217 @@
+"""
+Main Orchestrator — the central brain of the clinical workflow system.
+
+This implements the CORE ORCHESTRATION ENGINE from the system design:
+
+  Lightweight Router (Gemini Flash-Lite) → classifies intent complexity
+       ↓ simple path                         ↓ complex path
+  Rule Engine / Cached Queries        Main Orchestrator (DeepSeek-R1)
+                                              ↓
+                                      Agent Dispatcher
+                                              ↓
+                                  [ICU | ER | Surgery | ...] Agent
+
+DeepSeek-R1 is used for:
+  - Task decomposition (breaking a query into sub-tasks)
+  - Deciding which department agent should handle it
+  - Multi-step workflow planning
+  - Handling retries and fallbacks
+
+Gemini Flash-Lite handles the 80-90% simple path directly.
+"""
+
+import json
+import logging
+from typing import Optional
+
+from app.core.llm.router import intent_router, IntentRouter
+from app.core.orchestrator.dispatcher import dispatch, list_registered_agents
+from app.core.auth.rbac import HospitalRole, has_permission
+from app.models.user import TokenPayload
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+# System prompt for DeepSeek-R1 as the orchestrator brain
+ORCHESTRATOR_SYSTEM_PROMPT = """You are the central AI orchestrator for a hospital clinical workflow system.
+
+Your job is to:
+1. Decompose the user's clinical query into a clear plan
+2. Identify which hospital department should handle this (icu, er, surgery, pharmacy, admin, radiology, lab)
+3. Extract the specific action and key entities from the query
+4. Determine if escalation to a senior role is needed
+
+Respond ONLY in this exact JSON format:
+{
+  "department": "<department name>",
+  "action": "<specific action to take>",
+  "priority": "<low|medium|high|critical>",
+  "requires_escalation": <true|false>,
+  "escalation_reason": "<reason if escalation needed, else null>",
+  "context": {
+    "<key>": "<value>"
+  },
+  "plan_summary": "<one sentence describing what will happen>"
+}
+
+Department options: icu, er, surgery, pharmacy, admin, radiology, lab, hr, finance, compliance
+
+Priority rules:
+- critical: life-threatening, immediate action needed (ICU >85% capacity, sepsis alert, code blue)
+- high: urgent clinical need (new admission, medication interaction, equipment failure)
+- medium: scheduled clinical task (surgery prep, lab review, shift handover)
+- low: administrative task (scheduling, reporting, billing)
+
+Always set requires_escalation=true if priority is critical."""
+
+
+class ClinicalOrchestrator:
+    """
+    Central orchestrator that coordinates the clinical workflow system.
+
+    Flow:
+    1. Gemini Flash-Lite classifies query complexity
+    2. Simple queries (80-90%) go directly to rule/cache layer → fast response
+    3. Complex queries route to DeepSeek-R1 for task decomposition
+    4. DeepSeek-R1 decides which department agent handles the task
+    5. Agent Dispatcher routes to the correct departmental agent
+    6. Result aggregated and returned with full reasoning chain
+    """
+
+    def __init__(self):
+        self.router: IntentRouter = intent_router
+
+    def _check_access(self, user: TokenPayload, department: str) -> bool:
+        """
+        Enforce RBAC before dispatching to an agent.
+        Horizontal isolation: users can only access their own department
+        unless they are CMO or Board level.
+        """
+        if user.role in (HospitalRole.CMO, HospitalRole.BOARD):
+            return True
+        return user.department.value == department
+
+    async def _decompose_with_deepseek(
+        self, query: str, user: TokenPayload
+    ) -> dict:
+        """
+        Use DeepSeek-R1 to decompose a complex query into a structured plan.
+        This is the core orchestration step — DeepSeek-R1 as the planning brain.
+        """
+        context_prompt = (
+            f"User role: {user.role.value}\n"
+            f"User department: {user.department.value}\n"
+            f"Query: {query}\n\n"
+            "Decompose this clinical query into a structured action plan."
+        )
+
+        response = await self.router.route_query(
+            query=context_prompt,
+            messages=[{"role": "user", "content": context_prompt}],
+            force_tier="high_reasoning",  # Always use DeepSeek-R1 for orchestration
+        )
+
+        # Parse the JSON response from DeepSeek-R1
+        try:
+            content = response.content
+            # Strip markdown code fences if present
+            if "```json" in content:
+                content = content.split("```json")[1].split("```")[0].strip()
+            elif "```" in content:
+                content = content.split("```")[1].split("```")[0].strip()
+            return json.loads(content)
+        except (json.JSONDecodeError, IndexError, KeyError):
+            logger.warning(f"Could not parse DeepSeek-R1 JSON response, using fallback")
+            return {
+                "department": user.department.value,
+                "action": query,
+                "priority": "medium",
+                "requires_escalation": False,
+                "escalation_reason": None,
+                "context": {},
+                "plan_summary": f"Processing query: {query[:100]}",
+            }
+
+    async def process(
+        self,
+        query: str,
+        user: TokenPayload,
+        force_complex: bool = False,
+    ) -> dict:
+        """
+        Main entry point — process a clinical workflow request.
+
+        Args:
+            query: The user's clinical query or request.
+            user: JWT payload with role and department context.
+            force_complex: Force DeepSeek-R1 path even for simple queries.
+
+        Returns:
+            Structured response with plan, agent result, and metadata.
+        """
+        # Step 1: Classify complexity using Gemini Flash-Lite
+        classification = self.router.classify_intent(query)
+        is_complex = force_complex or (
+            classification["tier"] == "high_reasoning"
+        )
+
+        # Step 2: Simple path — direct Gemini Flash-Lite response
+        if not is_complex:
+            llm_response = await self.router.route_query(
+                query=query,
+                force_tier="low_reasoning",
+            )
+            return {
+                "path": "simple",
+                "model_used": llm_response.model,
+                "tier": "low_reasoning",
+                "complexity_score": classification["complexity_score"],
+                "response": llm_response.content,
+                "latency_ms": llm_response.latency_ms,
+                "department_dispatched": None,
+                "agent_result": None,
+            }
+
+        # Step 3: Complex path — DeepSeek-R1 decomposes the task
+        plan = await self._decompose_with_deepseek(query, user)
+
+        target_dept = plan.get("department", user.department.value)
+        action = plan.get("action", query)
+        priority = plan.get("priority", "medium")
+
+        # Step 4: RBAC check before dispatching
+        if not self._check_access(user, target_dept):
+            return {
+                "path": "blocked",
+                "error": f"Access denied: your role ({user.role.value}) cannot access the {target_dept} department.",
+                "your_department": user.department.value,
+                "requested_department": target_dept,
+            }
+
+        # Step 5: Dispatch to the appropriate departmental agent
+        task_payload = {
+            "action": action,
+            "priority": priority,
+            "context": plan.get("context", {}),
+            "user_role": user.role.value,
+            "user_department": user.department.value,
+            "requires_escalation": plan.get("requires_escalation", False),
+        }
+
+        agent_result = dispatch(target_dept, task_payload)
+
+        return {
+            "path": "complex",
+            "model_used": settings.high_reasoning_model,
+            "tier": "high_reasoning",
+            "complexity_score": classification["complexity_score"],
+            "plan": plan,
+            "department_dispatched": target_dept,
+            "agent_result": agent_result,
+            "escalated": plan.get("requires_escalation", False),
+            "escalation_reason": plan.get("escalation_reason"),
+        }
+
+
+# Singleton orchestrator instance
+orchestrator = ClinicalOrchestrator()
