@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.api.routes import health, chat, audit, auth
+from app.api.routes import health, chat, audit, auth, orchestrate
 from app.api.middleware.audit_middleware import AuditMiddleware
 from app.core.orchestrator.dispatcher import register_agent
 from app.agents.icu_agent import icu_agent
@@ -52,6 +52,7 @@ app.add_middleware(AuditMiddleware)
 app.include_router(health.router, prefix="/api", tags=["Health"])
 app.include_router(auth.router, prefix="/api", tags=["Auth"])
 app.include_router(chat.router, prefix="/api", tags=["Chat"])
+app.include_router(orchestrate.router, prefix="/api", tags=["Orchestrate"])
 app.include_router(audit.router, prefix="/api", tags=["Audit"])
 
 
