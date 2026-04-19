@@ -89,6 +89,7 @@ export interface OrchestrateResponse {
   agent_result: AgentResult | null;
   escalated: boolean;
   timestamp: string;
+  latency_ms?: number;
   requested_by: { user_id: string; role: string; department: string };
 }
 
