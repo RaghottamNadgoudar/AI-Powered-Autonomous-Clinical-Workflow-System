@@ -158,18 +158,36 @@ export interface ChatResponse {
 // ─── Orchestrator ────────────────────────────────────────────────────────────
 
 export interface OrchestrateRequest {
-  task: string;
-  agent_ids?: string[];
-  context?: Record<string, unknown>;
-  priority?: "low" | "normal" | "high" | "critical";
+  query: string;
+  force_complex?: boolean;
+  first_session?: boolean;
+  session_id?: string;        // For multi-turn HR / DB agent conversations
 }
 
 export interface OrchestrateResponse {
-  task_id: string;
-  status: "queued" | "processing" | "completed" | "failed";
+  // Standard orchestrator fields
+  path?: "simple" | "complex" | "blocked";
+  model_used?: string;
+  tier?: string;
+  complexity_score?: number;
+  response?: string;
+  latency_ms?: number;
+  plan?: { plan_summary?: string; department?: string; action?: string; priority?: string };
+  department_dispatched?: string;
+  agent_result?: Record<string, unknown>;
+  escalated?: boolean;
+  escalation_reason?: string;
+  greeting?: string;
+  timestamp?: string;
+  requested_by?: { user_id: string; role: string; department: string; full_name: string };
+
+  // Conversational flow fields (HR Agent / DB Agent)
+  status?: "success" | "conversation" | "alert" | "error" | "blocked";
+  session_id?: string;
+  stage?: string;
+  message?: string;
   result?: Record<string, unknown>;
-  agents_used?: string[];
-  execution_time_ms?: number;
+  alerts?: string[];
 }
 
 // ─── Health ──────────────────────────────────────────────────────────────────
