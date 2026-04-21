@@ -64,7 +64,7 @@ export default function LandingPage() {
             <Button size="lg" onClick={() => router.push("/login")} className="gap-2">
               Get Started <ArrowRight className="h-4 w-4" />
             </Button>
-            <Button size="lg" variant="outline">
+            <Button size="lg" variant="outline" onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}>
               View Demo
             </Button>
           </div>
@@ -72,7 +72,7 @@ export default function LandingPage() {
       </section>
 
       {/* Features */}
-      <section className="px-6 py-16 border-t border-border/50">
+      <section id="features" className="px-6 py-16 border-t border-border/50">
         <div className="max-w-5xl mx-auto">
           <h2 className="text-2xl font-bold text-center mb-10">Core Capabilities</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
