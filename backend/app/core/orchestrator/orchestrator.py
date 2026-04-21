@@ -39,7 +39,7 @@ ORCHESTRATOR_SYSTEM_PROMPT = """You are the central AI orchestrator for a hospit
 
 Your job is to:
 1. Decompose the user's clinical query into a clear plan
-2. Identify which hospital department should handle this (icu, er, surgery, pharmacy, admin, radiology, lab)
+2. Identify which hospital department should handle this (icu, er, surgery, pharmacy, admin, radiology, lab, hr, finance, db)
 3. Extract the specific action and key entities from the query
 4. Determine if escalation to a senior role is needed
 
@@ -56,13 +56,24 @@ Respond ONLY in this exact JSON format:
   "plan_summary": "<one sentence describing what will happen>"
 }
 
-Department options: icu, er, surgery, pharmacy, admin, radiology, lab, hr, finance, compliance
+Department options:
+- icu, er, surgery, pharmacy, radiology, lab: Clinical operations
+- hr: Staff onboarding, hiring, creating new doctors/nurses/staff (Board only)
+- db: Creating new database agents, connecting to external databases (Admin/Board only)
+- finance: Billing, budget, insurance claims (Board/CMO only)
+- admin: General administrative tasks
+- compliance: Regulatory, audit, quality metrics
 
 Priority rules:
 - critical: life-threatening, immediate action needed (ICU >85% capacity, sepsis alert, code blue)
 - high: urgent clinical need (new admission, medication interaction, equipment failure)
 - medium: scheduled clinical task (surgery prep, lab review, shift handover)
 - low: administrative task (scheduling, reporting, billing)
+
+Special routing rules:
+- If the user wants to create/add/hire/onboard staff → department: "hr"
+- If the user wants to create a new database agent or connect to a database → department: "db"
+- If the user asks about billing, budget, or finance → department: "finance"
 
 Always set requires_escalation=true if priority is critical."""
 
@@ -258,6 +269,17 @@ class ClinicalOrchestrator:
         }
 
         agent_result = dispatch(target_dept, task_payload)
+
+        # If the agent returned a conversation status, bubble it up to the frontend
+        if isinstance(agent_result, dict) and agent_result.get("status") == "conversation":
+            return {
+                "status": "conversation",
+                "session_id": agent_result.get("session_id"),
+                "stage": agent_result.get("stage"),
+                "message": agent_result.get("message"),
+                "department": target_dept,
+                "agent_result": agent_result,
+            }
 
         result = {
             "path": "complex",
