@@ -23,6 +23,7 @@ env/
 htmlcov/
 .tox/
 
+
 # IDE
 .vscode/
 .idea/
@@ -46,3 +47,8 @@ out/
 # Distribution
 *.tar.gz
 *.whl
+
+# Local test scripts and scratch files
+backend/scratch/
+backend/tests/__pycache__/
+*.log
