@@ -32,6 +32,8 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+logger = logging.getLogger(__name__)
+
 # System prompt for DeepSeek-R1 as the orchestrator brain
 ORCHESTRATOR_SYSTEM_PROMPT = """You are the central AI orchestrator for a hospital clinical workflow system.
 
@@ -81,6 +83,41 @@ class ClinicalOrchestrator:
     def __init__(self):
         self.router: IntentRouter = intent_router
 
+    def _build_persona_header(self, user: TokenPayload, constraints: Optional[dict] = None) -> str:
+        """
+        Build a persona header injected into every LLM call for this user.
+        Ensures the AI always knows who it's talking to and what's restricted.
+        """
+        restricted = []
+        custom = ""
+        if constraints:
+            restricted = constraints.get("restricted_departments", [])
+            custom = constraints.get("custom_instructions", "")
+
+        # Also include JWT-embedded restrictions
+        if user.restrictions:
+            restricted = list(set(restricted + user.restrictions))
+
+        header = (
+            f"You are the Personal Clinical AI Agent for {user.full_name}. "
+            f"Address them as 'Hi, {user.full_name.split()[0]}'. "
+            f"They hold the role of '{user.role.value}' in the '{user.department.value}' department. "
+            f"You are authorized to assist with {user.department.value} department data."
+        )
+        if restricted:
+            header += f" You are STRICTLY FORBIDDEN from accessing or discussing: {', '.join(restricted)}."
+        if custom:
+            header += f" Additional instruction: {custom}"
+        return header
+
+    def _get_persona_constraints(self, user: TokenPayload) -> Optional[dict]:
+        """Fetch persona constraints from Supabase for this user."""
+        try:
+            from app.core.auth.jwt_handler import get_persona_constraints
+            return get_persona_constraints(user.sub)
+        except Exception:
+            return None
+
     def _check_access(self, user: TokenPayload, department: str) -> bool:
         """
         Enforce RBAC before dispatching to an agent.
@@ -96,9 +133,13 @@ class ClinicalOrchestrator:
     ) -> dict:
         """
         Use DeepSeek-R1 to decompose a complex query into a structured plan.
-        This is the core orchestration step — DeepSeek-R1 as the planning brain.
+        Injects persona header so the model knows who it's planning for.
         """
+        constraints = self._get_persona_constraints(user)
+        persona_header = self._build_persona_header(user, constraints)
+
         context_prompt = (
+            f"{persona_header}\n\n"
             f"User role: {user.role.value}\n"
             f"User department: {user.department.value}\n"
             f"Query: {query}\n\n"
@@ -137,6 +178,7 @@ class ClinicalOrchestrator:
         query: str,
         user: TokenPayload,
         force_complex: bool = False,
+        first_session: bool = False,
     ) -> dict:
         """
         Main entry point — process a clinical workflow request.
@@ -145,23 +187,36 @@ class ClinicalOrchestrator:
             query: The user's clinical query or request.
             user: JWT payload with role and department context.
             force_complex: Force DeepSeek-R1 path even for simple queries.
-
-        Returns:
-            Structured response with plan, agent result, and metadata.
+            first_session: If True, prepend a personalized greeting.
         """
+        # Personalized greeting on first session init
+        greeting = None
+        if first_session:
+            constraints = self._get_persona_constraints(user)
+            restricted = constraints.get("restricted_departments", []) if constraints else []
+            greeting = (
+                f"Hi, {user.full_name.split()[0]}! Welcome back to ClinicalOS. "
+                f"I'm your personal AI agent for the {user.department.value.upper()} department. "
+                + (f"Note: access to {', '.join(restricted)} is restricted for your account. " if restricted else "")
+                + "How can I assist you today?"
+            )
+
         # Step 1: Classify complexity using Gemini Flash-Lite
         classification = self.router.classify_intent(query)
         is_complex = force_complex or (
             classification["tier"] == "high_reasoning"
         )
 
-        # Step 2: Simple path — direct Gemini Flash-Lite response
+        # Step 2: Simple path — direct Gemini Flash-Lite response with persona
         if not is_complex:
+            constraints = self._get_persona_constraints(user)
+            persona_header = self._build_persona_header(user, constraints)
+            personalized_query = f"{persona_header}\n\nUser query: {query}"
             llm_response = await self.router.route_query(
-                query=query,
+                query=personalized_query,
                 force_tier="low_reasoning",
             )
-            return {
+            result = {
                 "path": "simple",
                 "model_used": llm_response.model,
                 "tier": "low_reasoning",
@@ -171,6 +226,9 @@ class ClinicalOrchestrator:
                 "department_dispatched": None,
                 "agent_result": None,
             }
+            if greeting:
+                result["greeting"] = greeting
+            return result
 
         # Step 3: Complex path — DeepSeek-R1 decomposes the task
         plan = await self._decompose_with_deepseek(query, user)
@@ -194,13 +252,14 @@ class ClinicalOrchestrator:
             "priority": priority,
             "context": plan.get("context", {}),
             "user_role": user.role.value,
+            "user_id": user.sub,
             "user_department": user.department.value,
             "requires_escalation": plan.get("requires_escalation", False),
         }
 
         agent_result = dispatch(target_dept, task_payload)
 
-        return {
+        result = {
             "path": "complex",
             "model_used": settings.high_reasoning_model,
             "tier": "high_reasoning",
@@ -211,6 +270,9 @@ class ClinicalOrchestrator:
             "escalated": plan.get("requires_escalation", False),
             "escalation_reason": plan.get("escalation_reason"),
         }
+        if greeting:
+            result["greeting"] = greeting
+        return result
 
 
 # Singleton orchestrator instance
