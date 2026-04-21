@@ -1,9 +1,12 @@
 "use client";
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ShieldCheck, CheckCircle, AlertTriangle, FileText, Clock } from "lucide-react";
+import { ShieldCheck, CheckCircle, AlertTriangle, FileText, Clock, Loader2, User } from "lucide-react";
+import { auditService } from "@/services/audit.service";
+import { AuditLogEntry } from "@/types";
+import { formatDistanceToNow } from "date-fns";
 
 const complianceMetrics = [
   { framework: "HIPAA", score: 94, status: "compliant", lastAudit: "2026-03-15" },
@@ -12,9 +15,36 @@ const complianceMetrics = [
 ];
 
 export default function CompliancePage() {
+  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchLogs() {
+      try {
+        const data = await auditService.getLogs(15);
+        setLogs(data.logs);
+      } catch (error) {
+        console.error("Failed to fetch audit logs:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchLogs();
+  }, []);
+
+  const getEventIcon = (type: string) => {
+    switch (type) {
+      case "API_CALL": return FileText;
+      case "LLM_CALL": return ShieldCheck;
+      case "SYSTEM_EVENT": return CheckCircle;
+      default: return FileText;
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Compliance" description="HIPAA, NABH, JCI compliance monitoring and audit logs" />
+      <PageHeader title="Compliance & Audit" description="Real-time HIPAA compliance monitoring and immutable audit trail" />
+      
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {complianceMetrics.map((c) => (
           <Card key={c.framework}>
@@ -30,23 +60,66 @@ export default function CompliancePage() {
           </Card>
         ))}
       </div>
+
       <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2"><FileText className="h-4 w-4 text-primary" />Recent Audit Activity</CardTitle></CardHeader>
+        <CardHeader className="pb-3 flex flex-row items-center justify-between">
+          <CardTitle className="text-base flex items-center gap-2">
+            <FileText className="h-4 w-4 text-primary" />
+            Immutable Audit Trail (Real-time)
+          </CardTitle>
+          <Badge variant="secondary" className="text-[10px]">Supabase Backed</Badge>
+        </CardHeader>
         <CardContent>
-          <div className="space-y-3">
-            {[
-              { event: "PHI access review completed", time: "2 hours ago", icon: ShieldCheck, type: "success" },
-              { event: "New staff credential verified", time: "5 hours ago", icon: CheckCircle, type: "success" },
-              { event: "Consent form missing for P-1007", time: "1 day ago", icon: AlertTriangle, type: "warning" },
-              { event: "Monthly compliance report generated", time: "2 days ago", icon: FileText, type: "info" },
-            ].map((e, i) => (
-              <div key={i} className="flex items-center gap-3 rounded-lg border p-3">
-                <e.icon className={`h-5 w-5 ${e.type === "warning" ? "text-yellow-400" : "text-emerald-400"}`} />
-                <div className="flex-1"><p className="text-sm">{e.event}</p></div>
-                <span className="text-xs text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" />{e.time}</span>
-              </div>
-            ))}
-          </div>
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-3 text-muted-foreground">
+              <Loader2 className="h-8 w-8 animate-spin" />
+              <p className="text-sm">Fetching immutable logs...</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {logs.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground text-sm border rounded-lg border-dashed">
+                  No audit logs found.
+                </div>
+              ) : (
+                logs.map((log) => {
+                  const Icon = getEventIcon(log.event_type);
+                  return (
+                    <div key={log.id} className="flex items-center gap-3 rounded-lg border border-border/60 p-3 hover:bg-accent/40 transition-colors">
+                      <div className="h-8 w-8 rounded-full bg-primary/5 flex items-center justify-center shrink-0">
+                        <Icon className="h-4 w-4 text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium truncate">{log.action}</p>
+                          <Badge variant="outline" className="text-[9px] h-4 px-1 opacity-70">{log.event_type}</Badge>
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                            <User className="h-3 w-3" /> {log.actor_id}
+                          </span>
+                          {log.model_used && (
+                            <span className="text-[10px] text-muted-foreground px-1.5 py-0.5 bg-muted rounded">
+                              {log.model_used.split("/").pop()}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[10px] text-muted-foreground flex items-center gap-1 justify-end">
+                          <Clock className="h-3 w-3" />
+                          {formatDistanceToNow(new Date(log.timestamp), { addSuffix: true })}
+                        </span>
+                        <p className="text-[9px] font-mono text-muted-foreground mt-0.5 opacity-50">
+                          {log.entry_hash.slice(0, 8)}...
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
