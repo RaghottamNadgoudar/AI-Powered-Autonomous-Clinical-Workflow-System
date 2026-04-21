@@ -55,7 +55,8 @@ class TokenPayload(BaseModel):
     role: HospitalRole
     department: Department
     full_name: str
-    exp: Optional[int] = None   # Expiry Unix timestamp
+    restrictions: list[str] = []   # Departments/actions this user cannot access
+    exp: Optional[int] = None      # Expiry Unix timestamp
 
 
 class AuthResponse(BaseModel):
