@@ -137,22 +137,17 @@ export interface StaffMember {
 
 export interface ChatRequest {
   message: string;
-  agent_id?: string;
-  context?: Record<string, unknown>;
-}
-
-export interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  timestamp: string;
-  agent_id?: string;
-  metadata?: Record<string, unknown>;
+  force_tier?: string;
 }
 
 export interface ChatResponse {
-  message: ChatMessage;
-  session_id: string;
+  response: string;
+  model_used: string;
+  tier: string;
+  complexity_score: number;
+  latency_ms: number;
+  usage: Record<string, unknown>;
+  timestamp: string;
 }
 
 // ─── Orchestrator ────────────────────────────────────────────────────────────
