@@ -1,0 +1,354 @@
+"""
+HR Agent — Institutional Governance & Staff Onboarding.
+
+Only the HospitalBoard can create staff. This agent drives a
+multi-turn conversation with the Board to collect:
+  - Full name, role, department
+  - Allowed and restricted departments/actions
+  - Custom persona instructions
+
+Once all info is confirmed, it:
+  1. Hashes a default password (Welcome@1234)
+  2. Writes the user to Supabase users table
+  3. Writes persona_constraints to Supabase
+  4. Returns the new user profile
+
+Conversation state is tracked per session_id in memory
+(replace with Redis for production multi-instance deployments).
+"""
+
+import uuid
+import logging
+from datetime import datetime, timezone
+from typing import Optional
+
+from app.agents.base_agent import BaseAgent
+from app.core.auth.rbac import HospitalRole, Department
+
+logger = logging.getLogger(__name__)
+
+# In-memory conversation sessions: session_id → ConversationState
+_HR_SESSIONS: dict[str, dict] = {}
+
+# Conversation stages
+STAGE_COLLECT_NAME       = "collect_name"
+STAGE_COLLECT_ROLE       = "collect_role"
+STAGE_COLLECT_DEPT       = "collect_dept"
+STAGE_COLLECT_ALLOW      = "collect_allowed"
+STAGE_COLLECT_RESTRICT   = "collect_restricted"
+STAGE_COLLECT_CUSTOM     = "collect_custom"
+STAGE_CONFIRM            = "confirm"
+STAGE_DONE               = "done"
+
+VALID_ROLES = [r.value for r in HospitalRole]
+VALID_DEPTS = [d.value for d in Department]
+
+
+class HRAgent(BaseAgent):
+    """
+    HR Departmental Agent — conversational staff creation.
+
+    The Board initiates a conversation. The agent asks questions
+    one at a time, validates answers, and only creates the user
+    once the Board explicitly confirms.
+    """
+
+    def __init__(self):
+        super().__init__(department="hr", name="HR Governance Agent")
+
+    def handle(self, task: dict) -> dict:
+        action = task.get("action", "").lower()
+        context = task.get("context", {})
+        user_role = task.get("user_role", "")
+        user_id = task.get("user_id", "unknown")
+
+        # Only Board can create staff
+        if action in ("add_staff", "create_staff", "onboard", "hire", "create agent"):
+            if user_role != HospitalRole.BOARD.value:
+                return self._error(
+                    "Access denied: Only the Hospital Board can create staff accounts.",
+                    {"required_role": "board", "your_role": user_role},
+                )
+            return self._start_or_continue_conversation(context, user_id)
+
+        elif action in ("list_staff", "view_staff"):
+            return self._list_staff()
+
+        elif action in ("deactivate_staff", "remove_staff"):
+            if user_role != HospitalRole.BOARD.value:
+                return self._error("Only the Board can deactivate staff.")
+            return self._deactivate_staff(context)
+
+        elif action in ("hr_status", "status"):
+            return self._get_icu_status_stub()
+
+        else:
+            return self._success(
+                {"hint": "Available actions: add_staff, list_staff, deactivate_staff"},
+                "HR Agent ready. Board-only: add_staff to onboard new personnel.",
+            )
+
+    # ── Conversational Staff Creation ─────────────────────────────────────────
+
+    def _start_or_continue_conversation(self, context: dict, user_id: str) -> dict:
+        """
+        Drive the multi-turn conversation to collect staff details.
+        context must contain: session_id, message (user's reply)
+        """
+        session_id = context.get("session_id") or str(uuid.uuid4())
+        message = context.get("message", "").strip()
+
+        # New session
+        if session_id not in _HR_SESSIONS:
+            _HR_SESSIONS[session_id] = {
+                "stage": STAGE_COLLECT_NAME,
+                "data": {},
+                "created_by": user_id,
+            }
+            return self._success(
+                {
+                    "session_id": session_id,
+                    "stage": STAGE_COLLECT_NAME,
+                    "question": "What is the full name of the new staff member?",
+                },
+                "HR onboarding started. Please answer each question.",
+            )
+
+        session = _HR_SESSIONS[session_id]
+        stage = session["stage"]
+
+        # Route to the right stage handler
+        if stage == STAGE_COLLECT_NAME:
+            return self._handle_name(session_id, session, message)
+        elif stage == STAGE_COLLECT_ROLE:
+            return self._handle_role(session_id, session, message)
+        elif stage == STAGE_COLLECT_DEPT:
+            return self._handle_dept(session_id, session, message)
+        elif stage == STAGE_COLLECT_ALLOW:
+            return self._handle_allowed(session_id, session, message)
+        elif stage == STAGE_COLLECT_RESTRICT:
+            return self._handle_restricted(session_id, session, message)
+        elif stage == STAGE_COLLECT_CUSTOM:
+            return self._handle_custom(session_id, session, message)
+        elif stage == STAGE_CONFIRM:
+            return self._handle_confirm(session_id, session, message)
+        elif stage == STAGE_DONE:
+            return self._success(
+                {"session_id": session_id},
+                "This onboarding session is already complete.",
+            )
+        else:
+            return self._error("Unknown conversation stage.")
+
+    def _handle_name(self, sid: str, session: dict, message: str) -> dict:
+        if len(message) < 2:
+            return self._ask(sid, STAGE_COLLECT_NAME,
+                             "Please provide a valid full name (at least 2 characters).")
+        session["data"]["full_name"] = message
+        session["stage"] = STAGE_COLLECT_ROLE
+        return self._ask(
+            sid, STAGE_COLLECT_ROLE,
+            f"Got it — {message}. What role should they have?\n"
+            f"Options: {', '.join(VALID_ROLES)}",
+        )
+
+    def _handle_role(self, sid: str, session: dict, message: str) -> dict:
+        role = message.lower().strip()
+        if role not in VALID_ROLES:
+            return self._ask(sid, STAGE_COLLECT_ROLE,
+                             f"Invalid role. Choose from: {', '.join(VALID_ROLES)}")
+        session["data"]["role"] = role
+        session["stage"] = STAGE_COLLECT_DEPT
+        return self._ask(
+            sid, STAGE_COLLECT_DEPT,
+            f"Role set to '{role}'. Which department should they belong to?\n"
+            f"Options: {', '.join(VALID_DEPTS)}",
+        )
+
+    def _handle_dept(self, sid: str, session: dict, message: str) -> dict:
+        dept = message.lower().strip()
+        if dept not in VALID_DEPTS:
+            return self._ask(sid, STAGE_COLLECT_DEPT,
+                             f"Invalid department. Choose from: {', '.join(VALID_DEPTS)}")
+        session["data"]["department"] = dept
+        session["stage"] = STAGE_COLLECT_ALLOW
+        return self._ask(
+            sid, STAGE_COLLECT_ALLOW,
+            f"Department set to '{dept}'. Which departments should they have ACCESS to?\n"
+            f"Enter comma-separated list, or 'same' for their own department only, or 'all'.",
+        )
+
+    def _handle_allowed(self, sid: str, session: dict, message: str) -> dict:
+        msg = message.lower().strip()
+        if msg == "all":
+            allowed = VALID_DEPTS[:]
+        elif msg == "same":
+            allowed = [session["data"]["department"]]
+        else:
+            allowed = [d.strip() for d in msg.split(",") if d.strip() in VALID_DEPTS]
+        session["data"]["allowed_departments"] = allowed
+        session["stage"] = STAGE_COLLECT_RESTRICT
+        return self._ask(
+            sid, STAGE_COLLECT_RESTRICT,
+            "Which departments should be RESTRICTED (forbidden) for this person?\n"
+            "Enter comma-separated list, or 'none' for no restrictions.",
+        )
+
+    def _handle_restricted(self, sid: str, session: dict, message: str) -> dict:
+        msg = message.lower().strip()
+        if msg == "none":
+            restricted = []
+        else:
+            restricted = [d.strip() for d in msg.split(",") if d.strip() in VALID_DEPTS]
+        session["data"]["restricted_departments"] = restricted
+        session["stage"] = STAGE_COLLECT_CUSTOM
+        return self._ask(
+            sid, STAGE_COLLECT_CUSTOM,
+            "Any custom instructions for this person's AI persona? "
+            "(e.g. 'Do not discuss financial data') — or type 'none'.",
+        )
+
+    def _handle_custom(self, sid: str, session: dict, message: str) -> dict:
+        session["data"]["custom_instructions"] = "" if message.lower() == "none" else message
+        session["stage"] = STAGE_CONFIRM
+        d = session["data"]
+        summary = (
+            f"Please confirm the following:\n"
+            f"  Name:        {d['full_name']}\n"
+            f"  Role:        {d['role']}\n"
+            f"  Department:  {d['department']}\n"
+            f"  Allowed:     {', '.join(d['allowed_departments']) or 'none'}\n"
+            f"  Restricted:  {', '.join(d['restricted_departments']) or 'none'}\n"
+            f"  Custom note: {d['custom_instructions'] or 'none'}\n\n"
+            f"Default password: Welcome@1234 (must be changed on first login)\n"
+            f"Type 'yes' to create, or 'no' to cancel."
+        )
+        return self._ask(sid, STAGE_CONFIRM, summary)
+
+    def _handle_confirm(self, sid: str, session: dict, message: str) -> dict:
+        if message.lower().strip() not in ("yes", "y", "confirm"):
+            del _HR_SESSIONS[sid]
+            return self._success(
+                {"session_id": sid, "cancelled": True},
+                "Staff creation cancelled.",
+            )
+
+        data = session["data"]
+        created_by = session["created_by"]
+
+        try:
+            result = self._create_staff_in_db(data, created_by)
+            session["stage"] = STAGE_DONE
+            return self._success(
+                {
+                    "session_id": sid,
+                    "user_created": result,
+                    "message": (
+                        f"Staff member {data['full_name']} created successfully. "
+                        f"Their AI persona agent is now active and scoped to their constraints."
+                    ),
+                },
+                f"Staff onboarding complete for {data['full_name']}",
+            )
+        except Exception as e:
+            logger.error(f"HR Agent failed to create user: {e}")
+            return self._error(f"Failed to create staff member: {str(e)}")
+
+    def _create_staff_in_db(self, data: dict, created_by: str) -> dict:
+        """Write user + persona constraints to Supabase."""
+        from app.core.auth.jwt_handler import (
+            hash_password, create_user_in_db, set_persona_constraints
+        )
+
+        # Generate email from name
+        name_slug = data["full_name"].lower().replace(" ", ".").replace("dr.", "dr")
+        email = f"{name_slug}@hospital.com"
+        emp_id = f"EMP-{uuid.uuid4().hex[:6].upper()}"
+
+        user_payload = {
+            "email": email,
+            "full_name": data["full_name"],
+            "role": data["role"],
+            "department": data["department"],
+            "hashed_password": hash_password("Welcome@1234"),
+            "employee_id": emp_id,
+            "created_by": created_by,
+            "is_active": True,
+        }
+
+        new_user = create_user_in_db(user_payload)
+
+        constraints = {
+            "allowed_departments": data.get("allowed_departments", []),
+            "restricted_departments": data.get("restricted_departments", []),
+            "allowed_actions": [],
+            "restricted_actions": [],
+            "custom_instructions": data.get("custom_instructions", ""),
+        }
+        set_persona_constraints(new_user.id, constraints, created_by)
+
+        return {
+            "id": new_user.id,
+            "email": new_user.email,
+            "full_name": new_user.full_name,
+            "role": new_user.role.value,
+            "department": new_user.department.value,
+            "employee_id": new_user.employee_id,
+            "default_password": "Welcome@1234",
+        }
+
+    # ── Staff Management ──────────────────────────────────────────────────────
+
+    def _list_staff(self) -> dict:
+        """List all active staff from Supabase."""
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+            res = sb.table("users").select(
+                "id, email, full_name, role, department, employee_id, is_active, created_at"
+            ).execute()
+            return self._success(
+                {"staff": res.data, "count": len(res.data)},
+                "Staff roster retrieved",
+            )
+        except Exception as e:
+            return self._error(f"Failed to list staff: {e}")
+
+    def _deactivate_staff(self, context: dict) -> dict:
+        """Deactivate a staff member by email or ID."""
+        target = context.get("email") or context.get("user_id")
+        if not target:
+            return self._error("Provide 'email' or 'user_id' in context to deactivate.")
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+            field = "email" if "@" in str(target) else "id"
+            sb.table("users").update({"is_active": False}).eq(field, target).execute()
+            return self._success({"deactivated": target}, f"Staff member {target} deactivated.")
+        except Exception as e:
+            return self._error(f"Failed to deactivate: {e}")
+
+    def _get_icu_status_stub(self) -> dict:
+        return self._success(
+            {"sessions_active": len(_HR_SESSIONS)},
+            "HR Agent operational",
+        )
+
+    # ── Helpers ───────────────────────────────────────────────────────────────
+
+    def _ask(self, session_id: str, stage: str, question: str) -> dict:
+        """Return a question prompt to continue the conversation."""
+        self._tasks_handled += 1
+        return {
+            "status": "conversation",
+            "department": self.department,
+            "session_id": session_id,
+            "stage": stage,
+            "message": question,
+            "result": {},
+            "alerts": [],
+        }
+
+
+# Singleton
+hr_agent = HRAgent()
