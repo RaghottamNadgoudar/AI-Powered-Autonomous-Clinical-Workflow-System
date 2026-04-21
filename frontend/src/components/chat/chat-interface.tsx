@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { chatService } from "@/services/chat.service";
 import { orchestratorService } from "@/services/orchestrator.service";
-import { useAuthStore } from "@/store/auth-store";
 import { cn } from "@/lib/utils";
 import { Bot, User, Send, Loader2, X, MessageSquare, Zap, Brain, Clock, Sparkles, MessageCircle } from "lucide-react";
 
@@ -18,6 +17,18 @@ interface Message {
   timestamp: string;
   meta?: { model?: string; tier?: string; latency?: number; complexity?: number; path?: string };
   isConversation?: boolean;
+}
+
+// Keywords that should always go through the agent orchestrator, never the plain chat LLM
+const AGENT_TRIGGERS = [
+  "add", "create", "hire", "onboard", "register", "new doctor", "new nurse",
+  "new staff", "new employee", "icu", "bed", "surgery", "pharmacy", "drug",
+  "patient", "schedule", "billing", "finance", "escalat",
+];
+
+function isAgentQuery(text: string): boolean {
+  const lower = text.toLowerCase();
+  return AGENT_TRIGGERS.some((t) => lower.includes(t));
 }
 
 export function ChatInterface() {
@@ -46,33 +57,41 @@ export function ChatInterface() {
 
   const sendMessage = async () => {
     if (!input.trim() || loading) return;
+    const text = input.trim();
     const userMsg: Message = {
       id: Date.now().toString(),
       role: "user",
-      content: input.trim(),
+      content: text,
       timestamp: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
     setLoading(true);
 
+    // Always use orchestrate path when:
+    // 1. An active HR/DB session is running, OR
+    // 2. The message looks like an agent task
+    const useOrchestrate = sessionId !== null || mode === "orchestrate" || isAgentQuery(text);
+
     try {
-      if (mode === "chat") {
-        const res = await chatService.sendMessage({ message: userMsg.content });
+      if (!useOrchestrate) {
+        const res = await chatService.sendMessage({ message: text });
         addAssistantMessage(
           res.response,
           { model: res.model_used, tier: res.tier, latency: res.latency_ms, complexity: res.complexity_score },
         );
       } else {
         const res = await orchestratorService.process({
-          query: userMsg.content,
+          query: text,
           session_id: sessionId ?? undefined,
         });
 
         // Track or clear conversation session
         if (res.status === "conversation" && res.session_id) {
           setSessionId(res.session_id);
-        } else if (res.status === "success" && sessionId) {
+          // Auto-switch UI to orchestrate mode so user sees the right context
+          setMode("orchestrate");
+        } else if ((res.status === "success" || res.status === "error") && sessionId) {
           setSessionId(null);
         }
 
