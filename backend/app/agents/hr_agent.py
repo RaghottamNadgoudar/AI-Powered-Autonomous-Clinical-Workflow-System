@@ -63,7 +63,11 @@ class HRAgent(BaseAgent):
         user_id = task.get("user_id", "unknown")
 
         # Only Board can create staff
-        if action in ("add_staff", "create_staff", "onboard", "hire", "create agent"):
+        # Check if action contains staff creation keywords
+        staff_creation_keywords = ["add_staff", "create_staff", "onboard", "hire", "create agent",
+                                   "create doctor", "create nurse", "add doctor", "add nurse",
+                                   "hire doctor", "hire nurse", "new staff", "new doctor", "new nurse"]
+        if any(kw in action for kw in staff_creation_keywords):
             if user_role != HospitalRole.BOARD.value:
                 return self._error(
                     "Access denied: Only the Hospital Board can create staff accounts.",
@@ -71,15 +75,15 @@ class HRAgent(BaseAgent):
                 )
             return self._start_or_continue_conversation(context, user_id)
 
-        elif action in ("list_staff", "view_staff"):
+        elif any(kw in action for kw in ["list_staff", "view_staff", "show staff"]):
             return self._list_staff()
 
-        elif action in ("deactivate_staff", "remove_staff"):
+        elif any(kw in action for kw in ["deactivate_staff", "remove_staff", "delete staff"]):
             if user_role != HospitalRole.BOARD.value:
                 return self._error("Only the Board can deactivate staff.")
             return self._deactivate_staff(context)
 
-        elif action in ("hr_status", "status"):
+        elif any(kw in action for kw in ["hr_status", "status"]):
             return self._get_icu_status_stub()
 
         else:
@@ -105,13 +109,10 @@ class HRAgent(BaseAgent):
                 "data": {},
                 "created_by": user_id,
             }
-            return self._success(
-                {
-                    "session_id": session_id,
-                    "stage": STAGE_COLLECT_NAME,
-                    "question": "What is the full name of the new staff member?",
-                },
-                "HR onboarding started. Please answer each question.",
+            return self._ask(
+                session_id,
+                STAGE_COLLECT_NAME,
+                "What is the full name of the new staff member?",
             )
 
         session = _HR_SESSIONS[session_id]
