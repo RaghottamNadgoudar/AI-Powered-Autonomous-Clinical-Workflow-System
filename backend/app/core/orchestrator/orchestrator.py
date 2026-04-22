@@ -224,39 +224,10 @@ class ClinicalOrchestrator:
                 "plan_summary": f"Processing query: {query[:100]}",
             }
 
-        # Post-processing: Override department if LLM misclassified obvious HR/DB queries
-        plan = self._apply_routing_overrides(query, plan)
-        return plan
-
-    def _apply_routing_overrides(self, query: str, plan: dict) -> dict:
-        """
-        Apply lightweight keyword-based overrides when the LLM misclassifies
-        obvious HR or DB queries. This is a safety net for common patterns.
-        """
-        query_lower = query.lower()
-        
-        # HR override: creating/adding/hiring staff, doctors, nurses
-        hr_patterns = [
-            ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
-            ("add", "doctor"), ("add", "nurse"), ("add", "staff"),
-            ("hire", "doctor"), ("hire", "nurse"), ("hire", "staff"),
-            ("onboard", "doctor"), ("onboard", "nurse"), ("onboard", "staff"),
-            ("register", "doctor"), ("register", "nurse"), ("register", "staff"),
-        ]
-        for word1, word2 in hr_patterns:
-            if word1 in query_lower and word2 in query_lower:
-                logger.info(f"Routing override: detected HR query pattern '{word1} {word2}'")
-                plan["department"] = "hr"
-                plan["action"] = query
-                return plan
-        
-        # DB override: creating database agents
-        db_patterns = ["create agent", "new agent", "spawn agent", "create db", "new database"]
-        if any(p in query_lower for p in db_patterns):
-            logger.info(f"Routing override: detected DB agent query")
-            plan["department"] = "db"
-            plan["action"] = query
-            return plan
+        # Post-processing: Validate the plan has required fields
+        if "department" not in plan:
+            logger.warning("DeepSeek-R1 plan missing department field, using user's department")
+            plan["department"] = user.department.value
         
         return plan
 
@@ -287,6 +258,13 @@ class ClinicalOrchestrator:
                 + (f"Note: access to {', '.join(restricted)} is restricted for your account. " if restricted else "")
                 + "How can I assist you today?"
             )
+
+        # OPTIMIZATION: Check for obvious HR/DB patterns BEFORE calling DeepSeek-R1
+        # This skips the expensive LLM call for common staff creation queries
+        early_route = self._check_early_routing(query)
+        if early_route:
+            logger.info(f"Early routing: detected {early_route} pattern, skipping LLM classification")
+            return await self._dispatch_direct(early_route, query, user, greeting)
 
         # Step 1: Classify complexity using Gemini Flash-Lite
         classification = self.router.classify_intent(query)
@@ -380,6 +358,88 @@ class ClinicalOrchestrator:
             "agent_result": agent_result,
             "escalated": plan.get("requires_escalation", False),
             "escalation_reason": plan.get("escalation_reason"),
+        }
+        if greeting:
+            result["greeting"] = greeting
+        return result
+
+    def _check_early_routing(self, query: str) -> Optional[str]:
+        """
+        Check if the query matches obvious HR/DB patterns that don't need LLM classification.
+        Returns department name if matched, None otherwise.
+        """
+        query_lower = query.lower()
+        
+        # HR patterns: creating/adding/hiring staff
+        hr_patterns = [
+            ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
+            ("add", "doctor"), ("add", "nurse"), ("add", "staff"),
+            ("hire", "doctor"), ("hire", "nurse"), ("hire", "staff"),
+            ("onboard", "doctor"), ("onboard", "nurse"), ("onboard", "staff"),
+            ("register", "doctor"), ("register", "nurse"), ("register", "staff"),
+        ]
+        for word1, word2 in hr_patterns:
+            if word1 in query_lower and word2 in query_lower:
+                return "hr"
+        
+        # DB patterns: creating database agents
+        db_patterns = ["create agent", "new agent", "spawn agent", "create db", "new database"]
+        if any(p in query_lower for p in db_patterns):
+            return "db"
+        
+        return None
+
+    async def _dispatch_direct(
+        self, department: str, query: str, user: TokenPayload, greeting: Optional[str]
+    ) -> dict:
+        """
+        Dispatch directly to an agent without LLM classification.
+        Used for early-routed queries that match obvious patterns.
+        """
+        # RBAC check
+        if not self._check_access(user, department):
+            return {
+                "path": "blocked",
+                "error": f"Access denied: your role ({user.role.value}) cannot access the {department} department.",
+                "your_department": user.department.value,
+                "requested_department": department,
+            }
+
+        # Build task payload
+        task_payload = {
+            "action": query,
+            "priority": "medium",
+            "context": {},
+            "user_role": user.role.value,
+            "user_id": user.sub,
+            "user_department": user.department.value,
+            "requires_escalation": False,
+        }
+
+        agent_result = dispatch(department, task_payload)
+
+        # Check for conversation status
+        if isinstance(agent_result, dict) and agent_result.get("status") == "conversation":
+            result = {
+                "status": "conversation",
+                "session_id": agent_result.get("session_id"),
+                "stage": agent_result.get("stage"),
+                "message": agent_result.get("message"),
+                "department": department,
+                "agent_result": agent_result,
+            }
+            if greeting:
+                result["greeting"] = greeting
+            return result
+
+        # Standard response
+        result = {
+            "path": "early_route",
+            "model_used": "pattern_match",
+            "tier": "direct",
+            "complexity_score": 1.0,
+            "department_dispatched": department,
+            "agent_result": agent_result,
         }
         if greeting:
             result["greeting"] = greeting
