@@ -240,16 +240,27 @@ class HRAgent(BaseAgent):
         try:
             result = self._create_staff_in_db(data, created_by)
             session["stage"] = STAGE_DONE
+            
+            # Format a clear success message with credentials
+            success_message = (
+                f"✅ Staff member created successfully!\n\n"
+                f"📋 Account Details:\n"
+                f"  • Name: {result['full_name']}\n"
+                f"  • Email: {result['email']}\n"
+                f"  • Password: {result['default_password']}\n"
+                f"  • Role: {result['role']}\n"
+                f"  • Department: {result['department']}\n"
+                f"  • Employee ID: {result['employee_id']}\n\n"
+                f"⚠️ The user must change their password on first login.\n"
+                f"🤖 Their personalized AI agent is now active with the configured constraints."
+            )
+            
             return self._success(
                 {
                     "session_id": sid,
                     "user_created": result,
-                    "message": (
-                        f"Staff member {data['full_name']} created successfully. "
-                        f"Their AI persona agent is now active and scoped to their constraints."
-                    ),
                 },
-                f"Staff onboarding complete for {data['full_name']}",
+                success_message,
             )
         except Exception as e:
             logger.error(f"HR Agent failed to create user: {e}")
