@@ -315,6 +315,7 @@ class HRAgent(BaseAgent):
         """List all active staff from Supabase, with optional filtering based on action keywords."""
         try:
             from app.services.supabase_client import get_supabase
+            from app.core.auth.rbac import HospitalRole
             sb = get_supabase()
             
             # Base query
@@ -322,32 +323,39 @@ class HRAgent(BaseAgent):
                 "id, email, full_name, role, department, employee_id, is_active, created_at"
             )
             
-            # Basic keyword filtering from action string
             action_lower = action.lower()
-            if "doctor" in action_lower:
-                query = query.eq("role", "doctor")
-            elif "nurse" in action_lower:
-                query = query.eq("role", "nurse")
-            elif "admin" in action_lower:
-                query = query.eq("role", "admin")
-            elif "board" in action_lower:
-                query = query.eq("role", "board")
+            found_role = None
+            
+            # Check for each role in the action string
+            for role in HospitalRole:
+                role_val = role.value.lower()
+                # Match "dept_head" or "dept head" or "doctor" etc.
+                if role_val in action_lower or role_val.replace("_", " ") in action_lower:
+                    found_role = role.value
+                    break
+            
+            # Fallback for "head" -> "dept_head"
+            if not found_role and "head" in action_lower:
+                found_role = "dept_head"
+
+            if found_role:
+                query = query.eq("role", found_role)
                 
             res = query.execute()
             count = len(res.data)
             
             # Generate a dynamic message
-            if "doctor" in action_lower:
-                msg = f"There are {count} doctors on staff."
-            elif "nurse" in action_lower:
-                msg = f"There are {count} nurses on staff."
+            if found_role:
+                # Basic pluralization
+                role_name = found_role.replace("_", " ")
+                msg = f"Found {count} {role_name}{'s' if count != 1 else ''} on staff."
             elif any(kw in action_lower for kw in ["count", "how many"]):
                 msg = f"Found {count} staff members matching your query."
             else:
                 msg = "Staff roster retrieved."
                 
             return self._success(
-                {"staff": res.data, "count": count},
+                {"staff": res.data, "count": count, "filtered_by_role": found_role},
                 msg,
             )
         except Exception as e:

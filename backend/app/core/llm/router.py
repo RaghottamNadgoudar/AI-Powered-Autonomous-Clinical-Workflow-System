@@ -90,7 +90,7 @@ class IntentRouter:
         
         # Force high complexity for staff/personnel queries to route to HR Agent
         # so it can query the database instead of hallucinating.
-        personnel_keywords = ["doctor", "nurse", "staff", "personnel", "employee"]
+        personnel_keywords = ["doctor", "nurse", "staff", "personnel", "employee", "dept_head", "head", "specialist", "cmo", "board", "admin", "user", "member"]
         count_keywords = ["how many", "number of", "count", "available"]
         if any(p in query_lower for p in personnel_keywords) and any(c in query_lower for c in count_keywords):
             return 1.0
