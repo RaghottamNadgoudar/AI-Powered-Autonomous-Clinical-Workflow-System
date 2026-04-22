@@ -196,10 +196,10 @@ class ClinicalOrchestrator:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
                 content = content.split("```")[1].split("```")[0].strip()
-            return json.loads(content)
+            plan = json.loads(content)
         except (json.JSONDecodeError, IndexError, KeyError):
             logger.warning(f"Could not parse DeepSeek-R1 JSON response, using fallback")
-            return {
+            plan = {
                 "department": user.department.value,
                 "action": query,
                 "priority": "medium",
@@ -208,6 +208,42 @@ class ClinicalOrchestrator:
                 "context": {},
                 "plan_summary": f"Processing query: {query[:100]}",
             }
+
+        # Post-processing: Override department if LLM misclassified obvious HR/DB queries
+        plan = self._apply_routing_overrides(query, plan)
+        return plan
+
+    def _apply_routing_overrides(self, query: str, plan: dict) -> dict:
+        """
+        Apply lightweight keyword-based overrides when the LLM misclassifies
+        obvious HR or DB queries. This is a safety net for common patterns.
+        """
+        query_lower = query.lower()
+        
+        # HR override: creating/adding/hiring staff, doctors, nurses
+        hr_patterns = [
+            ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
+            ("add", "doctor"), ("add", "nurse"), ("add", "staff"),
+            ("hire", "doctor"), ("hire", "nurse"), ("hire", "staff"),
+            ("onboard", "doctor"), ("onboard", "nurse"), ("onboard", "staff"),
+            ("register", "doctor"), ("register", "nurse"), ("register", "staff"),
+        ]
+        for word1, word2 in hr_patterns:
+            if word1 in query_lower and word2 in query_lower:
+                logger.info(f"Routing override: detected HR query pattern '{word1} {word2}'")
+                plan["department"] = "hr"
+                plan["action"] = query
+                return plan
+        
+        # DB override: creating database agents
+        db_patterns = ["create agent", "new agent", "spawn agent", "create db", "new database"]
+        if any(p in query_lower for p in db_patterns):
+            logger.info(f"Routing override: detected DB agent query")
+            plan["department"] = "db"
+            plan["action"] = query
+            return plan
+        
+        return plan
 
     async def process(
         self,
@@ -296,15 +332,28 @@ class ClinicalOrchestrator:
         agent_result = dispatch(target_dept, task_payload)
 
         # If the agent returned a conversation status, bubble it up to the frontend
-        if isinstance(agent_result, dict) and agent_result.get("status") == "conversation":
-            return {
-                "status": "conversation",
-                "session_id": agent_result.get("session_id"),
-                "stage": agent_result.get("stage"),
-                "message": agent_result.get("message"),
-                "department": target_dept,
-                "agent_result": agent_result,
-            }
+        # Check both direct conversation status and nested session_id patterns
+        if isinstance(agent_result, dict):
+            # Direct conversation status
+            if agent_result.get("status") == "conversation":
+                return {
+                    "status": "conversation",
+                    "session_id": agent_result.get("session_id"),
+                    "stage": agent_result.get("stage"),
+                    "message": agent_result.get("message"),
+                    "department": target_dept,
+                    "agent_result": agent_result,
+                }
+            # Nested session_id in result (HR agent pattern)
+            elif agent_result.get("result", {}).get("session_id"):
+                return {
+                    "status": "conversation",
+                    "session_id": agent_result["result"]["session_id"],
+                    "stage": agent_result["result"].get("stage"),
+                    "message": agent_result["result"].get("question") or agent_result.get("message"),
+                    "department": target_dept,
+                    "agent_result": agent_result,
+                }
 
         result = {
             "path": "complex",
