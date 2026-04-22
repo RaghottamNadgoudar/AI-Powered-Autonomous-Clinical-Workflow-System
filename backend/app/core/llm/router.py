@@ -20,6 +20,10 @@ HIGH_COMPLEXITY_KEYWORDS = [
     "coordinate", "analyze", "assessment", "deteriorat",
     "sepsis", "ventilator", "icu", "surgery", "medication",
     "interaction", "contraindic", "adverse", "mortality",
+    # Administrative/agent actions that need orchestrator routing
+    "create", "add", "hire", "onboard", "register", "new staff",
+    "new doctor", "new nurse", "new employee", "staff member",
+    "database", "agent", "billing", "budget", "finance",
 ]
 
 # Keywords that signal simple/routine tasks
