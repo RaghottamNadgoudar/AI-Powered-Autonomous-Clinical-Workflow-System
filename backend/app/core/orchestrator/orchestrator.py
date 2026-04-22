@@ -190,15 +190,30 @@ class ClinicalOrchestrator:
 
         # Parse the JSON response from DeepSeek-R1
         try:
-            content = response.content
+            content = response.content.strip()
+            
             # Strip markdown code fences if present
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
                 content = content.split("```")[1].split("```")[0].strip()
+            
+            # Try to extract JSON if there's text before/after
+            # Look for the first { and last }
+            start_idx = content.find("{")
+            end_idx = content.rfind("}")
+            if start_idx != -1 and end_idx != -1:
+                content = content[start_idx:end_idx+1]
+            
             plan = json.loads(content)
-        except (json.JSONDecodeError, IndexError, KeyError):
-            logger.warning(f"Could not parse DeepSeek-R1 JSON response, using fallback")
+            
+            # Validate required fields
+            if "department" not in plan:
+                raise ValueError("Missing 'department' field in response")
+                
+        except (json.JSONDecodeError, IndexError, KeyError, ValueError) as e:
+            logger.warning(f"Could not parse DeepSeek-R1 JSON response: {e}")
+            logger.debug(f"Raw response: {response.content[:500]}")
             plan = {
                 "department": user.department.value,
                 "action": query,
