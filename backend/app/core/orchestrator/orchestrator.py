@@ -60,8 +60,9 @@ Department routing rules (CRITICAL - follow exactly):
 
 **HR Department** - Use "hr" for:
 - Creating, adding, hiring, onboarding, registering ANY staff member
-- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard", "register staff"
-- Examples: "create doctor Saif", "add a new nurse", "hire Dr. Smith", "onboard staff member"
+- Querying, listing, counting, or checking availability of doctors, nurses, or staff
+- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard", "register staff", "how many doctors", "list staff", "available nurses"
+- Examples: "create doctor Saif", "add a new nurse", "hire Dr. Smith", "onboard staff member", "how many doctors are there", "list all staff"
 
 **DB Department** - Use "db" for:
 - Creating new database agents, connecting to external databases
@@ -186,6 +187,7 @@ class ClinicalOrchestrator:
             query=context_prompt,
             messages=[{"role": "user", "content": context_prompt}],
             force_tier="high_reasoning",  # Always use DeepSeek-R1 for orchestration
+            system_prompt=ORCHESTRATOR_SYSTEM_PROMPT,
         )
 
         # Parse the JSON response from DeepSeek-R1

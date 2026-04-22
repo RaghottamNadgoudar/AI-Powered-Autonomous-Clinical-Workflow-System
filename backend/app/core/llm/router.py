@@ -88,6 +88,13 @@ class IntentRouter:
         """
         query_lower = query.lower()
         
+        # Force high complexity for staff/personnel queries to route to HR Agent
+        # so it can query the database instead of hallucinating.
+        personnel_keywords = ["doctor", "nurse", "staff", "personnel", "employee"]
+        count_keywords = ["how many", "number of", "count", "available"]
+        if any(p in query_lower for p in personnel_keywords) and any(c in query_lower for c in count_keywords):
+            return 1.0
+        
         high_score = sum(
             1 for kw in HIGH_COMPLEXITY_KEYWORDS if kw in query_lower
         )
@@ -134,6 +141,7 @@ class IntentRouter:
         query: str,
         messages: Optional[list[dict]] = None,
         force_tier: Optional[str] = None,
+        system_prompt: Optional[str] = None,
     ) -> LLMResponse:
         """
         Route a query to the appropriate model and get a response.
@@ -166,7 +174,7 @@ class IntentRouter:
         # Get response with the model's system prompt
         response = await client.chat(
             messages=chat_messages,
-            system_prompt=client.get_system_prompt(),
+            system_prompt=system_prompt or client.get_system_prompt(),
         )
 
         return response

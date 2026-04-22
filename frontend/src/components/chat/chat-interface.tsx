@@ -98,8 +98,8 @@ export function ChatInterface() {
         const content: string =
           res.message ||
           res.response ||
+          (res.agent_result?.message ? String(res.agent_result.message) : null) ||
           res.plan?.plan_summary ||
-          String(res.agent_result?.message ?? "") ||
           JSON.stringify(res.agent_result || res, null, 2);
 
         addAssistantMessage(

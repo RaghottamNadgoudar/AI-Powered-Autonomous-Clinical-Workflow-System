@@ -75,8 +75,8 @@ class HRAgent(BaseAgent):
                 )
             return self._start_or_continue_conversation(context, user_id)
 
-        elif any(kw in action for kw in ["list_staff", "view_staff", "show staff"]):
-            return self._list_staff()
+        elif any(kw in action for kw in ["list_staff", "view_staff", "show staff", "count", "how many", "available", "number of"]):
+            return self._list_staff(action)
 
         elif any(kw in action for kw in ["deactivate_staff", "remove_staff", "delete staff"]):
             if user_role != HospitalRole.BOARD.value:
@@ -311,17 +311,44 @@ class HRAgent(BaseAgent):
 
     # ── Staff Management ──────────────────────────────────────────────────────
 
-    def _list_staff(self) -> dict:
-        """List all active staff from Supabase."""
+    def _list_staff(self, action: str = "") -> dict:
+        """List all active staff from Supabase, with optional filtering based on action keywords."""
         try:
             from app.services.supabase_client import get_supabase
             sb = get_supabase()
-            res = sb.table("users").select(
+            
+            # Base query
+            query = sb.table("users").select(
                 "id, email, full_name, role, department, employee_id, is_active, created_at"
-            ).execute()
+            )
+            
+            # Basic keyword filtering from action string
+            action_lower = action.lower()
+            if "doctor" in action_lower:
+                query = query.eq("role", "doctor")
+            elif "nurse" in action_lower:
+                query = query.eq("role", "nurse")
+            elif "admin" in action_lower:
+                query = query.eq("role", "admin")
+            elif "board" in action_lower:
+                query = query.eq("role", "board")
+                
+            res = query.execute()
+            count = len(res.data)
+            
+            # Generate a dynamic message
+            if "doctor" in action_lower:
+                msg = f"There are {count} doctors on staff."
+            elif "nurse" in action_lower:
+                msg = f"There are {count} nurses on staff."
+            elif any(kw in action_lower for kw in ["count", "how many"]):
+                msg = f"Found {count} staff members matching your query."
+            else:
+                msg = "Staff roster retrieved."
+                
             return self._success(
-                {"staff": res.data, "count": len(res.data)},
-                "Staff roster retrieved",
+                {"staff": res.data, "count": count},
+                msg,
             )
         except Exception as e:
             return self._error(f"Failed to list staff: {e}")
