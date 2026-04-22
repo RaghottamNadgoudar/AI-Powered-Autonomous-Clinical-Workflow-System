@@ -176,13 +176,20 @@ def set_persona_constraints(user_id: str, constraints: dict, created_by: str) ->
         "custom_instructions": constraints.get("custom_instructions", ""),
         "created_by": created_by,
     }
-    # Upsert on user_id
-    res = (
-        sb.table("persona_constraints")
-        .upsert(payload, on_conflict="user_id")
-        .execute()
-    )
-    return res.data[0] if res.data else {}
+    
+    # Check if constraint already exists
+    try:
+        existing = sb.table("persona_constraints").select("id").eq("user_id", user_id).execute()
+        if existing.data:
+            # Update existing
+            res = sb.table("persona_constraints").update(payload).eq("user_id", user_id).execute()
+        else:
+            # Insert new
+            res = sb.table("persona_constraints").insert(payload).execute()
+        return res.data[0] if res.data else {}
+    except Exception as e:
+        logger.error(f"Failed to set persona constraints: {e}")
+        raise
 
 
 def get_persona_constraints(user_id: str) -> Optional[dict]:
