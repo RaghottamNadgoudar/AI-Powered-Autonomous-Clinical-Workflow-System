@@ -108,8 +108,12 @@ export function ChatInterface() {
           res.status === "conversation",
         );
       }
-    } catch {
-      addAssistantMessage("Sorry, I couldn't process your request. Make sure the backend is running.");
+    } catch (error: any) {
+      const errorMsg = error?.response?.data?.detail || error?.message || "Unknown error";
+      console.error("Chat error:", error);
+      addAssistantMessage(
+        `Sorry, I couldn't process your request: ${errorMsg}\n\nMake sure the backend is running on http://localhost:8000`
+      );
     } finally {
       setLoading(false);
     }
