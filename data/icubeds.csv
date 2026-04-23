@@ -1,0 +1,6 @@
+bed_id,status,patient_id,ventilator_attached,last_cleaned_at
+ICU-001,occupied,P-1002,true,2026-04-23T08:00:00Z
+ICU-002,available,,false,2026-04-23T10:30:00Z
+ICU-003,occupied,P-1045,true,2026-04-22T15:00:00Z
+ICU-004,available,,false,2026-04-23T12:00:00Z
+ICU-005,cleaning,,false,2026-04-23T14:45:00Z
