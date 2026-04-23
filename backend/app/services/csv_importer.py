@@ -254,19 +254,40 @@ def _coerce_value(raw: str, pg_type: str):
 
 def _create_table_via_migration(table_name: str, create_sql: str) -> None:
     """
-    Execute DDL (CREATE TABLE) via Supabase SQL API.
-    Uses the existing Supabase client with rpc exec_ddl if available,
-    otherwise tries a raw REST call.
+    Execute DDL (CREATE TABLE) via Supabase SQL API, then grant permissions.
+
+    Supabase auto-enables RLS on tables created by exec_ddl (a plpgsql
+    SECURITY DEFINER function).  Without explicit GRANT + DISABLE RLS the
+    subsequent INSERT via the anon key is silently blocked, leaving the table
+    empty even though the schema was created successfully.
     """
     try:
         sb = get_supabase()
-        # Try using the exec_ddl RPC (must exist in Supabase project as a function)
+        # 1. Create the table
         sb.rpc("exec_ddl", {"ddl": create_sql}).execute()
         logger.info(f"Table created via exec_ddl: {table_name}")
-    except Exception:
+
+        # 2. Disable RLS so the anon/service key can INSERT rows
+        sb.rpc("exec_ddl", {
+            "ddl": f'ALTER TABLE "{table_name}" DISABLE ROW LEVEL SECURITY;'
+        }).execute()
+
+        # 3. Explicitly grant all privileges to the roles used by the app
+        sb.rpc("exec_ddl", {
+            "ddl": (
+                f'GRANT ALL ON TABLE "{table_name}" '
+                f'TO anon, authenticated, service_role;'
+            )
+        }).execute()
+        logger.info(f"Permissions granted on: {table_name}")
+
+    except Exception as exc:
         # Fallback: table may already exist, or the rpc isn't wired yet.
         # The insert will fail gracefully if so.
-        logger.warning(f"exec_ddl RPC not available — table {table_name} must be pre-created or already exists")
+        logger.warning(
+            f"exec_ddl issue for {table_name} — "
+            f"table must be pre-created or already exists: {exc}"
+        )
 
 
 def _register_dept_table(
