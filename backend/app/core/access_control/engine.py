@@ -9,11 +9,14 @@ from dataclasses import dataclass
 from typing import Optional, Dict, Any, List
 from enum import Enum
 import time
+import logging
 from datetime import datetime
 
 from app.models.user import TokenPayload
 from app.core.auth.rbac import HospitalRole as Role, Department
 from app.services.supabase_client import get_supabase
+
+logger = logging.getLogger(__name__)
 
 
 class AccessLevel(Enum):
@@ -229,8 +232,8 @@ class AccessControlEngine:
             return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab"]
         
         if user_role == "nurse":
-            # Nurses can view bed availability for transfers
-            return target_dept in ["icu", "er", "surgery"]
+            # Nurses can view bed availability for transfers and access pharmacy for medication admin
+            return target_dept in ["icu", "er", "surgery", "pharmacy"]
         
         if user_role == "admin":
             # Admins have read access to all departments

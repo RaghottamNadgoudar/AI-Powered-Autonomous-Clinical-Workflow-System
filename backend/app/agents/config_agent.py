@@ -491,10 +491,6 @@ class ConfigAgent(BaseAgent):
         )
 
 
-# Singleton
-config_agent = ConfigAgent()
-
-
     # ── Custom Role Creation (Phase 4) ─────────────────────────────────────────
 
     def handle_create_custom_role(self, context: dict, user_id: str) -> dict:
@@ -827,3 +823,6 @@ config_agent = ConfigAgent()
             "result": {},
             "alerts": [],
         }
+
+# Singleton
+config_agent = ConfigAgent()

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from typing import Optional, List
 
 from app.models.user import TokenPayload
-from app.api.middleware.auth import get_current_user
+from app.api.routes.auth import get_current_user
 from app.core.access_control.emergency import get_emergency_manager
 
 router = APIRouter(prefix="/api/emergency-overrides", tags=["emergency-overrides"])

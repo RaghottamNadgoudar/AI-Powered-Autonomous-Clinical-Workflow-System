@@ -13,7 +13,8 @@ import pytest
 from datetime import datetime, timedelta, timezone
 from app.core.access_control.engine import get_access_engine, AccessLevel
 from app.core.access_control.emergency import get_emergency_manager
-from app.models.user import TokenPayload, Role, Department
+from app.models.user import TokenPayload
+from app.core.auth.rbac import HospitalRole as Role, Department
 
 
 # Test Fixtures

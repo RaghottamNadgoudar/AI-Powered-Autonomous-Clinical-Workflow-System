@@ -52,7 +52,7 @@ def make_mock_supabase(custom_role_data=None, user_data=None):
 
 
 def make_agent(mock_sb=None):
-    with patch("app.agents.hr_agent.get_supabase_client", return_value=mock_sb or MagicMock()):
+    with patch("app.services.supabase_client.get_supabase", return_value=mock_sb or MagicMock()):
         from app.agents.hr_agent import HRAgent
         return HRAgent()
 
@@ -89,7 +89,7 @@ class TestCustomRoleRecognition:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")  # name
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             resp = onboard_step(agent, sid, "physician_assistant")  # role
 
         assert resp["stage"] != "collect_role"  # Advanced past role stage
@@ -103,7 +103,7 @@ class TestCustomRoleRecognition:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             onboard_step(agent, sid, "physician_assistant")
 
         from app.agents.hr_agent import _HR_SESSIONS
@@ -116,7 +116,7 @@ class TestCustomRoleRecognition:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             onboard_step(agent, sid, "physician_assistant")
 
         from app.agents.hr_agent import _HR_SESSIONS
@@ -129,7 +129,7 @@ class TestCustomRoleRecognition:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             onboard_step(agent, sid, "physician_assistant")
 
         from app.agents.hr_agent import _HR_SESSIONS
@@ -143,7 +143,7 @@ class TestCustomRoleRecognition:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             resp = onboard_step(agent, sid, "physician_assistant")
 
         # Should jump to allowed departments, not ask for department
@@ -158,7 +158,7 @@ class TestStandardRoleOnboarding:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. John Doe")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=MagicMock()):
+        with patch("app.services.supabase_client.get_supabase", return_value=MagicMock()):
             resp = onboard_step(agent, sid, "doctor")
 
         assert resp["stage"] == "collect_dept"
@@ -168,7 +168,7 @@ class TestStandardRoleOnboarding:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. John Doe")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=MagicMock()):
+        with patch("app.services.supabase_client.get_supabase", return_value=MagicMock()):
             onboard_step(agent, sid, "doctor")
 
         from app.agents.hr_agent import _HR_SESSIONS
@@ -180,7 +180,7 @@ class TestStandardRoleOnboarding:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Nurse Mary")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=MagicMock()):
+        with patch("app.services.supabase_client.get_supabase", return_value=MagicMock()):
             onboard_step(agent, sid, "nurse")
 
         from app.agents.hr_agent import _HR_SESSIONS
@@ -202,7 +202,7 @@ class TestInvalidRoleHandling:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Test")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             resp = onboard_step(agent, sid, "wizard")
 
         assert resp["stage"] == "collect_role"
@@ -218,7 +218,7 @@ class TestInvalidRoleHandling:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Test")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             resp = onboard_step(agent, sid, "wizard")
 
         assert "doctor" in resp["message"].lower() or "nurse" in resp["message"].lower()
@@ -257,9 +257,9 @@ class TestCreateStaffInDB:
         }
 
         with (
-            patch("app.agents.hr_agent.create_user_in_db", side_effect=mock_create_user),
-            patch("app.agents.hr_agent.hash_password", return_value="hashed"),
-            patch("app.agents.hr_agent.set_persona_constraints"),
+            patch("app.core.auth.jwt_handler.create_user_in_db", side_effect=mock_create_user),
+            patch("app.core.auth.jwt_handler.hash_password", return_value="hashed"),
+            patch("app.core.auth.jwt_handler.set_persona_constraints"),
         ):
             result = agent._create_staff_in_db(data, "board-user-id")
 
@@ -296,9 +296,9 @@ class TestCreateStaffInDB:
         }
 
         with (
-            patch("app.agents.hr_agent.create_user_in_db", side_effect=mock_create_user),
-            patch("app.agents.hr_agent.hash_password", return_value="hashed"),
-            patch("app.agents.hr_agent.set_persona_constraints"),
+            patch("app.core.auth.jwt_handler.create_user_in_db", side_effect=mock_create_user),
+            patch("app.core.auth.jwt_handler.hash_password", return_value="hashed"),
+            patch("app.core.auth.jwt_handler.set_persona_constraints"),
         ):
             result = agent._create_staff_in_db(data, "board-user-id")
 
@@ -328,9 +328,9 @@ class TestCreateStaffInDB:
         }
 
         with (
-            patch("app.agents.hr_agent.create_user_in_db", return_value=mock_new_user),
-            patch("app.agents.hr_agent.hash_password", return_value="hashed"),
-            patch("app.agents.hr_agent.set_persona_constraints"),
+            patch("app.core.auth.jwt_handler.create_user_in_db", return_value=mock_new_user),
+            patch("app.core.auth.jwt_handler.hash_password", return_value="hashed"),
+            patch("app.core.auth.jwt_handler.set_persona_constraints"),
         ):
             result = agent._create_staff_in_db(data, "board-user-id")
 
@@ -348,12 +348,12 @@ class TestConfirmationSummary:
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
 
-        with patch("app.agents.hr_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             onboard_step(agent, sid, "physician_assistant")  # role
             onboard_step(agent, sid, "same")                 # allowed depts
             onboard_step(agent, sid, "none")                 # restricted
 
-            with patch("app.agents.hr_agent.get_supabase", return_value=mock_sb):
+            with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
                 resp = onboard_step(agent, sid, "none")      # custom instructions → confirm
 
         assert "Custom Role" in resp["message"] or "Physician Assistant" in resp["message"]

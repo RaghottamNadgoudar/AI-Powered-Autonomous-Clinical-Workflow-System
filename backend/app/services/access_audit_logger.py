@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Optional, Dict, Any
 from uuid import UUID
 
-from app.services.supabase_client import get_supabase_client
+from app.services.supabase_client import get_supabase as get_supabase_client
 from app.models.user import TokenPayload
 from app.core.access_control.engine import AccessDecision, AccessLevel
 

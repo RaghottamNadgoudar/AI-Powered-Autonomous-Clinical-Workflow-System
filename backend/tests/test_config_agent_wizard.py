@@ -17,7 +17,7 @@ from unittest.mock import MagicMock, patch
 
 def make_agent():
     """Create a ConfigAgent with Supabase mocked out."""
-    with patch("app.agents.config_agent.get_supabase_client", return_value=MagicMock()):
+    with patch("app.services.supabase_client.get_supabase", return_value=MagicMock()):
         from app.agents.config_agent import ConfigAgent
         return ConfigAgent()
 
@@ -238,7 +238,7 @@ class TestFullWizardHappyPath:
         }]
         mock_sb.table.return_value.insert.return_value.execute.return_value = mock_result
 
-        with patch("app.agents.config_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             resp = wizard_step(agent, sid, "yes")
 
         assert resp["status"] == "success"
@@ -266,7 +266,7 @@ class TestFullWizardHappyPath:
         }]
         mock_sb.table.return_value.insert.return_value.execute.return_value = mock_result
 
-        with patch("app.agents.config_agent.get_supabase", return_value=mock_sb):
+        with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             wizard_step(agent, sid, "yes")
 
         from app.agents.hr_agent import _HR_SESSIONS

@@ -76,7 +76,7 @@ def make_orchestrator(plan: dict, agent_result: dict = None):
     from app.core.orchestrator.orchestrator import ClinicalOrchestrator
 
     with (
-        patch("app.core.orchestrator.orchestrator.get_supabase_client", return_value=MagicMock()),
+        
         patch("app.core.orchestrator.orchestrator.get_access_engine") as mock_engine_factory,
         patch("app.core.orchestrator.orchestrator.get_audit_logger") as mock_logger_factory,
         patch("app.core.orchestrator.orchestrator.intent_router") as mock_router,
@@ -252,7 +252,7 @@ class TestCheckAccessMethod:
         from app.core.orchestrator.orchestrator import ClinicalOrchestrator
 
         with (
-            patch("app.core.orchestrator.orchestrator.get_supabase_client", return_value=MagicMock()),
+            
             patch("app.core.orchestrator.orchestrator.get_audit_logger", return_value=MagicMock()),
             patch("app.core.orchestrator.orchestrator.intent_router"),
         ):
@@ -272,7 +272,7 @@ class TestCheckAccessMethod:
         from app.core.orchestrator.orchestrator import ClinicalOrchestrator
 
         with (
-            patch("app.core.orchestrator.orchestrator.get_supabase_client", return_value=MagicMock()),
+            
             patch("app.core.orchestrator.orchestrator.get_audit_logger", return_value=MagicMock()),
             patch("app.core.orchestrator.orchestrator.intent_router"),
         ):

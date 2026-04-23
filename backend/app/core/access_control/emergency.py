@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 
 from app.models.user import TokenPayload
-from app.services.supabase_client import get_supabase_client
+from app.services.supabase_client import get_supabase as get_supabase_client
 
 logger = logging.getLogger(__name__)
 
