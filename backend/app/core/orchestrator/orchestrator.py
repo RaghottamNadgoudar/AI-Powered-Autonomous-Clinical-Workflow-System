@@ -58,6 +58,11 @@ Respond ONLY in this exact JSON format:
 
 Department routing rules (CRITICAL - follow exactly):
 
+**Config Department** - Use "config" for:
+- Creating custom roles, defining new role types
+- Keywords: "create role", "custom role", "new role", "define role", "add role"
+- Examples: "create a physician assistant role", "define a new custom role", "add a medical technician role"
+
 **HR Department** - Use "hr" for:
 - Creating, adding, hiring, onboarding, registering ANY staff member
 - Querying, listing, counting, or checking availability of doctors, nurses, or staff
@@ -412,10 +417,15 @@ class ClinicalOrchestrator:
 
     def _check_early_routing(self, query: str) -> Optional[str]:
         """
-        Check if the query matches obvious HR/DB/ICU patterns that don't need LLM classification.
+        Check if the query matches obvious HR/DB/ICU/Config patterns that don't need LLM classification.
         Returns department name if matched, None otherwise.
         """
         query_lower = query.lower()
+        
+        # Config patterns: custom role creation
+        config_patterns = ["create role", "custom role", "new role", "define role", "add role", "create custom"]
+        if any(p in query_lower for p in config_patterns):
+            return "config"
         
         # ICU patterns: bed availability, capacity queries
         icu_patterns = [

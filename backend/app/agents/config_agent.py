@@ -107,10 +107,13 @@ class ConfigAgent(BaseAgent):
         elif action == "list_departments":
             return self._list_registered_departments()
 
+        elif any(kw in action for kw in ["create_role", "custom_role", "new_role", "create custom", "add role"]):
+            return self.handle_create_custom_role(context, user_id)
+
         else:
             phase = self._get_current_phase()
             return self._success(
-                {"phase": phase, "hint": "Actions: get_status, setup_departments, finalize_departments, finalize_setup"},
+                {"phase": phase, "hint": "Actions: get_status, setup_departments, finalize_departments, finalize_setup, create_custom_role"},
                 f"Config Agent active. Current phase: {phase}",
             )
 
@@ -490,3 +493,337 @@ class ConfigAgent(BaseAgent):
 
 # Singleton
 config_agent = ConfigAgent()
+
+
+    # ── Custom Role Creation (Phase 4) ─────────────────────────────────────────
+
+    def handle_create_custom_role(self, context: dict, user_id: str) -> dict:
+        """
+        Drive the multi-turn conversation to create a custom role.
+        context must contain: session_id, message (user's reply)
+        """
+        session_id = context.get("session_id") or str(uuid.uuid4())
+        message = context.get("message", "").strip()
+
+        # Import session storage
+        from app.agents.hr_agent import _HR_SESSIONS
+        
+        # New session
+        if session_id not in _HR_SESSIONS:
+            _HR_SESSIONS[session_id] = {
+                "stage": "collect_role_name",
+                "data": {},
+                "created_by": user_id,
+                "type": "custom_role_creation",
+            }
+            return self._ask_custom_role(
+                session_id,
+                "collect_role_name",
+                "Let's create a new custom role. What is the name of this role?\n"
+                "(e.g., 'Physician Assistant', 'Medical Technician', 'Case Manager')",
+            )
+
+        session = _HR_SESSIONS[session_id]
+        stage = session["stage"]
+
+        # Route to the right stage handler
+        if stage == "collect_role_name":
+            return self._handle_role_name(session_id, session, message)
+        elif stage == "collect_role_category":
+            return self._handle_role_category(session_id, session, message)
+        elif stage == "collect_role_description":
+            return self._handle_role_description(session_id, session, message)
+        elif stage == "collect_primary_dept":
+            return self._handle_primary_dept(session_id, session, message)
+        elif stage == "collect_multi_dept":
+            return self._handle_multi_dept(session_id, session, message)
+        elif stage == "collect_clinical_access":
+            return self._handle_clinical_access(session_id, session, message)
+        elif stage == "collect_hr_access":
+            return self._handle_hr_access(session_id, session, message)
+        elif stage == "collect_finance_access":
+            return self._handle_finance_access(session_id, session, message)
+        elif stage == "confirm_custom_role":
+            return self._handle_confirm_custom_role(session_id, session, message)
+        else:
+            return self._error("Unknown conversation stage.")
+
+    def _handle_role_name(self, sid: str, session: dict, message: str) -> dict:
+        if len(message) < 2:
+            return self._ask_custom_role(sid, "collect_role_name",
+                                        "Please provide a valid role name (at least 2 characters).")
+        session["data"]["role_name"] = message
+        session["data"]["role_slug"] = message.lower().replace(" ", "_")
+        session["stage"] = "collect_role_category"
+        return self._ask_custom_role(
+            sid, "collect_role_category",
+            f"Role name set to '{message}'. Is this a clinical, administrative, or support role?\n"
+            f"Options: clinical, administrative, support",
+        )
+
+    def _handle_role_category(self, sid: str, session: dict, message: str) -> dict:
+        category = message.lower().strip()
+        if category not in ["clinical", "administrative", "support"]:
+            return self._ask_custom_role(sid, "collect_role_category",
+                                        "Invalid category. Choose from: clinical, administrative, support")
+        session["data"]["role_category"] = category
+        session["stage"] = "collect_role_description"
+        return self._ask_custom_role(
+            sid, "collect_role_description",
+            f"Category set to '{category}'. Describe the primary responsibilities of this role:",
+        )
+
+    def _handle_role_description(self, sid: str, session: dict, message: str) -> dict:
+        session["data"]["description"] = message
+        session["stage"] = "collect_primary_dept"
+        return self._ask_custom_role(
+            sid, "collect_primary_dept",
+            "Which department does this role primarily belong to?\n"
+            "Options: icu, er, surgery, pharmacy, radiology, lab, hr, finance, admin, general",
+        )
+
+    def _handle_primary_dept(self, sid: str, session: dict, message: str) -> dict:
+        dept = message.lower().strip()
+        valid_depts = ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "hr", "finance", "admin", "general"]
+        if dept not in valid_depts:
+            return self._ask_custom_role(sid, "collect_primary_dept",
+                                        f"Invalid department. Choose from: {', '.join(valid_depts)}")
+        session["data"]["primary_department"] = dept
+        session["stage"] = "collect_multi_dept"
+        return self._ask_custom_role(
+            sid, "collect_multi_dept",
+            f"Primary department set to '{dept}'. Can this role work across multiple departments?\n"
+            f"Type 'yes' or 'no'",
+        )
+
+    def _handle_multi_dept(self, sid: str, session: dict, message: str) -> dict:
+        msg = message.lower().strip()
+        if msg in ["yes", "y"]:
+            session["data"]["multi_department"] = True
+            return self._ask_custom_role(
+                sid, "collect_multi_dept",
+                "Which departments can they access? (comma-separated list or 'all')",
+            )
+        elif msg in ["no", "n"]:
+            session["data"]["multi_department"] = False
+            session["data"]["accessible_departments"] = [session["data"]["primary_department"]]
+            session["stage"] = "collect_clinical_access"
+            return self._ask_custom_role(
+                sid, "collect_clinical_access",
+                "Can this role view patient medical records?\n"
+                "Options: none, own_department, all_departments, assigned_only",
+            )
+        else:
+            # Assume it's a comma-separated list of departments
+            depts = [d.strip() for d in msg.split(",")]
+            if msg == "all":
+                depts = ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "hr", "finance", "admin"]
+            session["data"]["accessible_departments"] = depts
+            session["stage"] = "collect_clinical_access"
+            return self._ask_custom_role(
+                sid, "collect_clinical_access",
+                "Can this role view patient medical records?\n"
+                "Options: none, own_department, all_departments, assigned_only",
+            )
+
+    def _handle_clinical_access(self, sid: str, session: dict, message: str) -> dict:
+        msg = message.lower().strip()
+        valid_options = ["none", "own_department", "all_departments", "assigned_only"]
+        if msg not in valid_options:
+            return self._ask_custom_role(sid, "collect_clinical_access",
+                                        f"Invalid option. Choose from: {', '.join(valid_options)}")
+        
+        session["data"]["view_patient_records"] = msg
+        session["stage"] = "collect_hr_access"
+        return self._ask_custom_role(
+            sid, "collect_hr_access",
+            "Can this role view staff information?\n"
+            "Options: none, own_department, all_departments",
+        )
+
+    def _handle_hr_access(self, sid: str, session: dict, message: str) -> dict:
+        msg = message.lower().strip()
+        valid_options = ["none", "own_department", "all_departments"]
+        if msg not in valid_options:
+            return self._ask_custom_role(sid, "collect_hr_access",
+                                        f"Invalid option. Choose from: {', '.join(valid_options)}")
+        
+        session["data"]["view_staff"] = msg
+        session["stage"] = "collect_finance_access"
+        return self._ask_custom_role(
+            sid, "collect_finance_access",
+            "Can this role view financial data?\n"
+            "Options: none, own_department_budget, all_budgets, full_access",
+        )
+
+    def _handle_finance_access(self, sid: str, session: dict, message: str) -> dict:
+        msg = message.lower().strip()
+        valid_options = ["none", "own_department_budget", "all_budgets", "full_access"]
+        if msg not in valid_options:
+            return self._ask_custom_role(sid, "collect_finance_access",
+                                        f"Invalid option. Choose from: {', '.join(valid_options)}")
+        
+        session["data"]["view_financial"] = msg
+        session["stage"] = "confirm_custom_role"
+        
+        # Build access rules JSON
+        d = session["data"]
+        summary = (
+            f"Please confirm the custom role:\n\n"
+            f"  Role Name: {d['role_name']}\n"
+            f"  Category: {d['role_category']}\n"
+            f"  Description: {d['description']}\n"
+            f"  Primary Department: {d['primary_department']}\n"
+            f"  Multi-Department: {d.get('multi_department', False)}\n"
+            f"  Accessible Departments: {', '.join(d.get('accessible_departments', []))}\n"
+            f"  Patient Records Access: {d['view_patient_records']}\n"
+            f"  Staff Info Access: {d['view_staff']}\n"
+            f"  Financial Access: {d['view_financial']}\n\n"
+            f"Type 'yes' to create this custom role, or 'no' to cancel."
+        )
+        return self._ask_custom_role(sid, "confirm_custom_role", summary)
+
+    def _handle_confirm_custom_role(self, sid: str, session: dict, message: str) -> dict:
+        if message.lower().strip() not in ("yes", "y", "confirm"):
+            from app.agents.hr_agent import _HR_SESSIONS
+            del _HR_SESSIONS[sid]
+            return self._success(
+                {"session_id": sid, "cancelled": True},
+                "Custom role creation cancelled.",
+            )
+
+        data = session["data"]
+        created_by = session["created_by"]
+
+        try:
+            result = self._create_custom_role_in_db(data, created_by)
+            from app.agents.hr_agent import _HR_SESSIONS
+            del _HR_SESSIONS[sid]
+            
+            return self._success(
+                {
+                    "session_id": sid,
+                    "custom_role_created": result,
+                },
+                f"✅ Custom role '{result['role_name']}' created successfully!\n\n"
+                f"This role is now available for assignment during staff onboarding.\n"
+                f"Role slug: {result['role_slug']}",
+            )
+        except Exception as e:
+            logger.error(f"Config Agent failed to create custom role: {e}")
+            return self._error(f"Failed to create custom role: {str(e)}")
+
+    def _create_custom_role_in_db(self, data: dict, created_by: str) -> dict:
+        """Write custom role to Supabase custom_roles table."""
+        from app.services.supabase_client import get_supabase
+        
+        sb = get_supabase()
+        
+        # Build access_rules JSONB
+        access_rules = {
+            "departments": {
+                "primary": data["primary_department"],
+                "multi_department": data.get("multi_department", False),
+                "accessible": data.get("accessible_departments", [data["primary_department"]]),
+            },
+            "clinical_data": {
+                "view_patient_records": data["view_patient_records"],
+                "modify_treatment_plans": "no",
+                "order_lab_tests": False,
+                "order_radiology": False,
+                "prescribe_medications": False,
+                "prescribe_controlled": False,
+                "admit_discharge": False,
+            },
+            "hr_access": {
+                "view_staff": data["view_staff"],
+                "staff_info_visible": ["names", "schedules", "qualifications"],
+                "request_hires": False,
+                "approve_hires": False,
+                "modify_schedules": False,
+            },
+            "finance_access": {
+                "view_financial": data["view_financial"],
+                "visible_data": [],
+                "approve_budgets": False,
+                "authorize_payments": False,
+            },
+            "pharmacy_access": {
+                "view_orders": "none",
+                "prescribe": False,
+                "prescribe_controlled": False,
+                "administer": False,
+                "view_inventory": False,
+                "manage_inventory": False,
+            },
+            "lab_radiology_access": {
+                "order_lab": False,
+                "order_radiology": False,
+                "view_results": "none",
+                "enter_results": False,
+                "manage_equipment": False,
+            },
+            "compliance_access": {
+                "view_audit_logs": False,
+                "view_incidents": "none",
+                "create_incidents": False,
+                "investigate": False,
+            },
+            "admin_access": {
+                "system_config": False,
+                "user_management": False,
+                "view_reports": True,
+                "equipment_inventory": False,
+            },
+            "special_permissions": {
+                "emergency_override": False,
+                "cross_dept_emergency": False,
+                "delegate_tasks": False,
+                "approve_timeoff": "none",
+            },
+            "data_sensitivity_max": 3,
+            "audit_requirements": {
+                "log_all_actions": False,
+                "log_sensitive_only": True,
+                "require_dual_auth": False,
+                "periodic_review": True,
+                "review_frequency": "quarterly",
+            },
+        }
+        
+        role_payload = {
+            "role_name": data["role_name"],
+            "role_slug": data["role_slug"],
+            "role_category": data["role_category"],
+            "description": data["description"],
+            "is_active": True,
+            "is_custom": True,
+            "access_rules": access_rules,
+            "created_by": created_by,
+        }
+        
+        result = sb.table("custom_roles").insert(role_payload).execute()
+        
+        if not result.data:
+            raise RuntimeError("Failed to create custom role in database")
+        
+        return {
+            "id": result.data[0]["id"],
+            "role_name": result.data[0]["role_name"],
+            "role_slug": result.data[0]["role_slug"],
+            "role_category": result.data[0]["role_category"],
+            "description": result.data[0]["description"],
+        }
+
+    def _ask_custom_role(self, session_id: str, stage: str, question: str) -> dict:
+        """Return a question prompt to continue the custom role creation conversation."""
+        self._tasks_handled += 1
+        return {
+            "status": "conversation",
+            "department": self.department,
+            "session_id": session_id,
+            "stage": stage,
+            "message": question,
+            "result": {},
+            "alerts": [],
+        }
