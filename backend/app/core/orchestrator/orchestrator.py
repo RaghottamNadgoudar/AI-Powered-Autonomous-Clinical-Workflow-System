@@ -29,8 +29,8 @@ from app.core.orchestrator.dispatcher import dispatch, list_registered_agents
 from app.core.auth.rbac import HospitalRole, has_permission
 from app.models.user import TokenPayload
 from app.config import settings
-
-logger = logging.getLogger(__name__)
+from app.core.access_control.engine import get_access_engine, AccessLevel
+from app.services.access_audit_logger import get_audit_logger
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +129,8 @@ class ClinicalOrchestrator:
 
     def __init__(self):
         self.router: IntentRouter = intent_router
+        self.access_engine = get_access_engine()
+        self.audit_logger = get_audit_logger()
 
     def _build_persona_header(self, user: TokenPayload, constraints: Optional[dict] = None) -> str:
         """
@@ -165,15 +167,26 @@ class ClinicalOrchestrator:
         except Exception:
             return None
 
-    def _check_access(self, user: TokenPayload, department: str) -> bool:
+    def _check_access(self, user: TokenPayload, department: str, action: str = "view") -> dict:
         """
-        Enforce RBAC before dispatching to an agent.
-        Horizontal isolation: users can only access their own department
-        unless they are CMO or Board level.
+        Enforce RBAC using the Access Control Engine before dispatching to an agent.
+        
+        Returns:
+            dict with 'granted' (bool), 'decision' (AccessDecision), and 'reason' (str)
         """
-        if user.role in (HospitalRole.CMO, HospitalRole.BOARD):
-            return True
-        return user.department.value == department
+        # Use the access control engine to check permissions
+        decision = self.access_engine.check_access(
+            user=user,
+            target_department=department,
+            action=action,
+            resource_type="department_data"
+        )
+        
+        return {
+            "granted": decision.granted,
+            "decision": decision,
+            "reason": decision.reason or "Access granted"
+        }
 
     async def _decompose_with_deepseek(
         self, query: str, user: TokenPayload
@@ -314,14 +327,36 @@ class ClinicalOrchestrator:
         action = plan.get("action", query)
         priority = plan.get("priority", "medium")
 
-        # Step 4: RBAC check before dispatching
-        if not self._check_access(user, target_dept):
+        # Step 4: RBAC check before dispatching using Access Control Engine
+        access_check = self._check_access(user, target_dept, action)
+        
+        if not access_check["granted"]:
+            # Log access denial
+            self.audit_logger.log_access_denied_sync(
+                user=user,
+                target_department=target_dept,
+                resource_type="department_data",
+                denial_reason=access_check["reason"]
+            )
+            
             return {
                 "path": "blocked",
-                "error": f"Access denied: your role ({user.role.value}) cannot access the {target_dept} department.",
+                "status": "access_denied",
+                "error": access_check["reason"],
+                "your_role": user.role.value,
                 "your_department": user.department.value,
                 "requested_department": target_dept,
+                "requested_action": action,
+                "help": "Contact your department head or CMO if you need access to this information",
             }
+        
+        # Log access granted
+        self.audit_logger.log_access_granted_sync(
+            user=user,
+            target_department=target_dept,
+            resource_type="department_data",
+            access_level=access_check["decision"].access_level
+        )
 
         # Step 5: Dispatch to the appropriate departmental agent
         task_payload = {
@@ -424,14 +459,35 @@ class ClinicalOrchestrator:
         Dispatch directly to an agent without LLM classification.
         Used for early-routed queries that match obvious patterns.
         """
-        # RBAC check
-        if not self._check_access(user, department):
+        # RBAC check using Access Control Engine
+        access_check = self._check_access(user, department, query)
+        
+        if not access_check["granted"]:
+            # Log access denial
+            self.audit_logger.log_access_denied_sync(
+                user=user,
+                target_department=department,
+                resource_type="department_data",
+                denial_reason=access_check["reason"]
+            )
+            
             return {
                 "path": "blocked",
-                "error": f"Access denied: your role ({user.role.value}) cannot access the {department} department.",
+                "status": "access_denied",
+                "error": access_check["reason"],
+                "your_role": user.role.value,
                 "your_department": user.department.value,
                 "requested_department": department,
+                "help": "Contact your department head or CMO if you need access to this information",
             }
+        
+        # Log access granted
+        self.audit_logger.log_access_granted_sync(
+            user=user,
+            target_department=department,
+            resource_type="department_data",
+            access_level=access_check["decision"].access_level
+        )
 
         # Build task payload
         task_payload = {
