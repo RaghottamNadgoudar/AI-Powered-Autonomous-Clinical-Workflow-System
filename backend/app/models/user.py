@@ -36,6 +36,8 @@ class UserInDB(UserBase):
     hashed_password: str
     is_active: bool = True
     created_at: Optional[datetime] = None
+    custom_role_id: Optional[str] = None
+    role_type: str = "standard"
 
 
 class UserPublic(UserBase):
@@ -50,13 +52,20 @@ class TokenPayload(BaseModel):
     Contains enough context for zero-trust validation at each service
     without needing a DB lookup on every request.
     """
-    sub: str              # User ID
+    sub: str              # User ID (aliased as 'id' property)
     email: str
     role: HospitalRole
     department: Department
     full_name: str
     restrictions: list[str] = []   # Departments/actions this user cannot access
+    custom_role_id: Optional[str] = None  # UUID of custom role if applicable
+    role_type: str = "standard"  # 'standard' or 'custom'
     exp: Optional[int] = None      # Expiry Unix timestamp
+    
+    @property
+    def id(self) -> str:
+        """Alias for sub (user ID) for easier access"""
+        return self.sub
 
 
 class AuthResponse(BaseModel):

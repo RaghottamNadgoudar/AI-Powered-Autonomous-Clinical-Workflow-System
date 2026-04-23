@@ -51,10 +51,13 @@ def create_access_token(
     full_name: str,
     expires_delta: Optional[timedelta] = None,
     restrictions: Optional[list[str]] = None,
+    custom_role_id: Optional[str] = None,
+    role_type: str = "standard",
 ) -> str:
     """
     Create a signed JWT access token with user identity and RBAC context.
     Optionally embeds persona restrictions for downstream agents.
+    Includes custom role information for RBAC system.
     """
     if expires_delta is None:
         expires_delta = timedelta(minutes=settings.jwt_expiry_minutes)
@@ -68,6 +71,8 @@ def create_access_token(
         "department":   department.value,
         "full_name":    full_name,
         "restrictions": restrictions or [],
+        "custom_role_id": custom_role_id,
+        "role_type":    role_type,
         "exp":          expire,
         "iat":          datetime.now(timezone.utc),
         "jti":          str(uuid.uuid4()),
@@ -94,6 +99,8 @@ def decode_token(token: str) -> TokenPayload:
         department=Department(payload["department"]),
         full_name=payload["full_name"],
         restrictions=payload.get("restrictions", []),
+        custom_role_id=payload.get("custom_role_id"),
+        role_type=payload.get("role_type", "standard"),
         exp=payload.get("exp"),
     )
 
@@ -114,6 +121,8 @@ def _row_to_user(row: dict) -> UserInDB:
         employee_id=row.get("employee_id"),
         is_active=row.get("is_active", True),
         created_at=row.get("created_at"),
+        custom_role_id=row.get("custom_role_id"),
+        role_type=row.get("role_type", "standard"),
     )
 
 
