@@ -9,6 +9,9 @@ Horizontal isolation: Dept A cannot read Dept B patient data.
 """
 
 from enum import Enum
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class HospitalRole(str, Enum):
@@ -25,7 +28,12 @@ class HospitalRole(str, Enum):
 
 
 class Department(str, Enum):
-    """Hospital departments that map to agent modules."""
+    """Hospital departments that map to agent modules.
+    
+    These are the STANDARD known departments. Custom hospital departments
+    are stored in the `departments` table and loaded dynamically via
+    get_active_departments(). This enum serves as the fallback set.
+    """
     ICU         = "icu"
     ER          = "er"
     SURGERY     = "surgery"
@@ -37,6 +45,50 @@ class Department(str, Enum):
     COMPLIANCE  = "compliance"
     ADMIN       = "admin"
     GENERAL     = "general"      # Cross-department (CMO, Board)
+    CONFIG      = "config"       # Configuration agent (setup phase only)
+
+
+def get_active_departments() -> list[dict]:
+    """
+    Return all active departments from the database.
+    Includes both builtin and custom (dynamic) departments.
+    Falls back to the hardcoded Department enum if DB is unreachable.
+    
+    Returns list of dicts: [{"slug": "icu", "display_name": "ICU"}, ...]
+    """
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        res = sb.table("departments").select("slug, display_name, agent_type").eq("is_active", True).execute()
+        if res.data:
+            return res.data
+    except Exception as e:
+        logger.debug(f"Dynamic dept load failed, using enum fallback: {e}")
+    
+    # Fallback to hardcoded enum
+    return [
+        {"slug": d.value, "display_name": d.value.upper(), "agent_type": "builtin"}
+        for d in Department
+    ]
+
+
+def is_valid_department(slug: str) -> bool:
+    """
+    Check if a department slug is valid — either in the enum or
+    registered in the departments table.
+    """
+    # Check enum first (fast)
+    enum_vals = {d.value for d in Department}
+    if slug in enum_vals:
+        return True
+    # Check DB
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        res = sb.table("departments").select("slug").eq("slug", slug).eq("is_active", True).execute()
+        return bool(res.data)
+    except Exception:
+        return False
 
 
 # Role hierarchy levels — higher number = more privilege
