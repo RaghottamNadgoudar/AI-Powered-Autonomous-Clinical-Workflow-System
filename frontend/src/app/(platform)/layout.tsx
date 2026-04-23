@@ -2,10 +2,17 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useAuthStore } from "@/store/auth-store";
 import { AppSidebar } from "@/components/layout/sidebar";
 import { AppHeader } from "@/components/layout/header";
-import { ChatInterface } from "@/components/chat/chat-interface";
+
+// Dynamically import ChatInterface so it's NOT included in the initial layout chunk.
+// This is the main contributor to the 1000+ module bundle on first load.
+const ChatInterface = dynamic(
+  () => import("@/components/chat/chat-interface").then((m) => m.ChatInterface),
+  { ssr: false }
+);
 
 export default function PlatformLayout({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
