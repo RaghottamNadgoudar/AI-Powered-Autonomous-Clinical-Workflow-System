@@ -187,48 +187,40 @@ def import_csv(
         # For now, we'll use the migration approach via service role.
         _create_table_via_migration(table_name, create_sql)
 
-        # --- Stream insert rows in chunks ---
+        # --- Stream insert rows in chunks via raw SQL ---
+        # IMPORTANT: We use exec_ddl() for INSERT instead of sb.table().insert()
+        # because PostgREST caches the DB schema and dynamically-created tables
+        # are not in its cache (PGRST204). exec_ddl runs directly in Postgres
+        # as the postgres superuser, bypassing PostgREST entirely.
         total_inserted = 0
         errors = []
+        db_columns = list(col_mapping.values())
 
         for chunk in _row_chunks(all_rows):
-            db_rows = []
+            # Build the VALUES rows
+            value_rows = []
             for row in chunk:
-                db_row = {}
-                for orig_h, db_col in col_mapping.items():
+                vals = []
+                for orig_h in col_mapping:
+                    db_col = col_mapping[orig_h]
                     raw_val = row.get(orig_h, "")
-                    db_row[db_col] = _coerce_value(raw_val, col_types.get(orig_h, "TEXT"))
-                db_rows.append(db_row)
+                    coerced = _coerce_value(raw_val, col_types.get(orig_h, "TEXT"))
+                    vals.append(_sql_literal(coerced))
+                value_rows.append(f"({', '.join(vals)})")
+
+            cols_sql = ", ".join(f'"{c}"' for c in db_columns)
+            values_sql = ",\n".join(value_rows)
+            insert_sql = (
+                f'INSERT INTO "{table_name}" ({cols_sql})\n'
+                f'VALUES\n{values_sql};'
+            )
 
             try:
-                sb.table(table_name).insert(db_rows).execute()
-                total_inserted += len(db_rows)
+                sb.rpc("exec_ddl", {"ddl": insert_sql}).execute()
+                total_inserted += len(chunk)
             except Exception as chunk_err:
-                # PostgREST schema cache may not have reloaded yet (PGRST204).
-                # Retry with increasing waits + schema reload notifications.
-                import time as _time
-                inserted = False
-                for retry in range(1, 4):
-                    logger.warning(
-                        f"Insert retry {retry}/3 for {table_name}: {chunk_err}"
-                    )
-                    try:
-                        sb.rpc("exec_ddl", {
-                            "ddl": "SELECT pg_notify('pgrst', 'reload schema');"
-                        }).execute()
-                    except Exception:
-                        pass
-                    _time.sleep(retry * 1.5)  # 1.5s, 3s, 4.5s
-                    try:
-                        sb.table(table_name).insert(db_rows).execute()
-                        total_inserted += len(db_rows)
-                        inserted = True
-                        break
-                    except Exception as retry_err:
-                        chunk_err = retry_err
-                if not inserted:
-                    errors.append(f"Chunk at row {total_inserted}: {chunk_err}")
-                    logger.error(f"Insert chunk failed after retries: {chunk_err}")
+                errors.append(f"Chunk at row {total_inserted}: {chunk_err}")
+                logger.error(f"Insert chunk error: {chunk_err}")
 
         # --- Register in department_tables ---
         _register_dept_table(dept_slug, table_name, csv_filename, total_inserted)
@@ -255,6 +247,21 @@ def import_csv(
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
+def _sql_literal(value) -> str:
+    """
+    Convert a Python value to a safe SQL literal string.
+    Uses simple quoting with single-quote escaping for strings.
+    """
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, float)):
+        return str(value)
+    # String — escape single quotes by doubling them
+    escaped = str(value).replace("'", "''")
+    return f"'{escaped}'"
+
 def _coerce_value(raw: str, pg_type: str):
     """Convert a raw CSV string to an appropriate Python type for Supabase insert."""
     if raw is None or raw.strip() == "":
@@ -277,15 +284,12 @@ def _coerce_value(raw: str, pg_type: str):
 
 def _create_table_via_migration(table_name: str, create_sql: str) -> None:
     """
-    Execute DDL (CREATE TABLE) via Supabase SQL API, then grant permissions
-    and force a PostgREST schema-cache reload.
+    Execute DDL (CREATE TABLE) via Supabase exec_ddl RPC, then grant permissions.
 
-    Root cause of PGRST204: PostgREST caches the DB schema at startup.
-    Tables created dynamically via exec_ddl are invisible to it until the
-    cache is reloaded. Without NOTIFY, every INSERT via sb.table().insert()
-    fails with PGRST204 ("relation not in schema cache").
+    Since we now INSERT via exec_ddl too (raw SQL), we don't need PostgREST
+    schema cache reload. We still grant permissions so the data is readable
+    via the REST API and Supabase dashboard.
     """
-    import time
     try:
         sb = get_supabase()
 
@@ -293,12 +297,12 @@ def _create_table_via_migration(table_name: str, create_sql: str) -> None:
         sb.rpc("exec_ddl", {"ddl": create_sql}).execute()
         logger.info(f"Table created via exec_ddl: {table_name}")
 
-        # 2. Disable RLS so the anon/service key can INSERT rows
+        # 2. Disable RLS so data is readable via REST API
         sb.rpc("exec_ddl", {
             "ddl": f'ALTER TABLE "{table_name}" DISABLE ROW LEVEL SECURITY;'
         }).execute()
 
-        # 3. Explicitly grant all privileges to the roles used by the app
+        # 3. Grant privileges so agents and dashboard can read the data
         sb.rpc("exec_ddl", {
             "ddl": (
                 f'GRANT ALL ON TABLE "{table_name}" '
@@ -306,21 +310,23 @@ def _create_table_via_migration(table_name: str, create_sql: str) -> None:
             )
         }).execute()
 
-        # 4. Notify PostgREST to reload its schema cache.
-        #    Without this, sb.table(table_name).insert() returns PGRST204.
+        # 4. Grant sequence access for the SERIAL _import_id column
+        seq_name = f"{table_name}__import_id_seq"
         sb.rpc("exec_ddl", {
-            "ddl": "SELECT pg_notify('pgrst', 'reload schema');"
+            "ddl": (
+                f'GRANT USAGE, SELECT ON SEQUENCE "{seq_name}" '
+                f'TO anon, authenticated, service_role;'
+            )
         }).execute()
 
-        # 5. Wait for the async reload to propagate before the INSERT
-        time.sleep(1.5)
-        logger.info(f"Schema reloaded and permissions granted for: {table_name}")
+        logger.info(f"Table + permissions ready: {table_name}")
 
     except Exception as exc:
         logger.warning(
             f"exec_ddl issue for {table_name} — "
-            f"table must be pre-created or already exists: {exc}"
+            f"table may already exist: {exc}"
         )
+
 
 
 
