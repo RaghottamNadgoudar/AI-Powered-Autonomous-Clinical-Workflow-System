@@ -106,6 +106,9 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
     HospitalRole.BOARD: {
         "read:aggregate_metrics",
         "read:kpi_dashboard",
+        "read:all_departments",
+        "write:staff_management",
+        "write:onboarding",
     },
     HospitalRole.CMO: {
         "read:aggregate_metrics",
@@ -115,6 +118,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "write:escalation_override",
         "read:audit_logs",
         "trigger:resource_allocation",
+        "write:staff_management",
     },
     HospitalRole.DEPT_HEAD: {
         "read:department_data",

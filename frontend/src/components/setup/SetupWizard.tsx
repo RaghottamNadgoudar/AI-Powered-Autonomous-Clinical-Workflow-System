@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { SetupProgressBar } from "./SetupProgressBar";
 import { DeptBuilder } from "./DeptBuilder";
 import { CsvUploadPanel } from "./CsvUploadPanel";
+import { StaffBuilder } from "./StaffBuilder";
 import { configService } from "@/services/config.service";
 import { authService } from "@/services/auth.service";
 import { useSetupStore, type SetupPhase } from "@/store/setup-store";
@@ -152,6 +153,8 @@ function RoleSetupPanel({
           </ul>
         </div>
       </div>
+
+      <StaffBuilder token={token} />
 
       <div className="rounded-xl border border-border/60 bg-muted/20 p-4">
         <p className="text-xs text-muted-foreground">

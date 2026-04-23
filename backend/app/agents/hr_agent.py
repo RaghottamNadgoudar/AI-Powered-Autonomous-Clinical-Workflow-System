@@ -62,16 +62,16 @@ class HRAgent(BaseAgent):
         user_role = task.get("user_role", "")
         user_id = task.get("user_id", "unknown")
 
-        # Only Board can create staff
+        # Only Board or CMO can create staff
         # Check if action contains staff creation keywords
         staff_creation_keywords = ["add_staff", "create_staff", "onboard", "hire", "create agent",
                                    "create doctor", "create nurse", "add doctor", "add nurse",
                                    "hire doctor", "hire nurse", "new staff", "new doctor", "new nurse"]
         if any(kw in action for kw in staff_creation_keywords):
-            if user_role != HospitalRole.BOARD.value:
+            if user_role not in (HospitalRole.BOARD.value, HospitalRole.CMO.value):
                 return self._error(
-                    "Access denied: Only the Hospital Board can create staff accounts.",
-                    {"required_role": "board", "your_role": user_role},
+                    "Access denied: Only the Hospital Board or CMO can create staff accounts.",
+                    {"required_role": "board/cmo", "your_role": user_role},
                 )
             return self._start_or_continue_conversation(context, user_id)
 
