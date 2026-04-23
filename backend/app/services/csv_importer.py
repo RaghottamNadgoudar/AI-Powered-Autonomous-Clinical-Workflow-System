@@ -254,15 +254,18 @@ def _coerce_value(raw: str, pg_type: str):
 
 def _create_table_via_migration(table_name: str, create_sql: str) -> None:
     """
-    Execute DDL (CREATE TABLE) via Supabase SQL API, then grant permissions.
+    Execute DDL (CREATE TABLE) via Supabase SQL API, then grant permissions
+    and force a PostgREST schema-cache reload.
 
-    Supabase auto-enables RLS on tables created by exec_ddl (a plpgsql
-    SECURITY DEFINER function).  Without explicit GRANT + DISABLE RLS the
-    subsequent INSERT via the anon key is silently blocked, leaving the table
-    empty even though the schema was created successfully.
+    Root cause of PGRST204: PostgREST caches the DB schema at startup.
+    Tables created dynamically via exec_ddl are invisible to it until the
+    cache is reloaded. Without NOTIFY, every INSERT via sb.table().insert()
+    fails with PGRST204 ("relation not in schema cache").
     """
+    import time
     try:
         sb = get_supabase()
+
         # 1. Create the table
         sb.rpc("exec_ddl", {"ddl": create_sql}).execute()
         logger.info(f"Table created via exec_ddl: {table_name}")
@@ -279,15 +282,23 @@ def _create_table_via_migration(table_name: str, create_sql: str) -> None:
                 f'TO anon, authenticated, service_role;'
             )
         }).execute()
-        logger.info(f"Permissions granted on: {table_name}")
+
+        # 4. Notify PostgREST to reload its schema cache.
+        #    Without this, sb.table(table_name).insert() returns PGRST204.
+        sb.rpc("exec_ddl", {
+            "ddl": "SELECT pg_notify('pgrst', 'reload schema');"
+        }).execute()
+
+        # 5. Wait for the async reload to propagate before the INSERT
+        time.sleep(1.5)
+        logger.info(f"Schema reloaded and permissions granted for: {table_name}")
 
     except Exception as exc:
-        # Fallback: table may already exist, or the rpc isn't wired yet.
-        # The insert will fail gracefully if so.
         logger.warning(
             f"exec_ddl issue for {table_name} — "
             f"table must be pre-created or already exists: {exc}"
         )
+
 
 
 def _register_dept_table(
