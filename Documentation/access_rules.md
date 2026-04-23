@@ -463,6 +463,362 @@ This document defines the access control model for the Clinical Workflow System,
 
 ---
 
+---
+
+## Custom Role Configuration
+
+### Overview
+Each hospital has unique organizational structures and may need custom roles beyond the standard six roles (Board, CMO, Dept Head, Doctor, Nurse, Admin). The Config Agent enables hospitals to define custom roles with granular access controls during system setup.
+
+### Custom Role Creation Process
+
+When a hospital administrator creates a custom role through the Config Agent, the system must collect:
+
+#### 1. Basic Role Information
+**Questions the Config Agent Should Ask**:
+- **Role Name**: "What is the name of this custom role?" (e.g., "Physician Assistant", "Medical Technician", "Case Manager")
+- **Role Slug**: Auto-generated from name (e.g., "physician_assistant", "medical_technician")
+- **Role Description**: "Describe the primary responsibilities of this role" (for documentation and UI display)
+- **Role Category**: "Is this a clinical, administrative, or support role?"
+
+#### 2. Department Assignment
+**Questions**:
+- **Primary Department**: "Which department does this role primarily belong to?" (ICU, ER, Surgery, etc.)
+- **Multi-Department Access**: "Can this role work across multiple departments?" (Yes/No)
+- **If Yes**: "Which departments can they access?" (Select multiple)
+
+#### 3. Access Level Configuration
+
+The Config Agent should present a structured questionnaire for each department/resource type:
+
+##### A. Clinical Data Access
+**For each clinical department (ICU, ER, Surgery, etc.)**:
+- "Can this role view patient medical records?" (None / Own Department / All Departments / Assigned Patients Only)
+- "Can this role modify patient treatment plans?" (Yes / No / With Supervision)
+- "Can this role order lab tests?" (Yes / No)
+- "Can this role order radiology scans?" (Yes / No)
+- "Can this role prescribe medications?" (Yes / No / Controlled Substances Only / Non-Controlled Only)
+- "Can this role admit/discharge patients?" (Yes / No)
+
+##### B. HR Department Access
+**Questions**:
+- "Can this role view staff information?" (None / Own Department / All Departments)
+- "What staff information can they see?" (Select multiple):
+  - [ ] Names and contact info
+  - [ ] Schedules and shifts
+  - [ ] Qualifications and certifications
+  - [ ] Performance reviews
+  - [ ] Salary information
+- "Can this role request new hires?" (Yes / No)
+- "Can this role approve hiring decisions?" (Yes / No)
+- "Can this role modify staff schedules?" (None / Own Department / All Departments)
+
+##### C. Finance Department Access
+**Questions**:
+- "Can this role view financial data?" (None / Own Department Budget / All Budgets / Full Financial Access)
+- "What financial information can they see?" (Select multiple):
+  - [ ] Department budgets
+  - [ ] Patient billing information
+  - [ ] Staff salaries
+  - [ ] Vendor payments
+  - [ ] Financial reports
+- "Can this role approve budget requests?" (Yes / No)
+- "Can this role authorize payments?" (Yes / No / Up to $X limit)
+
+##### D. Pharmacy Access
+**Questions**:
+- "Can this role view medication orders?" (None / Own Patients / Own Department / All)
+- "Can this role prescribe medications?" (Yes / No)
+- "If Yes, can they prescribe controlled substances?" (Yes / No)
+- "Can this role administer medications?" (Yes / No)
+- "Can this role view pharmacy inventory?" (Yes / No)
+- "Can this role manage pharmacy inventory?" (Yes / No)
+
+##### E. Lab/Radiology Access
+**Questions**:
+- "Can this role order lab tests?" (Yes / No)
+- "Can this role order radiology scans?" (Yes / No)
+- "Can this role view test results?" (None / Own Patients / Own Department / All)
+- "Can this role enter test results?" (Yes / No)
+- "Can this role manage equipment?" (Yes / No)
+
+##### F. Compliance Department Access
+**Questions**:
+- "Can this role view audit logs?" (Yes / No)
+- "Can this role view incident reports?" (None / Own Department / All)
+- "Can this role create incident reports?" (Yes / No)
+- "Can this role investigate compliance issues?" (Yes / No)
+
+##### G. Admin Department Access
+**Questions**:
+- "Can this role manage system configuration?" (Yes / No)
+- "Can this role create/modify user accounts?" (Yes / No)
+- "Can this role view system reports?" (Yes / No)
+- "Can this role manage equipment inventory?" (Yes / No)
+
+#### 4. Special Permissions
+**Questions**:
+- "Can this role grant emergency access overrides?" (Yes / No)
+- "Can this role access patient records outside their department in emergencies?" (Yes / No)
+- "Can this role delegate tasks to other staff?" (Yes / No)
+- "Can this role approve time-off requests?" (None / Own Department / All Departments)
+
+#### 5. Data Sensitivity Level
+**Questions**:
+- "What is the maximum data sensitivity level this role can access?"
+  - [ ] Level 1: Public
+  - [ ] Level 2: Internal (Staff Only)
+  - [ ] Level 3: Confidential (Role-Based)
+  - [ ] Level 4: Highly Confidential (Restricted)
+  - [ ] Level 5: Restricted (Explicit Authorization)
+
+#### 6. Audit and Compliance
+**Questions**:
+- "Should all actions by this role be logged?" (Yes / No / Only Sensitive Actions)
+- "Does this role require dual authorization for sensitive operations?" (Yes / No)
+- "Should this role's access be reviewed periodically?" (Yes / No)
+- "If Yes, review frequency?" (Monthly / Quarterly / Annually)
+
+---
+
+### Custom Role Configuration Example
+
+**Example: Creating a "Physician Assistant" Role**
+
+```
+Config Agent Conversation:
+
+Agent: "Let's create a new custom role. What is the name of this role?"
+User: "Physician Assistant"
+
+Agent: "Describe the primary responsibilities of this role."
+User: "Assist physicians with patient care, perform examinations, order tests, and prescribe medications under physician supervision."
+
+Agent: "Is this a clinical, administrative, or support role?"
+User: "Clinical"
+
+Agent: "Which department does this role primarily belong to?"
+User: "ICU"
+
+Agent: "Can this role work across multiple departments?"
+User: "Yes"
+
+Agent: "Which departments can they access?"
+User: "ICU, ER, Surgery"
+
+Agent: "Can this role view patient medical records?"
+User: "Assigned Patients Only"
+
+Agent: "Can this role modify patient treatment plans?"
+User: "With Supervision"
+
+Agent: "Can this role order lab tests?"
+User: "Yes"
+
+Agent: "Can this role prescribe medications?"
+User: "Yes"
+
+Agent: "Can they prescribe controlled substances?"
+User: "No"
+
+Agent: "Can this role view staff information?"
+User: "Own Department"
+
+Agent: "What staff information can they see? (Select multiple: Names, Schedules, Qualifications, Performance, Salary)"
+User: "Names, Schedules, Qualifications"
+
+Agent: "Can this role view financial data?"
+User: "None"
+
+Agent: "Should all actions by this role be logged?"
+User: "Only Sensitive Actions"
+
+Agent: "Summary of Physician Assistant role:
+- Primary Department: ICU
+- Multi-Department Access: ICU, ER, Surgery
+- Patient Records: Assigned patients only
+- Treatment Plans: Can modify with supervision
+- Lab Tests: Can order
+- Prescriptions: Can prescribe (non-controlled only)
+- Staff Info: Can view names, schedules, qualifications in own department
+- Financial Access: None
+- Audit: Sensitive actions logged
+
+Is this correct?"
+User: "Yes"
+
+Agent: "Physician Assistant role created successfully. This role will be available for assignment during staff onboarding."
+```
+
+---
+
+### Custom Role Storage Schema
+
+Custom roles should be stored in the database with the following structure:
+
+```json
+{
+  "role_id": "uuid",
+  "role_name": "Physician Assistant",
+  "role_slug": "physician_assistant",
+  "role_category": "clinical",
+  "description": "Assist physicians with patient care...",
+  "is_custom": true,
+  "created_by": "board_user_id",
+  "created_at": "2026-04-23T10:00:00Z",
+  "access_rules": {
+    "departments": {
+      "primary": "icu",
+      "multi_department": true,
+      "accessible": ["icu", "er", "surgery"]
+    },
+    "clinical_data": {
+      "view_patient_records": "assigned_only",
+      "modify_treatment_plans": "with_supervision",
+      "order_lab_tests": true,
+      "order_radiology": true,
+      "prescribe_medications": true,
+      "prescribe_controlled": false,
+      "admit_discharge": false
+    },
+    "hr_access": {
+      "view_staff": "own_department",
+      "staff_info_visible": ["names", "schedules", "qualifications"],
+      "request_hires": false,
+      "approve_hires": false,
+      "modify_schedules": false
+    },
+    "finance_access": {
+      "view_financial": "none",
+      "visible_data": [],
+      "approve_budgets": false,
+      "authorize_payments": false
+    },
+    "pharmacy_access": {
+      "view_orders": "own_patients",
+      "prescribe": true,
+      "prescribe_controlled": false,
+      "administer": false,
+      "view_inventory": true,
+      "manage_inventory": false
+    },
+    "lab_radiology_access": {
+      "order_lab": true,
+      "order_radiology": true,
+      "view_results": "own_patients",
+      "enter_results": false,
+      "manage_equipment": false
+    },
+    "compliance_access": {
+      "view_audit_logs": false,
+      "view_incidents": "none",
+      "create_incidents": true,
+      "investigate": false
+    },
+    "admin_access": {
+      "system_config": false,
+      "user_management": false,
+      "view_reports": true,
+      "equipment_inventory": false
+    },
+    "special_permissions": {
+      "emergency_override": false,
+      "cross_dept_emergency": true,
+      "delegate_tasks": true,
+      "approve_timeoff": "none"
+    },
+    "data_sensitivity_max": 3,
+    "audit_requirements": {
+      "log_all_actions": false,
+      "log_sensitive_only": true,
+      "require_dual_auth": false,
+      "periodic_review": true,
+      "review_frequency": "quarterly"
+    }
+  }
+}
+```
+
+---
+
+### Custom Role Validation Rules
+
+When creating custom roles, the Config Agent must enforce these validation rules:
+
+1. **Hierarchy Consistency**: Custom roles cannot have more access than Board or CMO
+2. **Clinical Safety**: Roles that can prescribe must have appropriate clinical training flags
+3. **Separation of Duties**: Roles cannot have both financial approval and payment authorization
+4. **Audit Requirements**: Roles with high-sensitivity access must have audit logging enabled
+5. **Department Boundaries**: Non-clinical roles cannot access patient medical records
+6. **Compliance**: All roles must comply with HIPAA minimum necessary standard
+
+**Validation Examples**:
+- ❌ **Invalid**: Administrative role with patient record access
+- ❌ **Invalid**: Custom role with salary view but no HR department access
+- ❌ **Invalid**: Role that can prescribe controlled substances without DEA flag
+- ✅ **Valid**: Clinical role with limited prescribing and supervised treatment plans
+- ✅ **Valid**: Support role with read-only access to schedules and equipment
+
+---
+
+### Custom Role Assignment During Onboarding
+
+When the HR Agent onboards a new staff member, if custom roles exist:
+
+**Modified HR Agent Flow**:
+```
+Agent: "What role should they have?"
+Agent: "Standard roles: board, cmo, dept_head, doctor, nurse, admin"
+Agent: "Custom roles: physician_assistant, medical_technician, case_manager"
+User: "physician_assistant"
+
+Agent: "Role set to 'physician_assistant'. This role has access to ICU, ER, and Surgery departments with supervised prescribing privileges."
+```
+
+The HR Agent should display a summary of the custom role's access rights before confirmation.
+
+---
+
+### Custom Role Management
+
+**Board and CMO can**:
+- Create new custom roles
+- Modify existing custom roles
+- Deactivate custom roles (existing users keep role until reassigned)
+- View all custom roles and their access rules
+- Audit custom role usage and access patterns
+
+**Custom Role Lifecycle**:
+1. **Creation**: Config Agent guides through access rule definition
+2. **Activation**: Role becomes available for assignment
+3. **Assignment**: HR Agent assigns role to staff during onboarding
+4. **Review**: Periodic access reviews ensure role is still appropriate
+5. **Modification**: Access rules can be updated (affects all users with that role)
+6. **Deactivation**: Role is disabled, users must be reassigned to different role
+
+---
+
+### Config Agent Implementation Notes
+
+**When Config Agent is invoked for custom role creation**:
+
+1. **Validate Requester**: Only Board or CMO can create custom roles
+2. **Guided Questionnaire**: Present questions in logical order (basic info → department → access rules)
+3. **Smart Defaults**: Suggest defaults based on role category (clinical vs administrative)
+4. **Validation**: Check for conflicts and compliance issues in real-time
+5. **Preview**: Show complete access summary before final confirmation
+6. **Audit**: Log all custom role creation/modification with justification
+7. **Documentation**: Auto-generate role description for staff handbook
+
+**Example Config Agent Prompt**:
+```
+You are configuring a custom role for this hospital. I'll ask you a series of questions to define the access rules. You can type 'help' at any time for guidance, or 'back' to change a previous answer.
+
+Let's start with the basics...
+```
+
+---
+
 ## Conclusion
 
 This access control model balances:
@@ -471,5 +827,6 @@ This access control model balances:
 - **Privacy Protection**: Patient data is restricted to care team only
 - **Operational Efficiency**: Cross-department coordination is enabled while maintaining boundaries
 - **Compliance**: HIPAA, audit trails, and regulatory requirements are enforced
+- **Flexibility**: Hospitals can define custom roles that match their unique organizational structure
 
-The system should feel natural to hospital staff - they can access what they need for their job, but are appropriately restricted from sensitive data outside their domain.
+The system should feel natural to hospital staff - they can access what they need for their job, but are appropriately restricted from sensitive data outside their domain. Custom roles enable hospitals to adapt the system to their specific needs while maintaining security and compliance.
