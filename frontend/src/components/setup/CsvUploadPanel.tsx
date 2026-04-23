@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { Upload, FileText, X, Loader2, CheckCircle2, AlertCircle, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -28,13 +28,6 @@ export function CsvUploadPanel({ departments, token }: CsvUploadPanelProps) {
   const [selectedDept, setSelectedDept] = useState<string>(departments[0]?.slug ?? "");
   const [expandedResult, setExpandedResult] = useState<number | null>(null);
   const addUploadedFile = useSetupStore((s) => s.addUploadedFile);
-
-  // Sync selectedDept if departments load after mount
-  useEffect(() => {
-    if (!selectedDept && departments.length > 0) {
-      setSelectedDept(departments[0].slug);
-    }
-  }, [departments, selectedDept]);
 
   const addFiles = useCallback(
     (files: File[]) => {

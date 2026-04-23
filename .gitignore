@@ -57,3 +57,4 @@ backend/tests/__pycache__/
 # Debug and temporary output files
 backend/output*.txt
 backend/test_*.py
+data
