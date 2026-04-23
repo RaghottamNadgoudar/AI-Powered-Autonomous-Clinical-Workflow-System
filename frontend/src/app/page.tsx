@@ -1,20 +1,50 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
+import { configService } from "@/services/config.service";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { HeartPulse, ArrowRight, Shield, Zap, Brain, Activity, Layers } from "lucide-react";
+import { HeartPulse, ArrowRight, Shield, Zap, Brain, Activity, Layers, Loader2 } from "lucide-react";
 
 export default function LandingPage() {
   const { isAuthenticated, hydrate } = useAuthStore();
   const router = useRouter();
+  const [checkingSetup, setCheckingSetup] = useState(true);
 
   useEffect(() => { hydrate(); }, [hydrate]);
+
   useEffect(() => {
-    if (isAuthenticated) router.replace("/dashboard");
-  }, [isAuthenticated, router]);
+    // Check system config first — redirect to setup if not configured
+    configService.getStatus()
+      .then((status) => {
+        if (!status.is_configured) {
+          router.replace("/setup");
+        } else {
+          setCheckingSetup(false);
+        }
+      })
+      .catch(() => setCheckingSetup(false)); // Allow landing page if API unreachable
+  }, [router]);
+
+  useEffect(() => {
+    if (!checkingSetup && isAuthenticated) router.replace("/dashboard");
+  }, [checkingSetup, isAuthenticated, router]);
+
+  if (checkingSetup) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <HeartPulse className="h-5 w-5 text-primary" />
+          </div>
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <p className="text-xs text-muted-foreground">Checking system status…</p>
+        </div>
+      </div>
+    );
+  }
 
   const features = [
     { icon: Brain, title: "Dual-Model AI Routing", desc: "95% of queries handled by fast models, complex cases escalated to reasoning AI" },
