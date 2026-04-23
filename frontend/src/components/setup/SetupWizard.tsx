@@ -195,12 +195,26 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
     });
   }, [setConfigStatus]);
 
-  const handleLogin = (tok: string) => {
+  const handleLogin = async (tok: string) => {
     setToken(tok);
     // Only advance to dept_setup if we're still at the initial bootstrap phase.
     // For data_import, role_setup, etc., preserve the phase from the DB.
     if (phase === "bootstrap") {
       setLocalPhase("dept_setup");
+    }
+    // Re-fetch status after login to get the latest departments from the DB.
+    // This prevents an empty dropdown if the initial mount fetch was stale.
+    try {
+      const fresh = await configService.getStatus();
+      setLocalDepts(fresh.departments ?? []);
+      // If the DB says we're at a later phase, respect it
+      if (phase === "bootstrap" && fresh.phase !== "bootstrap") {
+        // keep dept_setup that we just set
+      } else if (fresh.phase !== "bootstrap") {
+        setLocalPhase(fresh.phase);
+      }
+    } catch {
+      // Ignore — proceed with whatever state we have
     }
   };
 
