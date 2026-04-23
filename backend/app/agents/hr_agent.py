@@ -60,6 +60,7 @@ class HRAgent(BaseAgent):
         action = task.get("action", "").lower()
         context = task.get("context", {})
         user_role = task.get("user_role", "")
+        user_dept = task.get("user_department", "")
         user_id = task.get("user_id", "unknown")
 
         # Only Board or CMO can create staff
@@ -76,7 +77,7 @@ class HRAgent(BaseAgent):
             return self._start_or_continue_conversation(context, user_id)
 
         elif any(kw in action for kw in ["list_staff", "view_staff", "show staff", "count", "how many", "available", "number of"]):
-            return self._list_staff(action)
+            return self._list_staff(action, user_role, user_dept)
 
         elif any(kw in action for kw in ["deactivate_staff", "remove_staff", "delete staff"]):
             if user_role != HospitalRole.BOARD.value:
@@ -311,18 +312,56 @@ class HRAgent(BaseAgent):
 
     # ── Staff Management ──────────────────────────────────────────────────────
 
-    def _list_staff(self, action: str = "") -> dict:
-        """List all active staff from Supabase, with optional filtering based on action keywords."""
+    def _list_staff(self, action: str = "", user_role: str = "", user_dept: str = "") -> dict:
+        """
+        List all active staff from Supabase with role-based filtering.
+        
+        Access rules:
+        - Board: Full access (all fields including salaries)
+        - CMO: All staff, no salaries
+        - Dept Head: Own department only
+        - Doctor: Names, schedules, qualifications in own department only
+        - Nurse: Shift schedules in own department only
+        - Admin: Schedules, no salaries
+        """
         try:
             from app.services.supabase_client import get_supabase
             from app.core.auth.rbac import HospitalRole
             sb = get_supabase()
             
-            # Base query
-            query = sb.table("users").select(
-                "id, email, full_name, role, department, employee_id, is_active, created_at"
-            )
+            # Determine which fields to select based on role
+            if user_role == HospitalRole.BOARD.value:
+                # Board: Full access including all fields
+                select_fields = "id, email, full_name, role, department, employee_id, is_active, created_at"
+            elif user_role == HospitalRole.CMO.value:
+                # CMO: All staff but no salary info
+                select_fields = "id, email, full_name, role, department, employee_id, is_active, created_at"
+            elif user_role == HospitalRole.DEPT_HEAD.value:
+                # Dept Head: Own department only
+                select_fields = "id, email, full_name, role, department, employee_id, is_active, created_at"
+            elif user_role == HospitalRole.DOCTOR.value:
+                # Doctor: Names, schedules, qualifications only (no email, no employee_id)
+                select_fields = "id, full_name, role, department, created_at"
+            elif user_role == HospitalRole.NURSE.value:
+                # Nurse: Shift schedules in own department
+                select_fields = "id, full_name, role, department"
+            elif user_role == HospitalRole.ADMIN.value:
+                # Admin: Schedules, no salaries
+                select_fields = "id, full_name, role, department, employee_id, created_at"
+            else:
+                # Default: minimal info
+                select_fields = "id, full_name, role, department"
             
+            # Base query with role-based field selection
+            query = sb.table("users").select(select_fields)
+            
+            # Apply department filtering based on role
+            if user_role in [HospitalRole.DEPT_HEAD.value, HospitalRole.DOCTOR.value, HospitalRole.NURSE.value]:
+                # Restrict to own department only
+                if user_dept:
+                    query = query.eq("department", user_dept)
+            
+            # Check for role-specific filtering in the action
             action_lower = action.lower()
             found_role = None
             
@@ -353,10 +392,23 @@ class HRAgent(BaseAgent):
                 msg = f"Found {count} staff members matching your query."
             else:
                 msg = "Staff roster retrieved."
+            
+            # Add access level info for transparency
+            access_note = ""
+            if user_role == HospitalRole.DOCTOR.value:
+                access_note = " (Showing names, roles, and departments only - contact HR for detailed information)"
+            elif user_role == HospitalRole.NURSE.value:
+                access_note = " (Showing basic staff information for your department)"
                 
             return self._success(
-                {"staff": res.data, "count": count, "filtered_by_role": found_role},
-                msg,
+                {
+                    "staff": res.data,
+                    "count": count,
+                    "filtered_by_role": found_role,
+                    "filtered_by_department": user_dept if user_role in [HospitalRole.DEPT_HEAD.value, HospitalRole.DOCTOR.value, HospitalRole.NURSE.value] else None,
+                    "access_level": user_role
+                },
+                msg + access_note,
             )
         except Exception as e:
             return self._error(f"Failed to list staff: {e}")
