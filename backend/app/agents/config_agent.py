@@ -138,7 +138,7 @@ class ConfigAgent(BaseAgent):
 
             # Create Board user if not exists
             board_email = "board@hospital.com"
-            board_password = "Board@Setup1"
+            board_password = "Board@1234"  # Matches seed store for consistency
             existing = sb.table("users").select("id").eq("email", board_email).execute()
 
             if not existing.data:
@@ -155,6 +155,16 @@ class ConfigAgent(BaseAgent):
                 }
                 sb.table("users").insert(board_user).execute()
                 logger.info("Board user created: board@hospital.com")
+            else:
+                # Update password to known setup credential (handles pre-seeded users)
+                sb.table("users").update({
+                    "hashed_password": hash_password(board_password),
+                    "full_name": "Hospital Board Director",
+                    "role": "board",
+                    "department": "general",
+                    "is_active": True,
+                }).eq("email", board_email).execute()
+                logger.info("Board user password reset to setup credential")
 
             # Advance phase to dept_setup
             sb.table("system_config").update({

@@ -26,7 +26,7 @@ function BoardLoginPanel({
   onLogin: (token: string) => void;
 }) {
   const [email, setEmail] = useState(boardEmail ?? "board@hospital.com");
-  const [password, setPassword] = useState("Board@Setup1");
+  const [password, setPassword] = useState("Board@1234");
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -57,7 +57,7 @@ function BoardLoginPanel({
         </div>
         <div className="space-y-1 font-mono text-xs bg-background/80 rounded-lg p-3 border border-border/60">
           <p><span className="text-muted-foreground">Email:    </span><span className="text-foreground font-medium">{boardEmail ?? "board@hospital.com"}</span></p>
-          <p><span className="text-muted-foreground">Password: </span><span className="text-foreground font-medium">Board@Setup1</span></p>
+          <p><span className="text-muted-foreground">Password: </span><span className="text-foreground font-medium">Board@1234</span></p>
         </div>
         <p className="text-[10px] text-muted-foreground">
           ⚠️ Please change your password after completing the initial setup.
