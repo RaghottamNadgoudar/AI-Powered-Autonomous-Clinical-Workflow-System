@@ -156,16 +156,76 @@ class HRAgent(BaseAgent):
 
     def _handle_role(self, sid: str, session: dict, message: str) -> dict:
         role = message.lower().strip()
-        if role not in VALID_ROLES:
+        
+        # Check if it's a standard role
+        if role in VALID_ROLES:
+            session["data"]["role"] = role
+            session["data"]["role_type"] = "standard"
+            session["data"]["custom_role_id"] = None
+            session["stage"] = STAGE_COLLECT_DEPT
+            return self._ask(
+                sid, STAGE_COLLECT_DEPT,
+                f"Role set to '{role}'. Which department should they belong to?\n"
+                f"Options: {', '.join(VALID_DEPTS)}",
+            )
+        
+        # Check if it's a custom role slug
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+            
+            # Try to find custom role by slug
+            custom_role_result = sb.table("custom_roles").select("*").eq(
+                "role_slug", role
+            ).eq(
+                "is_active", True
+            ).execute()
+            
+            if custom_role_result.data and len(custom_role_result.data) > 0:
+                custom_role = custom_role_result.data[0]
+                session["data"]["role"] = custom_role["role_slug"]
+                session["data"]["role_type"] = "custom"
+                session["data"]["custom_role_id"] = custom_role["id"]
+                session["data"]["custom_role_name"] = custom_role["role_name"]
+                session["data"]["custom_role_category"] = custom_role["role_category"]
+                
+                # Extract primary department from access rules
+                primary_dept = custom_role["access_rules"].get("departments", {}).get("primary", "general")
+                session["data"]["department"] = primary_dept
+                
+                # Skip department collection, go straight to allowed departments
+                session["stage"] = STAGE_COLLECT_ALLOW
+                return self._ask(
+                    sid, STAGE_COLLECT_ALLOW,
+                    f"Custom role '{custom_role['role_name']}' selected.\n"
+                    f"Primary department: {primary_dept}\n"
+                    f"Category: {custom_role['role_category']}\n\n"
+                    f"Which departments should they have ACCESS to?\n"
+                    f"Enter comma-separated list, or 'same' for their own department only, or 'all'.",
+                )
+            
+        except Exception as e:
+            logger.warning(f"Error checking custom roles: {e}")
+        
+        # Invalid role - show available options
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+            custom_roles = sb.table("custom_roles").select("role_slug, role_name, role_category").eq(
+                "is_active", True
+            ).execute()
+            
+            custom_role_list = [f"{r['role_slug']} ({r['role_name']} - {r['role_category']})" for r in custom_roles.data] if custom_roles.data else []
+            
+            options_msg = f"Standard roles: {', '.join(VALID_ROLES)}"
+            if custom_role_list:
+                options_msg += f"\n\nCustom roles: {', '.join(custom_role_list)}"
+            
+            return self._ask(sid, STAGE_COLLECT_ROLE,
+                             f"Invalid role. Choose from:\n{options_msg}")
+        except Exception:
             return self._ask(sid, STAGE_COLLECT_ROLE,
                              f"Invalid role. Choose from: {', '.join(VALID_ROLES)}")
-        session["data"]["role"] = role
-        session["stage"] = STAGE_COLLECT_DEPT
-        return self._ask(
-            sid, STAGE_COLLECT_DEPT,
-            f"Role set to '{role}'. Which department should they belong to?\n"
-            f"Options: {', '.join(VALID_DEPTS)}",
-        )
 
     def _handle_dept(self, sid: str, session: dict, message: str) -> dict:
         dept = message.lower().strip()
@@ -214,14 +274,44 @@ class HRAgent(BaseAgent):
         session["data"]["custom_instructions"] = "" if message.lower() == "none" else message
         session["stage"] = STAGE_CONFIRM
         d = session["data"]
+        
+        # Build summary with custom role info if applicable
+        role_display = d.get("custom_role_name", d["role"])
+        role_type_display = " (Custom Role)" if d.get("role_type") == "custom" else ""
+        
         summary = (
             f"Please confirm the following:\n"
             f"  Name:        {d['full_name']}\n"
-            f"  Role:        {d['role']}\n"
+            f"  Role:        {role_display}{role_type_display}\n"
             f"  Department:  {d['department']}\n"
             f"  Allowed:     {', '.join(d['allowed_departments']) or 'none'}\n"
             f"  Restricted:  {', '.join(d['restricted_departments']) or 'none'}\n"
             f"  Custom note: {d['custom_instructions'] or 'none'}\n\n"
+        )
+        
+        # Add custom role access summary if applicable
+        if d.get("role_type") == "custom" and d.get("custom_role_id"):
+            try:
+                from app.services.supabase_client import get_supabase
+                sb = get_supabase()
+                custom_role = sb.table("custom_roles").select("access_rules").eq(
+                    "id", d["custom_role_id"]
+                ).single().execute()
+                
+                if custom_role.data:
+                    rules = custom_role.data["access_rules"]
+                    summary += (
+                        f"📋 Custom Role Access Summary:\n"
+                        f"  • Patient Records: {rules.get('clinical_data', {}).get('view_patient_records', 'none')}\n"
+                        f"  • Staff Info: {rules.get('hr_access', {}).get('view_staff', 'none')}\n"
+                        f"  • Financial Data: {rules.get('finance_access', {}).get('view_financial', 'none')}\n"
+                        f"  • Prescribing: {'Yes' if rules.get('pharmacy_access', {}).get('prescribe', False) else 'No'}\n"
+                        f"  • Multi-Department: {'Yes' if rules.get('departments', {}).get('multi_department', False) else 'No'}\n\n"
+                    )
+            except Exception as e:
+                logger.warning(f"Could not load custom role access summary: {e}")
+        
+        summary += (
             f"Default password: Welcome@1234 (must be changed on first login)\n"
             f"Type 'yes' to create, or 'no' to cancel."
         )
@@ -242,6 +332,10 @@ class HRAgent(BaseAgent):
             result = self._create_staff_in_db(data, created_by)
             session["stage"] = STAGE_DONE
             
+            # Format role display
+            role_display = data.get("custom_role_name", data["role"])
+            role_type_display = " (Custom Role)" if data.get("role_type") == "custom" else ""
+            
             # Format a clear success message with credentials
             success_message = (
                 f"✅ Staff member created successfully!\n\n"
@@ -249,7 +343,7 @@ class HRAgent(BaseAgent):
                 f"  • Name: {result['full_name']}\n"
                 f"  • Email: {result['email']}\n"
                 f"  • Password: {result['default_password']}\n"
-                f"  • Role: {result['role']}\n"
+                f"  • Role: {role_display}{role_type_display}\n"
                 f"  • Department: {result['department']}\n"
                 f"  • Employee ID: {result['employee_id']}\n\n"
                 f"⚠️ The user must change their password on first login.\n"
@@ -288,6 +382,13 @@ class HRAgent(BaseAgent):
             "created_by": created_by,
             "is_active": True,
         }
+        
+        # Add custom role fields if applicable
+        if data.get("role_type") == "custom" and data.get("custom_role_id"):
+            user_payload["custom_role_id"] = data["custom_role_id"]
+            user_payload["role_type"] = "custom"
+        else:
+            user_payload["role_type"] = "standard"
 
         new_user = create_user_in_db(user_payload)
 
@@ -308,6 +409,8 @@ class HRAgent(BaseAgent):
             "department": new_user.department.value,
             "employee_id": new_user.employee_id,
             "default_password": "Welcome@1234",
+            "custom_role_id": data.get("custom_role_id"),
+            "role_type": data.get("role_type", "standard"),
         }
 
     # ── Staff Management ──────────────────────────────────────────────────────
