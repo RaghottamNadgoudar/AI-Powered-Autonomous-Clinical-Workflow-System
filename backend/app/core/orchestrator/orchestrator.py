@@ -61,8 +61,15 @@ Department routing rules (CRITICAL - follow exactly):
 **HR Department** - Use "hr" for:
 - Creating, adding, hiring, onboarding, registering ANY staff member
 - Querying, listing, counting, or checking availability of doctors, nurses, or staff
-- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard", "register staff", "how many doctors", "list staff", "available nurses"
-- Examples: "create doctor Saif", "add a new nurse", "hire Dr. Smith", "onboard staff member", "how many doctors are there", "list all staff"
+- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard", "register staff", "how many doctors", "list staff", "available nurses", "number of staff"
+- Examples: "create doctor Saif", "add a new nurse", "hire Dr. Smith", "onboard staff member", "how many doctors are there", "list all staff", "how many nurses available"
+
+**ICU Department** - Use "icu" for:
+- ICU bed management, availability, capacity, occupancy
+- Ventilator allocation and monitoring
+- Patient acuity and critical care
+- Keywords: "icu bed", "bed available", "bed capacity", "ventilator", "critical care", "icu status", "how many beds"
+- Examples: "how many beds available", "icu bed status", "allocate icu bed", "ventilator availability"
 
 **DB Department** - Use "db" for:
 - Creating new database agents, connecting to external databases
@@ -90,13 +97,16 @@ Priority rules:
 - medium: scheduled clinical task or administrative action
 - low: routine administrative task
 
-IMPORTANT: If the query mentions creating/adding/hiring/onboarding staff, doctors, nurses, or employees, you MUST set department to "hr".
+IMPORTANT: 
+- If the query mentions creating/adding/hiring/onboarding staff, doctors, nurses, or employees, you MUST set department to "hr".
+- If the query asks about bed availability, capacity, or ICU status, you MUST set department to "icu".
+- If the query asks about staff availability or counting staff, you MUST set department to "hr".
 
 Examples:
 - "Create doctor Saif" → department: "hr"
 - "Add a new nurse" → department: "hr"
-- "Hire Dr. Smith for surgery" → department: "hr"
-- "Onboard new staff member" → department: "hr"
+- "How many nurses available" → department: "hr"
+- "Number of beds available" → department: "icu"
 - "ICU bed status" → department: "icu"
 - "Check drug interactions" → department: "pharmacy"
 - "Create a new database agent" → department: "db"
@@ -367,10 +377,17 @@ class ClinicalOrchestrator:
 
     def _check_early_routing(self, query: str) -> Optional[str]:
         """
-        Check if the query matches obvious HR/DB patterns that don't need LLM classification.
+        Check if the query matches obvious HR/DB/ICU patterns that don't need LLM classification.
         Returns department name if matched, None otherwise.
         """
         query_lower = query.lower()
+        
+        # ICU patterns: bed availability, capacity queries
+        icu_patterns = [
+            "bed", "beds", "icu", "ventilator", "capacity", "occupancy"
+        ]
+        if any(p in query_lower for p in icu_patterns) and any(q in query_lower for q in ["available", "how many", "number of", "status", "capacity"]):
+            return "icu"
         
         # HR patterns: creating/adding/hiring staff
         hr_patterns = [
@@ -383,6 +400,15 @@ class ClinicalOrchestrator:
         for word1, word2 in hr_patterns:
             if word1 in query_lower and word2 in query_lower:
                 return "hr"
+        
+        # HR patterns: staff availability queries
+        if any(staff in query_lower for staff in ["nurse", "doctor", "staff"]) and any(q in query_lower for q in ["how many", "available", "number of", "count"]):
+            return "hr"
+        
+        # ICU patterns: bed availability, ventilators, ICU status
+        icu_keywords = ["bed", "beds", "icu", "ventilator", "intensive care", "critical care", "occupancy"]
+        if any(kw in query_lower for kw in icu_keywords):
+            return "icu"
         
         # DB patterns: creating database agents
         db_patterns = ["create agent", "new agent", "spawn agent", "create db", "new database"]

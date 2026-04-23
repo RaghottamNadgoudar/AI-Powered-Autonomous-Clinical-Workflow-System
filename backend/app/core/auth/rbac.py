@@ -33,6 +33,9 @@ class Department(str, Enum):
     These are the STANDARD known departments. Custom hospital departments
     are stored in the `departments` table and loaded dynamically via
     get_active_departments(). This enum serves as the fallback set.
+    
+    NOTE: Compliance is NOT a department - it's a function/access type.
+    Compliance staff work across all departments for auditing and oversight.
     """
     ICU         = "icu"
     ER          = "er"
@@ -42,7 +45,6 @@ class Department(str, Enum):
     LAB         = "lab"
     HR          = "hr"
     FINANCE     = "finance"
-    COMPLIANCE  = "compliance"
     ADMIN       = "admin"
     GENERAL     = "general"      # Cross-department (CMO, Board)
     CONFIG      = "config"       # Configuration agent (setup phase only)
