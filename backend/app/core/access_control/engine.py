@@ -177,18 +177,11 @@ class AccessControlEngine:
             True if active override exists, False otherwise
         """
         try:
-            result = self._sb.table("emergency_access_overrides").select("*").eq(
-                "granted_to_user_id", user_id
-            ).eq(
-                "department", department
-            ).is_(
-                "revoked_at", "null"
-            ).gt(
-                "expires_at", datetime.now().isoformat()
-            ).execute()
-            
-            return len(result.data) > 0
-        except Exception:
+            from app.core.access_control.emergency import get_emergency_manager
+            manager = get_emergency_manager()
+            return manager.check_active_override(user_id, department)
+        except Exception as e:
+            logger.error(f"Error checking emergency override: {e}")
             return False
     
     def evaluate_department_access(

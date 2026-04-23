@@ -22,6 +22,7 @@ from app.agents.config_agent import config_agent
 from app.agents.dynamic_dept_agent import load_dynamic_dept_agents
 from app.api.routes import hr as hr_routes
 from app.api.routes import config as config_routes
+from app.api.routes import emergency_overrides
 
 logger = logging.getLogger(__name__)
 
@@ -145,13 +146,14 @@ app.add_middleware(
 app.add_middleware(AuditMiddleware)
 
 # Routes
-app.include_router(health.router,         prefix="/api", tags=["Health"])
-app.include_router(auth.router,           prefix="/api", tags=["Auth"])
-app.include_router(chat.router,           prefix="/api", tags=["Chat"])
-app.include_router(orchestrate.router,    prefix="/api", tags=["Orchestrate"])
-app.include_router(audit.router,          prefix="/api", tags=["Audit"])
-app.include_router(hr_routes.router,      prefix="/api", tags=["HR"])
-app.include_router(config_routes.router,  prefix="/api", tags=["Setup"])
+app.include_router(health.router,                    prefix="/api", tags=["Health"])
+app.include_router(auth.router,                      prefix="/api", tags=["Auth"])
+app.include_router(chat.router,                      prefix="/api", tags=["Chat"])
+app.include_router(orchestrate.router,               prefix="/api", tags=["Orchestrate"])
+app.include_router(audit.router,                     prefix="/api", tags=["Audit"])
+app.include_router(hr_routes.router,                 prefix="/api", tags=["HR"])
+app.include_router(config_routes.router,             prefix="/api", tags=["Setup"])
+app.include_router(emergency_overrides.router,       tags=["Emergency Overrides"])
 
 
 @app.get("/", tags=["Root"])
