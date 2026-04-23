@@ -204,8 +204,31 @@ def import_csv(
                 sb.table(table_name).insert(db_rows).execute()
                 total_inserted += len(db_rows)
             except Exception as chunk_err:
-                errors.append(f"Chunk at row {total_inserted}: {chunk_err}")
-                logger.error(f"Insert chunk error: {chunk_err}")
+                # PostgREST schema cache may not have reloaded yet (PGRST204).
+                # Retry with increasing waits + schema reload notifications.
+                import time as _time
+                inserted = False
+                for retry in range(1, 4):
+                    logger.warning(
+                        f"Insert retry {retry}/3 for {table_name}: {chunk_err}"
+                    )
+                    try:
+                        sb.rpc("exec_ddl", {
+                            "ddl": "SELECT pg_notify('pgrst', 'reload schema');"
+                        }).execute()
+                    except Exception:
+                        pass
+                    _time.sleep(retry * 1.5)  # 1.5s, 3s, 4.5s
+                    try:
+                        sb.table(table_name).insert(db_rows).execute()
+                        total_inserted += len(db_rows)
+                        inserted = True
+                        break
+                    except Exception as retry_err:
+                        chunk_err = retry_err
+                if not inserted:
+                    errors.append(f"Chunk at row {total_inserted}: {chunk_err}")
+                    logger.error(f"Insert chunk failed after retries: {chunk_err}")
 
         # --- Register in department_tables ---
         _register_dept_table(dept_slug, table_name, csv_filename, total_inserted)
