@@ -255,7 +255,7 @@ class ConfigAgent(BaseAgent):
         except Exception as e:
             return self._error(f"Failed to register departments: {e}")
 
-        names_str = ", ".join(f"{r['name']} ({'custom' if r['type'] == 'dynamic' else 'standard'})" for r in registered)
+        names_str = ", ".join(f"{r['display_name']} ({'custom' if r['agent_type'] == 'dynamic' else 'standard'})" for r in registered)
         return self._success(
             {
                 "registered": registered,
