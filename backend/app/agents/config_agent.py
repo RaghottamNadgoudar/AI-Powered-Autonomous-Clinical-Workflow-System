@@ -232,7 +232,7 @@ class ConfigAgent(BaseAgent):
                         "agent_type": "builtin",
                         "created_by": user_id,
                     }).execute()
-                registered.append({"slug": slug, "name": display, "type": "builtin"})
+                registered.append({"slug": slug, "display_name": display, "agent_type": "builtin"})
 
             for dept_name in custom:
                 slug = dept_name.lower().replace(" ", "_")[:30]
@@ -247,7 +247,7 @@ class ConfigAgent(BaseAgent):
                     }).execute()
                     # Spawn and register dynamic dept agent
                     self._spawn_dynamic_dept_agent(slug, display)
-                registered.append({"slug": slug, "name": display, "type": "dynamic"})
+                registered.append({"slug": slug, "display_name": display, "agent_type": "dynamic"})
 
         except Exception as e:
             return self._error(f"Failed to register departments: {e}")

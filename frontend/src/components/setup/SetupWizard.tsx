@@ -223,6 +223,9 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
     setIsTransitioning(true);
     try {
       await configService.finalizeDepartments(token);
+      // Re-fetch the full status to get the authoritative department list from DB
+      const fresh = await configService.getStatus();
+      setLocalDepts(fresh.departments ?? []);
       setLocalPhase("data_import");
       setPhase("data_import");
     } finally {
