@@ -11,8 +11,9 @@ from enum import Enum
 import time
 from datetime import datetime
 
-from app.models.user import TokenPayload, Role, Department
-from app.services.supabase_client import get_supabase_client
+from app.models.user import TokenPayload
+from app.core.auth.rbac import HospitalRole as Role, Department
+from app.services.supabase_client import get_supabase
 
 
 class AccessLevel(Enum):
@@ -64,7 +65,7 @@ class AccessControlEngine:
     def __init__(self):
         self._cache: Dict[str, tuple[AccessRules, float]] = {}
         self._cache_ttl = 300  # 5 minutes
-        self._sb = get_supabase_client()
+        self._sb = get_supabase()
         
     def check_access(
         self,
