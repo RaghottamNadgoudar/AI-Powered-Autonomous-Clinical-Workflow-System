@@ -1,10 +1,9 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, UserPlus, Sparkles, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Send, UserPlus, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import apiClient from "@/lib/api-client";
+import { orchestratorService } from "@/services/orchestrator.service";
 
 interface Message {
   role: "user" | "assistant";
@@ -42,36 +41,34 @@ export function StaffBuilder({
     setLoading(true);
 
     try {
-      const res = await apiClient.post(
-        "/api/orchestrate",
-        { query: userMsg, session_id: sessionId },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      const res = await orchestratorService.process({
+        query: userMsg,
+        session_id: sessionId ?? undefined,
+      });
 
-      const data = res.data;
-      
-      // Handle the specialized orchestrator response format
       let assistantContent = "";
-      
-      if (data.status === "conversation") {
-        setSessionId(data.session_id);
-        assistantContent = data.message;
-      } else if (data.agent_result?.message) {
-        assistantContent = data.agent_result.message;
-        // If it was a success message, notify parent
-        if (data.agent_result.status === "success") {
+
+      if (res.status === "conversation") {
+        setSessionId(res.session_id ?? null);
+        assistantContent = res.message ?? "Please continue...";
+      } else if (res.agent_result?.message) {
+        assistantContent = String(res.agent_result.message);
+        if (res.agent_result.status === "success") {
           onStaffCreated?.();
-          setSessionId(null); // Reset session for next person
+          setSessionId(null);
         }
+      } else if (res.message) {
+        assistantContent = res.message;
       } else {
-        assistantContent = "Staff member processed successfully.";
+        assistantContent = JSON.stringify(res.agent_result ?? res, null, 2);
       }
 
       setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
     } catch (err: any) {
+      const detail = err?.response?.data?.detail || err?.message || "Could not reach HR Agent. Ensure backend is running.";
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: `Error: ${err.response?.data?.detail || "Could not reach HR Agent"}` },
+        { role: "assistant", content: `Error: ${detail}` },
       ]);
     } finally {
       setLoading(false);
