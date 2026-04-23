@@ -18,7 +18,10 @@ from app.agents.pharmacy_agent import pharmacy_agent
 from app.agents.surgery_agent import surgery_agent
 from app.agents.finance_agent import finance_agent
 from app.agents.db_agent import db_agent
+from app.agents.config_agent import config_agent
+from app.agents.dynamic_dept_agent import load_dynamic_dept_agents
 from app.api.routes import hr as hr_routes
+from app.api.routes import config as config_routes
 
 logger = logging.getLogger(__name__)
 
@@ -50,27 +53,74 @@ def _load_dynamic_agents():
         logger.warning(f"Could not load dynamic agents from Supabase: {e}")
 
 
+def _check_and_bootstrap() -> bool:
+    """
+    Check system_config.phase on startup.
+    If phase == 'bootstrap', auto-run Phase 0 to create the Board user.
+    Returns True if system is fully configured.
+    """
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        cfg = sb.table("system_config").select("phase, is_configured").execute()
+        if not cfg.data:
+            # No row at all — seed it then bootstrap
+            sb.table("system_config").insert({
+                "is_configured": False,
+                "phase": "bootstrap",
+                "hospital_name": "My Hospital",
+            }).execute()
+            result = config_agent.bootstrap()
+            logger.info(f"Auto-bootstrap result: {result.get('message', '')}")
+            return False
+
+        row = cfg.data[0]
+        phase = row.get("phase", "bootstrap")
+        is_configured = row.get("is_configured", False)
+
+        if phase == "bootstrap":
+            result = config_agent.bootstrap()
+            logger.info(f"Auto-bootstrap result: {result.get('message', '')}")
+
+        return is_configured
+    except Exception as e:
+        logger.warning(f"Could not check system config: {e}")
+        return False
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Handle application startup and shutdown events."""
-    # Register all departmental agents
+    # Register core departmental agents
     register_agent("icu",      icu_agent)
     register_agent("hr",       hr_agent)
     register_agent("pharmacy", pharmacy_agent)
     register_agent("surgery",  surgery_agent)
     register_agent("finance",  finance_agent)
     register_agent("db",       db_agent)
+    register_agent("config",   config_agent)
 
-    # Restore any Admin-created dynamic agents from Supabase
+    # Restore Admin-created dynamic DB agents from Supabase
     _load_dynamic_agents()
 
-    registered = ["icu", "hr", "pharmacy", "surgery", "finance", "db"]
+    # Load hospital-defined department agents from departments table
+    dynamic_dept_slugs = load_dynamic_dept_agents()
+
+    # Check system config and auto-bootstrap if first run
+    is_configured = _check_and_bootstrap()
+
+    registered = ["icu", "hr", "pharmacy", "surgery", "finance", "db", "config"] + dynamic_dept_slugs
     print(f"Starting {settings.app_name} v{settings.app_version}")
     print(f"Environment:          {settings.app_env}")
     print(f"High reasoning model: {settings.high_reasoning_model}")
     print(f"Low reasoning model:  {settings.low_reasoning_model}")
+    print(f"Config model:         {settings.config_model}")
     print(f"Agents registered:    {', '.join(registered)}")
     print(f"Supabase project:     {settings.supabase_project_id}")
+    if not is_configured:
+        print(f"⚠️  SETUP MODE: System not yet configured. Board must complete setup wizard.")
+    else:
+        print(f"✅ System configured and operational.")
     yield
     print("Shutting down Clinical Workflow System...")
 
@@ -95,12 +145,13 @@ app.add_middleware(
 app.add_middleware(AuditMiddleware)
 
 # Routes
-app.include_router(health.router,      prefix="/api", tags=["Health"])
-app.include_router(auth.router,        prefix="/api", tags=["Auth"])
-app.include_router(chat.router,        prefix="/api", tags=["Chat"])
-app.include_router(orchestrate.router, prefix="/api", tags=["Orchestrate"])
-app.include_router(audit.router,       prefix="/api", tags=["Audit"])
-app.include_router(hr_routes.router,   prefix="/api", tags=["HR"])
+app.include_router(health.router,         prefix="/api", tags=["Health"])
+app.include_router(auth.router,           prefix="/api", tags=["Auth"])
+app.include_router(chat.router,           prefix="/api", tags=["Chat"])
+app.include_router(orchestrate.router,    prefix="/api", tags=["Orchestrate"])
+app.include_router(audit.router,          prefix="/api", tags=["Audit"])
+app.include_router(hr_routes.router,      prefix="/api", tags=["HR"])
+app.include_router(config_routes.router,  prefix="/api", tags=["Setup"])
 
 
 @app.get("/", tags=["Root"])
