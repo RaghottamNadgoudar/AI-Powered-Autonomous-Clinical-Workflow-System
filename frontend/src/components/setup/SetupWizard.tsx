@@ -197,8 +197,9 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
 
   const handleLogin = (tok: string) => {
     setToken(tok);
-    // Advance UI to dept_setup if we're still at bootstrap phase
-    if (phase === "bootstrap" || phase === "dept_setup") {
+    // Only advance to dept_setup if we're still at the initial bootstrap phase.
+    // For data_import, role_setup, etc., preserve the phase from the DB.
+    if (phase === "bootstrap") {
       setLocalPhase("dept_setup");
     }
   };
@@ -281,8 +282,8 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
           {/* Phase content */}
           <div className="rounded-2xl border border-border/60 bg-card/80 backdrop-blur-sm p-6 space-y-4">
 
-            {/* PHASE: bootstrap / login */}
-            {(phase === "bootstrap" || (phase === "dept_setup" && !token)) && (
+            {/* PHASE: login gate — show whenever user is not authenticated, regardless of phase */}
+            {!token && phase !== "complete" && (
               <>
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold flex items-center gap-2">
@@ -290,7 +291,9 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
                     Board Administrator Sign-In
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Your Board account was created automatically. Sign in to begin setting up departments.
+                    {phase === "bootstrap"
+                      ? "Your Board account was created automatically. Sign in to begin setting up departments."
+                      : `Setup is at the ${phase.replace("_", " ")} phase. Sign in to continue.`}
                   </p>
                 </div>
                 <BoardLoginPanel boardEmail={boardEmail} onLogin={handleLogin} />
