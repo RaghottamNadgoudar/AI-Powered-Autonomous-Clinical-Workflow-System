@@ -22,8 +22,9 @@ interface Message {
 // Keywords that should always go through the agent orchestrator, never the plain chat LLM
 const AGENT_TRIGGERS = [
   "add", "create", "hire", "onboard", "register", "new doctor", "new nurse",
-  "new staff", "new employee", "icu", "bed", "surgery", "pharmacy", "drug",
-  "patient", "schedule", "billing", "finance", "escalat",
+  "new staff", "new employee", "icu", "bed", "beds", "surgery", "pharmacy", "drug",
+  "patient", "schedule", "billing", "finance", "escalat", "available", "capacity",
+  "ventilator", "staff", "nurse", "doctor", "how many",
 ];
 
 function isAgentQuery(text: string): boolean {
