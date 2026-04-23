@@ -58,3 +58,4 @@ backend/tests/__pycache__/
 backend/output*.txt
 backend/test_*.py
 data
+supabase
