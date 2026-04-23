@@ -23,13 +23,13 @@ This document defines the access control model for the Clinical Workflow System,
 **Access Rights**:
 - ✅ **HR Department**: Full access (hire, fire, view all staff, set policies)
 - ✅ **Finance Department**: Full access (budgets, billing, financial reports)
-- ✅ **Compliance Department**: Full access (audit logs, policy enforcement)
+- ✅ **Compliance Functions**: Full access (audit logs, policy enforcement, incident reports)
 - ✅ **All Clinical Departments**: Read-only access (high-level metrics, capacity, alerts)
 - ✅ **Admin Department**: Full access (system configuration, reporting)
 - ❌ **Patient Medical Records**: No direct access (HIPAA compliance - must go through CMO)
 - ❌ **Individual Clinical Operations**: Cannot override clinical decisions
 
-**Rationale**: Board governs the institution but doesn't practice medicine. They need financial and operational oversight without interfering in clinical care.
+**Rationale**: Board governs the institution but doesn't practice medicine. They need financial and operational oversight without interfering in clinical care. Compliance is a Board-level function, not a separate department.
 
 ---
 
@@ -40,13 +40,13 @@ This document defines the access control model for the Clinical Workflow System,
 - ✅ **All Clinical Departments**: Full access (ICU, ER, Surgery, Pharmacy, Radiology, Lab)
 - ✅ **HR Department**: Read access (view staff), limited write (recommend hires, cannot directly hire)
 - ✅ **Finance Department**: Read access (department budgets, cost analysis)
-- ✅ **Compliance Department**: Read access (clinical quality metrics, incident reports)
+- ✅ **Compliance Functions**: Read access (clinical quality metrics, incident reports)
 - ✅ **Patient Records**: Full access across all departments
 - ✅ **Resource Allocation**: Can reassign staff/equipment across departments in emergencies
 - ❌ **HR Hiring/Firing**: Cannot directly hire/fire (must go through Board)
 - ❌ **Financial Transactions**: Cannot approve payments (must go through Finance)
 
-**Rationale**: CMO is the medical authority and needs visibility across all clinical operations for quality assurance and coordination, but doesn't control HR or finances directly.
+**Rationale**: CMO is the medical authority and needs visibility across all clinical operations for quality assurance and coordination, but doesn't control HR or finances directly. CMO has access to compliance data for quality oversight.
 
 ---
 
@@ -213,7 +213,7 @@ This document defines the access control model for the Clinical Workflow System,
 
 ---
 
-### Compliance Department Access
+### Compliance Functions Access
 **Who Can Access**:
 - **Board**: Full access (audit logs, incident reports, policy enforcement)
 - **CMO**: Read access (clinical quality metrics, incident reports)
@@ -221,6 +221,8 @@ This document defines the access control model for the Clinical Workflow System,
 - **Doctor/Nurse**: No access (unless involved in specific incident)
 - **Admin**: Read access (generate compliance reports)
 - **Compliance Staff**: Full access (investigations, audits, policy enforcement)
+
+**Note**: Compliance is a cross-departmental function, not a separate department. Compliance staff typically report to the Board and work across all departments for auditing and oversight.
 
 **Restricted Data**:
 - Audit logs: Board, Compliance staff only
@@ -542,12 +544,14 @@ The Config Agent should present a structured questionnaire for each department/r
 - "Can this role enter test results?" (Yes / No)
 - "Can this role manage equipment?" (Yes / No)
 
-##### F. Compliance Department Access
+##### F. Compliance Functions Access
 **Questions**:
 - "Can this role view audit logs?" (Yes / No)
 - "Can this role view incident reports?" (None / Own Department / All)
 - "Can this role create incident reports?" (Yes / No)
 - "Can this role investigate compliance issues?" (Yes / No)
+
+**Note**: Compliance is a function, not a department. These permissions control access to compliance data across all departments.
 
 ##### G. Admin Department Access
 **Questions**:
