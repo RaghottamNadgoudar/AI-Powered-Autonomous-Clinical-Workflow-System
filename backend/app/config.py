@@ -27,10 +27,12 @@ class Settings(BaseSettings):
     # OpenRouter API Keys
     high_reasoning_api_key: str = ""
     low_reasoning_api_key: str = ""
+    config_api_key: str = ""           # Dedicated key for Config Agent (DeepSeek-R1)
 
     # OpenRouter Model Configuration
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     high_reasoning_model: str = "deepseek/deepseek-r1"
+    config_model: str = "deepseek/deepseek-r1"  # Model for Config Agent (same tier, isolated key)
     low_reasoning_model: str = "google/gemini-2.0-flash-lite-001"
 
     # Supabase
