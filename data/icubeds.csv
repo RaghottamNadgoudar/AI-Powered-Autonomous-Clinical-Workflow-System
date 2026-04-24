@@ -1,6 +1,201 @@
-bed_id,status,patient_id,ventilator_attached,last_cleaned_at
-ICU-001,occupied,P-1002,true,2026-04-23T08:00:00Z
-ICU-002,available,,false,2026-04-23T10:30:00Z
-ICU-003,occupied,P-1045,true,2026-04-22T15:00:00Z
-ICU-004,available,,false,2026-04-23T12:00:00Z
-ICU-005,cleaning,,false,2026-04-23T14:45:00Z
+bed_id,bed_number,ward,department,bed_type,status,patient_id,admission_datetime,discharge_datetime,ventilator_required,ventilator_equipped,monitor_equipped,acuity_score,attending_nurse,attending_doctor
+ICU-BED-001,ICU-001,NICU,icu,icu,maintenance,,,,True,True,True,2,Joseph Evans,Dr. Mcmahon
+ICU-BED-002,ICU-002,SICU,icu,icu,occupied,P-0195,2026-04-11 12:35:40,,True,False,True,2,Terry Fowler,Dr. Shaw
+ICU-BED-003,ICU-003,PICU,icu,icu,available,,,2025-11-06 17:13:13,False,True,True,1,Jennifer Nguyen,Dr. Arnold
+ICU-BED-004,ICU-004,MICU,icu,icu,occupied,P-0466,2026-02-02 16:14:58,,False,True,True,2,Derrick Campbell,Dr. Nguyen
+ICU-BED-005,ICU-005,ICU-B,icu,icu,maintenance,,,,False,True,True,1,Frances Miller,Dr. Howard
+ICU-BED-006,ICU-006,SICU,icu,icu,occupied,P-0488,2026-02-15 14:44:52,,True,True,True,2,Timothy Morris,Dr. Cooper
+ICU-BED-007,ICU-007,MICU,icu,icu,occupied,P-0302,2026-04-20 01:00:55,,False,True,True,5,Erin Fuller,Dr. Bradshaw
+ICU-BED-008,ICU-008,MICU,icu,icu,occupied,P-0283,2026-03-21 14:08:58,,False,False,True,1,Katherine Medina,Dr. Ellis
+ICU-BED-009,ICU-009,ICU-B,icu,icu,maintenance,,,,False,True,True,2,Walter Brown,Dr. Fields
+ICU-BED-010,ICU-010,PICU,icu,icu,occupied,P-0496,2026-04-07 00:16:20,,False,False,True,5,Janice Clay,Dr. Mcfarland
+ICU-BED-011,ICU-011,SICU,icu,icu,maintenance,,,,False,False,True,2,Frank Martinez,Dr. Goodman
+ICU-BED-012,ICU-012,NICU,icu,icu,occupied,P-0366,2026-04-01 16:57:16,,True,False,True,2,Luis Snyder,Dr. Scott
+ICU-BED-013,ICU-013,ICU-A,icu,icu,available,,,2025-11-21 23:56:30,False,False,True,3,Louis Kelly,Dr. Flores
+ICU-BED-014,ICU-014,PICU,icu,icu,occupied,P-0312,2026-02-18 05:23:48,,False,False,True,4,Peggy Graham,Dr. Tanner
+ICU-BED-015,ICU-015,SICU,icu,icu,available,,,,False,True,True,3,Jessica George,Dr. Young
+ICU-BED-016,ICU-016,ICU-B,icu,icu,cleaning,,,2026-01-04 19:04:25,False,False,True,1,Susan Williams,Dr. Moses
+ICU-BED-017,ICU-017,ICU-A,icu,icu,cleaning,,,2025-11-26 09:39:16,False,True,True,1,Jonathan White,Dr. Conley
+ICU-BED-018,ICU-018,ICU-B,icu,icu,occupied,P-0295,2026-02-03 03:06:24,,True,True,True,3,Corey Johnson,Dr. Blake
+ICU-BED-019,ICU-019,ICU-A,icu,icu,occupied,P-0493,2026-03-13 21:20:58,,False,False,True,5,John Fowler,Dr. Thompson
+ICU-BED-020,ICU-020,NICU,icu,icu,cleaning,,,2025-12-14 08:53:41,False,False,True,5,Cameron Campbell,Dr. Weaver
+ICU-BED-021,ICU-021,ICU-A,icu,icu,occupied,P-0316,2026-03-05 09:44:30,,True,False,True,1,Elizabeth Bates,Dr. Jackson
+ICU-BED-022,ICU-022,NICU,icu,icu,occupied,P-0384,2026-04-03 06:04:55,,False,True,True,5,Juan Bradley,Dr. Meyer
+ICU-BED-023,ICU-023,NICU,icu,icu,occupied,P-0230,2026-01-29 03:37:16,,True,False,True,5,Matthew Williams,Dr. Miller
+ICU-BED-024,ICU-024,ICU-B,icu,icu,cleaning,,,2025-12-01 16:12:55,False,True,True,1,Katie Johnson,Dr. Smith
+ICU-BED-025,ICU-025,ICU-B,icu,icu,occupied,P-0192,2026-03-02 20:16:46,,True,True,True,2,Thomas Spencer,Dr. Jones
+ICU-BED-026,ICU-026,ICU-A,icu,icu,maintenance,,,,False,True,True,4,Sheila Gonzales,Dr. Allen
+ICU-BED-027,ICU-027,ICU-A,icu,icu,occupied,P-0378,2026-02-14 17:24:15,,False,False,True,4,Kelsey Ross,Dr. Burgess
+ICU-BED-028,ICU-028,NICU,icu,icu,available,,,2025-12-28 11:09:42,True,True,True,5,Gregory Green,Dr. Butler
+ICU-BED-029,ICU-029,ICU-A,icu,icu,maintenance,,,,False,True,True,5,David Moore,Dr. Long
+ICU-BED-030,ICU-030,MICU,icu,icu,occupied,P-0055,2026-02-23 00:07:55,,True,True,True,2,Jessica Foley,Dr. Velazquez
+ICU-BED-031,ICU-031,ICU-A,icu,icu,occupied,P-0221,2026-01-25 21:34:43,,False,True,True,1,Jennifer Graves,Dr. Simpson
+ICU-BED-032,ICU-032,ICU-B,icu,icu,occupied,P-0211,2026-04-22 06:36:16,,True,True,True,1,Gary Harris,Dr. Schaefer
+ICU-BED-033,ICU-033,ICU-B,icu,icu,available,,,,False,True,True,3,Elizabeth Berry,Dr. Rodriguez
+ICU-BED-034,ICU-034,ICU-B,icu,icu,occupied,P-0275,2026-03-07 15:01:57,,False,True,True,4,Michelle Nicholson,Dr. Bailey
+ICU-BED-035,ICU-035,ICU-B,icu,icu,occupied,P-0072,2026-03-08 16:42:00,,False,False,True,4,Mark Vega,Dr. Pratt
+ICU-BED-036,ICU-036,PICU,icu,icu,available,,,,True,True,True,2,Andrew Zavala,Dr. Suarez
+ICU-BED-037,ICU-037,SICU,icu,icu,occupied,P-0216,2026-02-07 00:25:20,,False,True,True,1,Tracy Sharp,Dr. Atkinson
+ICU-BED-038,ICU-038,PICU,icu,icu,available,,,2025-12-12 13:45:46,False,True,True,4,Mary Hawkins,Dr. Valencia
+ICU-BED-039,ICU-039,PICU,icu,icu,occupied,P-0366,2026-03-14 03:40:51,,True,True,True,4,Jordan Baxter,Dr. Dunn
+ICU-BED-040,ICU-040,SICU,icu,icu,occupied,P-0068,2026-04-07 01:39:40,,True,True,True,1,Christopher White,Dr. Green
+ICU-BED-041,ICU-041,PICU,icu,icu,available,,,2025-10-28 08:43:44,True,True,True,3,Jacqueline Woods,Dr. Hunt
+ICU-BED-042,ICU-042,PICU,icu,icu,occupied,P-0005,2026-03-24 00:14:16,,False,True,True,3,James Griffin,Dr. Lynch
+ICU-BED-043,ICU-043,SICU,icu,icu,occupied,P-0127,2026-02-02 01:25:52,,False,True,True,5,Sandra Greer,Dr. Miller
+ICU-BED-044,ICU-044,MICU,icu,icu,available,,,2025-11-07 04:56:26,False,True,True,4,Kristine Hudson,Dr. Garcia
+ICU-BED-045,ICU-045,ICU-A,icu,icu,available,,,,False,False,True,5,Joy Brooks,Dr. Jones
+ICU-BED-046,ICU-046,NICU,icu,icu,occupied,P-0323,2026-02-12 08:33:19,,False,True,True,2,Melissa Evans,Dr. Leon
+ICU-BED-047,ICU-047,ICU-B,icu,icu,available,,,2025-11-22 15:04:06,True,True,True,1,Carmen Harris,Dr. Garcia
+ICU-BED-048,ICU-048,ICU-A,icu,icu,occupied,P-0195,2026-02-02 20:49:10,,False,False,True,3,Lisa Thompson,Dr. Malone
+ICU-BED-049,ICU-049,ICU-B,icu,icu,occupied,P-0173,2026-02-16 12:11:24,,False,True,True,1,Kelly Schneider,Dr. Alvarado
+ICU-BED-050,ICU-050,ICU-A,icu,icu,occupied,P-0156,2026-03-28 13:15:28,,True,True,True,3,Jeremiah Hamilton,Dr. Gray
+ICU-BED-051,ICU-051,PICU,icu,icu,occupied,P-0215,2026-02-28 02:52:16,,True,True,True,1,Steven Olson,Dr. Ward
+ICU-BED-052,ICU-052,PICU,icu,icu,available,,,2025-12-30 03:50:23,False,True,True,3,Lonnie Wong,Dr. Erickson
+ICU-BED-053,ICU-053,NICU,icu,icu,occupied,P-0052,2026-04-23 05:50:28,,False,True,True,3,Elizabeth Riggs,Dr. Reynolds
+ICU-BED-054,ICU-054,ICU-A,icu,icu,cleaning,,,2025-11-25 14:07:38,True,False,True,1,Johnathan Rogers,Dr. Jenkins
+ICU-BED-055,ICU-055,ICU-B,icu,icu,occupied,P-0170,2026-04-09 20:14:06,,False,False,True,3,Tiffany Swanson,Dr. Greer
+ICU-BED-056,ICU-056,NICU,icu,icu,occupied,P-0310,2026-03-23 05:11:13,,False,True,True,3,Logan Merritt,Dr. Tucker
+ICU-BED-057,ICU-057,ICU-A,icu,icu,available,,,2026-01-21 04:14:10,True,False,True,5,Melissa Evans,Dr. Rodriguez
+ICU-BED-058,ICU-058,PICU,icu,icu,available,,,2026-01-23 14:27:02,True,True,True,4,Kirk Owens,Dr. Mcknight
+ICU-BED-059,ICU-059,NICU,icu,icu,cleaning,,,2025-12-19 02:32:46,False,True,True,4,Ashley Herring,Dr. Schneider
+ICU-BED-060,ICU-060,ICU-B,icu,icu,cleaning,,,2026-01-05 00:26:21,True,True,True,2,Scott Miranda,Dr. Mendez
+ICU-BED-061,ICU-061,MICU,icu,icu,occupied,P-0457,2026-04-04 03:04:48,,False,True,True,3,Matthew Cardenas,Dr. Hopkins
+ICU-BED-062,ICU-062,ICU-A,icu,icu,occupied,P-0467,2026-04-04 16:24:54,,False,True,True,4,Karen Thompson,Dr. Bender
+ICU-BED-063,ICU-063,ICU-A,icu,icu,occupied,P-0086,2026-03-14 23:01:32,,False,True,True,2,Jonathan Morales,Dr. Garcia
+ICU-BED-064,ICU-064,ICU-A,icu,icu,occupied,P-0407,2026-03-21 00:12:27,,False,True,True,4,Matthew Simon,Dr. Freeman
+ICU-BED-065,ICU-065,NICU,icu,icu,occupied,P-0498,2026-03-17 17:40:09,,True,True,True,4,Joseph Hutchinson,Dr. Brooks
+ICU-BED-066,ICU-066,NICU,icu,icu,occupied,P-0400,2026-03-03 08:03:36,,False,True,True,5,Maurice Hernandez,Dr. Valencia
+ICU-BED-067,ICU-067,ICU-A,icu,icu,occupied,P-0082,2026-02-11 21:49:49,,False,True,True,5,Tracy Bailey,Dr. Smith
+ICU-BED-068,ICU-068,NICU,icu,icu,occupied,P-0234,2026-04-20 09:30:15,,False,False,True,5,Nicole Floyd,Dr. Copeland
+ICU-BED-069,ICU-069,ICU-B,icu,icu,occupied,P-0152,2026-04-17 19:20:08,,False,True,True,5,Mr. Ross Cox,Dr. Mason
+ICU-BED-070,ICU-070,ICU-B,icu,icu,available,,,2025-12-17 20:13:23,False,True,True,2,Jennifer Moore,Dr. Hurst
+ICU-BED-071,ICU-071,MICU,icu,icu,cleaning,,,2025-11-08 22:46:13,True,False,True,2,Susan Fuller,Dr. Wilson
+ICU-BED-072,ICU-072,ICU-A,icu,icu,cleaning,,,2025-11-07 07:39:18,False,True,True,5,Christopher Lewis,Dr. Fitzgerald
+ICU-BED-073,ICU-073,NICU,icu,icu,cleaning,,,2026-01-03 12:46:10,False,False,True,2,Margaret Wallace,Dr. Turner
+ICU-BED-074,ICU-074,MICU,icu,icu,occupied,P-0167,2026-03-25 09:46:52,,True,False,True,1,David Roman,Dr. Osborn
+ICU-BED-075,ICU-075,ICU-B,icu,icu,maintenance,,,,False,True,True,2,Mitchell Scott,Dr. Werner
+ICU-BED-076,ICU-076,NICU,icu,icu,occupied,P-0337,2026-01-26 13:21:54,,False,True,True,4,Katherine Pacheco,Dr. Hoover
+ICU-BED-077,ICU-077,PICU,icu,icu,cleaning,,,2025-12-26 20:08:43,False,False,True,2,Earl Hawkins,Dr. Reeves
+ICU-BED-078,ICU-078,ICU-B,icu,icu,maintenance,,,,False,True,True,2,Wendy Holmes,Dr. Robinson
+ICU-BED-079,ICU-079,SICU,icu,icu,occupied,P-0080,2026-04-13 11:04:44,,False,True,True,4,Jacqueline Wang,Dr. Johnson
+ICU-BED-080,ICU-080,SICU,icu,icu,occupied,P-0048,2026-04-22 15:07:43,,False,True,True,4,Connor Summers,Dr. Garcia
+ICU-BED-081,ICU-081,ICU-B,icu,icu,available,,,,False,True,True,2,Gregory Byrd,Dr. Hopkins
+ICU-BED-082,ICU-082,MICU,icu,icu,occupied,P-0084,2026-01-27 01:58:06,,True,True,True,5,Brian Brady,Dr. Bentley
+ICU-BED-083,ICU-083,ICU-B,icu,icu,available,,,2025-12-07 10:29:49,False,False,True,4,Richard Nelson,Dr. Johnson
+ICU-BED-084,ICU-084,ICU-A,icu,icu,available,,,2026-01-05 14:24:32,False,True,True,4,Mercedes Thompson,Dr. Rice
+ICU-BED-085,ICU-085,ICU-A,icu,icu,occupied,P-0391,2026-02-04 17:19:33,,False,True,True,2,Brent Mckee,Dr. Moore
+ICU-BED-086,ICU-086,PICU,icu,icu,available,,,2025-11-09 21:17:23,False,True,True,1,Holly Cochran,Dr. Young
+ICU-BED-087,ICU-087,MICU,icu,icu,cleaning,,,2026-01-06 12:14:07,False,True,True,2,Rebecca Richards,Dr. Wallace
+ICU-BED-088,ICU-088,SICU,icu,icu,available,,,,True,True,True,3,Heather Gonzalez,Dr. Patterson
+ICU-BED-089,ICU-089,ICU-A,icu,icu,occupied,P-0279,2026-02-17 17:02:25,,False,True,True,5,Mrs. Megan Kelly DDS,Dr. Russell
+ICU-BED-090,ICU-090,ICU-A,icu,icu,available,,,,False,True,True,1,Jesse Anderson MD,Dr. Nelson
+ICU-BED-091,ICU-091,SICU,icu,icu,occupied,P-0073,2026-04-16 06:04:20,,True,True,True,1,Daniel Owen,Dr. Wilkins
+ICU-BED-092,ICU-092,PICU,icu,icu,available,,,2025-11-30 08:11:47,False,True,True,4,Lisa Jones,Dr. Lopez
+ICU-BED-093,ICU-093,ICU-A,icu,icu,occupied,P-0252,2026-04-04 10:38:55,,True,True,True,2,Susan Collins,Dr. Vasquez
+ICU-BED-094,ICU-094,MICU,icu,icu,available,,,,True,False,True,3,Lucas Reynolds,Dr. Rosales
+ICU-BED-095,ICU-095,ICU-A,icu,icu,available,,,,True,False,True,2,Emily Joseph,Dr. Acosta
+ICU-BED-096,ICU-096,ICU-B,icu,icu,available,,,2025-12-24 06:07:14,False,True,True,2,Randy Wilkerson,Dr. Sampson
+ICU-BED-097,ICU-097,PICU,icu,icu,maintenance,,,,False,False,True,3,Victor Gonzalez,Dr. Saunders
+ICU-BED-098,ICU-098,MICU,icu,icu,occupied,P-0470,2026-02-04 03:04:54,,False,False,True,3,Mary Beck,Dr. Sloan
+ICU-BED-099,ICU-099,PICU,icu,icu,cleaning,,,,True,True,True,2,Crystal Diaz,Dr. Fuller
+ICU-BED-100,ICU-100,MICU,icu,icu,occupied,P-0076,2026-02-08 06:30:07,,False,True,True,4,Kristina Hernandez,Dr. Holloway
+ICU-BED-101,ICU-101,ICU-A,icu,icu,maintenance,,,,False,True,True,3,Valerie Cooper,Dr. Fry
+ICU-BED-102,ICU-102,ICU-B,icu,icu,available,,,2025-11-08 10:06:16,False,True,True,3,Cynthia Blair,Dr. Pacheco
+ICU-BED-103,ICU-103,PICU,icu,icu,occupied,P-0499,2026-03-12 18:24:29,,False,False,True,3,Michelle Marsh,Dr. Thomas
+ICU-BED-104,ICU-104,ICU-B,icu,icu,available,,,,False,True,True,5,Pamela Myers,Dr. Crosby
+ICU-BED-105,ICU-105,SICU,icu,icu,occupied,P-0273,2026-03-17 20:42:01,,False,True,True,4,Robert Chambers,Dr. Krueger
+ICU-BED-106,ICU-106,NICU,icu,icu,available,,,,False,False,True,2,Carol Baker,Dr. Sandoval
+ICU-BED-107,ICU-107,MICU,icu,icu,occupied,P-0002,2026-02-16 20:57:51,,True,True,True,3,Christopher Gray,Dr. Leblanc
+ICU-BED-108,ICU-108,ICU-A,icu,icu,occupied,P-0031,2026-02-07 00:13:05,,False,True,True,2,Rachel Payne,Dr. Shaffer
+ICU-BED-109,ICU-109,NICU,icu,icu,occupied,P-0498,2026-02-08 00:47:44,,False,True,True,2,Gary Montgomery,Dr. Torres
+ICU-BED-110,ICU-110,ICU-A,icu,icu,maintenance,,,,False,True,True,1,Olivia Hayes,Dr. Baker
+ICU-BED-111,ICU-111,SICU,icu,icu,cleaning,,,,False,True,True,4,Jamie Watson,Dr. Lewis
+ICU-BED-112,ICU-112,ICU-A,icu,icu,occupied,P-0340,2026-04-03 03:18:33,,False,True,True,4,Robert Ramirez,Dr. Middleton
+ICU-BED-113,ICU-113,ICU-B,icu,icu,maintenance,,,,True,True,True,3,Brent Barton,Dr. Patel
+ICU-BED-114,ICU-114,NICU,icu,icu,available,,,2025-10-28 05:59:59,False,True,True,2,Susan Cooper,Dr. Lewis
+ICU-BED-115,ICU-115,PICU,icu,icu,occupied,P-0271,2026-02-07 15:24:36,,False,True,True,4,Chelsea Burch,Dr. Mcdaniel
+ICU-BED-116,ICU-116,SICU,icu,icu,occupied,P-0401,2026-02-26 18:58:36,,False,False,True,1,Daniel Petersen,Dr. Schneider
+ICU-BED-117,ICU-117,ICU-A,icu,icu,occupied,P-0452,2026-02-09 04:10:06,,False,True,True,5,Kevin Wallace,Dr. Bean
+ICU-BED-118,ICU-118,ICU-B,icu,icu,occupied,P-0006,2026-03-14 21:41:17,,False,True,True,4,Eric Garcia,Dr. Osborne
+ICU-BED-119,ICU-119,MICU,icu,icu,occupied,P-0471,2026-04-15 13:50:32,,False,False,True,3,Jonathan Miller,Dr. Reyes
+ICU-BED-120,ICU-120,ICU-B,icu,icu,occupied,P-0140,2026-03-07 04:08:52,,True,False,True,4,Alexis Jones,Dr. Stanley
+ICU-BED-121,ICU-121,SICU,icu,icu,cleaning,,,2025-11-16 14:36:15,False,True,True,2,David Adams,Dr. Brown
+ICU-BED-122,ICU-122,PICU,icu,icu,occupied,P-0500,2026-04-14 21:30:00,,False,False,True,1,Cody Jackson,Dr. Clark
+ICU-BED-123,ICU-123,SICU,icu,icu,maintenance,,,,False,True,True,4,Craig Romero,Dr. Johns
+ICU-BED-124,ICU-124,ICU-B,icu,icu,maintenance,,,,True,True,True,4,Eddie Velez,Dr. Williams
+ICU-BED-125,ICU-125,MICU,icu,icu,available,,,2025-11-03 14:13:54,False,True,True,1,Wendy Stanley,Dr. Webb
+ICU-BED-126,ICU-126,ICU-A,icu,icu,available,,,2025-11-06 09:00:18,True,False,True,1,Joshua Rowe,Dr. Bennett
+ICU-BED-127,ICU-127,ICU-B,icu,icu,occupied,P-0283,2026-02-24 01:13:36,,True,False,True,1,Jacqueline Webb,Dr. Pena
+ICU-BED-128,ICU-128,NICU,icu,icu,available,,,2025-12-21 09:24:25,True,False,True,4,Ana Perry,Dr. Mullen
+ICU-BED-129,ICU-129,ICU-A,icu,icu,available,,,2025-11-26 00:01:34,False,True,True,4,Mr. Joshua Singleton MD,Dr. Williams
+ICU-BED-130,ICU-130,SICU,icu,icu,occupied,P-0372,2026-02-24 13:41:55,,False,True,True,1,Jonathan Cervantes,Dr. Walker
+ICU-BED-131,ICU-131,PICU,icu,icu,occupied,P-0258,2026-04-22 01:56:49,,True,False,True,2,Ronald Martin,Dr. Kirk
+ICU-BED-132,ICU-132,SICU,icu,icu,available,,,,False,True,True,3,Rebecca Scott,Dr. Jordan
+ICU-BED-133,ICU-133,ICU-A,icu,icu,available,,,,False,True,True,2,Kevin Miller,Dr. Johnson
+ICU-BED-134,ICU-134,PICU,icu,icu,maintenance,,,,False,True,True,2,Melinda Hall,Dr. Maldonado
+ICU-BED-135,ICU-135,NICU,icu,icu,cleaning,,,2026-01-05 18:58:00,False,False,True,3,Thomas Flynn,Dr. Carroll
+ICU-BED-136,ICU-136,MICU,icu,icu,occupied,P-0149,2026-02-06 18:38:14,,False,False,True,4,Michelle Christensen,Dr. Brewer
+ICU-BED-137,ICU-137,PICU,icu,icu,available,,,,False,True,True,2,Carlos Olsen,Dr. Bolton
+ICU-BED-138,ICU-138,ICU-B,icu,icu,cleaning,,,,False,False,True,4,Linda Fleming,Dr. Martinez
+ICU-BED-139,ICU-139,MICU,icu,icu,available,,,2026-01-09 10:34:24,False,True,True,4,Scott Hansen,Dr. Garcia
+ICU-BED-140,ICU-140,ICU-B,icu,icu,available,,,2025-11-24 17:44:30,True,True,True,5,Joshua Riley,Dr. Marshall
+ICU-BED-141,ICU-141,ICU-A,icu,icu,occupied,P-0092,2026-02-02 16:50:38,,False,True,True,3,Donald Wilson,Dr. Rivera
+ICU-BED-142,ICU-142,SICU,icu,icu,cleaning,,,,False,True,True,1,Kyle Walsh,Dr. Sanders
+ICU-BED-143,ICU-143,MICU,icu,icu,cleaning,,,2025-12-01 07:52:34,False,True,True,5,Shannon Cisneros,Dr. Morales
+ICU-BED-144,ICU-144,NICU,icu,icu,cleaning,,,2025-12-01 15:28:22,False,True,True,3,Christopher Henderson,Dr. Moss
+ICU-BED-145,ICU-145,MICU,icu,icu,available,,,2025-12-09 17:42:56,False,True,True,5,Krista Hicks,Dr. Richardson
+ICU-BED-146,ICU-146,ICU-B,icu,icu,cleaning,,,2026-01-11 19:08:03,False,False,True,1,Adam Hancock,Dr. Reilly
+ICU-BED-147,ICU-147,ICU-B,icu,icu,available,,,2025-12-02 12:39:09,False,True,True,1,Raymond Richardson,Dr. Hall
+ICU-BED-148,ICU-148,PICU,icu,icu,available,,,,True,True,True,4,Elizabeth Fleming,Dr. Howell
+ICU-BED-149,ICU-149,SICU,icu,icu,occupied,P-0056,2026-03-17 23:50:05,,True,True,True,1,Jason West,Dr. Mcclure
+ICU-BED-150,ICU-150,SICU,icu,icu,cleaning,,,,True,True,True,3,Bradley Collins,Dr. Hull
+ICU-BED-151,ICU-151,SICU,icu,icu,available,,,2025-12-24 17:12:27,True,False,True,4,Daniel Vaughn,Dr. Reed
+ICU-BED-152,ICU-152,ICU-B,icu,icu,available,,,2025-12-18 23:03:21,False,True,True,2,Christopher Miller,Dr. Williams
+ICU-BED-153,ICU-153,NICU,icu,icu,occupied,P-0397,2026-01-28 01:54:47,,False,True,True,3,Ann Bartlett,Dr. Sanchez
+ICU-BED-154,ICU-154,ICU-B,icu,icu,occupied,P-0028,2026-03-12 00:02:56,,True,True,True,4,Gary Palmer,Dr. Walters
+ICU-BED-155,ICU-155,ICU-B,icu,icu,occupied,P-0043,2026-03-27 18:11:00,,True,True,True,3,Kylie Smith,Dr. Walker
+ICU-BED-156,ICU-156,PICU,icu,icu,occupied,P-0232,2026-02-23 00:05:59,,False,False,True,2,Shannon Chavez,Dr. Vasquez
+ICU-BED-157,ICU-157,ICU-B,icu,icu,occupied,P-0426,2026-02-19 05:28:50,,True,True,True,4,Scott Lyons Jr.,Dr. Reed
+ICU-BED-158,ICU-158,MICU,icu,icu,occupied,P-0085,2026-04-08 03:57:07,,True,True,True,4,Susan Barry,Dr. Turner
+ICU-BED-159,ICU-159,PICU,icu,icu,occupied,P-0402,2026-03-18 00:44:41,,True,False,True,4,Thomas Hale,Dr. Smith
+ICU-BED-160,ICU-160,NICU,icu,icu,occupied,P-0200,2026-04-02 07:30:07,,True,False,True,5,James Fernandez,Dr. Hall
+ICU-BED-161,ICU-161,NICU,icu,icu,available,,,,False,True,True,3,Kristi Flores,Dr. Allen
+ICU-BED-162,ICU-162,PICU,icu,icu,occupied,P-0381,2026-04-14 23:49:39,,False,False,True,3,David Avila,Dr. Chavez
+ICU-BED-163,ICU-163,ICU-B,icu,icu,available,,,,False,True,True,1,Judith Glenn,Dr. Graham
+ICU-BED-164,ICU-164,SICU,icu,icu,occupied,P-0135,2026-03-31 11:19:52,,False,False,True,1,James Walker,Dr. Nguyen
+ICU-BED-165,ICU-165,ICU-B,icu,icu,cleaning,,,,False,True,True,5,Sarah Velazquez,Dr. Lloyd
+ICU-BED-166,ICU-166,SICU,icu,icu,available,,,2025-11-14 06:11:49,False,False,True,2,Mark Wilkinson,Dr. Cameron
+ICU-BED-167,ICU-167,MICU,icu,icu,occupied,P-0108,2026-02-15 00:33:39,,True,False,True,5,Kaitlyn Young,Dr. Perez
+ICU-BED-168,ICU-168,ICU-A,icu,icu,cleaning,,,2025-12-01 08:37:38,False,True,True,5,Kevin Fisher,Dr. Poole
+ICU-BED-169,ICU-169,ICU-A,icu,icu,maintenance,,,,False,True,True,4,Felicia Fischer,Dr. Porter
+ICU-BED-170,ICU-170,MICU,icu,icu,occupied,P-0425,2026-02-28 04:30:45,,False,True,True,5,Wendy Peterson,Dr. Chan
+ICU-BED-171,ICU-171,SICU,icu,icu,cleaning,,,2025-11-13 02:36:02,False,True,True,2,Douglas Ferguson,Dr. Williams
+ICU-BED-172,ICU-172,NICU,icu,icu,occupied,P-0224,2026-02-09 19:56:35,,False,True,True,4,Shane Gonzales,Dr. Pham
+ICU-BED-173,ICU-173,NICU,icu,icu,occupied,P-0481,2026-04-03 04:55:08,,True,True,True,1,Kimberly Ewing,Dr. Hughes
+ICU-BED-174,ICU-174,ICU-A,icu,icu,available,,,2025-12-05 23:16:32,False,False,True,5,Sarah Martin,Dr. Williams
+ICU-BED-175,ICU-175,NICU,icu,icu,cleaning,,,2025-12-09 03:45:37,False,True,True,3,Sarah Macdonald,Dr. Ward
+ICU-BED-176,ICU-176,ICU-B,icu,icu,maintenance,,,,True,True,True,5,Stacy Lang,Dr. Gutierrez
+ICU-BED-177,ICU-177,SICU,icu,icu,occupied,P-0487,2026-02-13 00:36:47,,True,True,True,4,Brian Webb,Dr. Kaiser
+ICU-BED-178,ICU-178,PICU,icu,icu,occupied,P-0361,2026-04-14 16:38:13,,False,True,True,1,Eric Cole,Dr. Roberts
+ICU-BED-179,ICU-179,NICU,icu,icu,cleaning,,,,False,True,True,3,Jennifer Murray,Dr. Hunt
+ICU-BED-180,ICU-180,SICU,icu,icu,occupied,P-0345,2026-04-22 16:18:19,,True,True,True,4,Brittany Hughes,Dr. Ray
+ICU-BED-181,ICU-181,MICU,icu,icu,available,,,2026-01-11 18:56:48,False,False,True,5,George Harding,Dr. Frazier
+ICU-BED-182,ICU-182,NICU,icu,icu,occupied,P-0221,2026-02-10 14:00:37,,True,False,True,4,Lauren Lynch,Dr. Scott
+ICU-BED-183,ICU-183,ICU-A,icu,icu,available,,,,False,True,True,2,Kelsey Bailey,Dr. Butler
+ICU-BED-184,ICU-184,ICU-B,icu,icu,cleaning,,,2026-01-05 17:33:01,False,True,True,5,Jamie Lawrence,Dr. Harper
+ICU-BED-185,ICU-185,ICU-B,icu,icu,available,,,2026-01-03 23:24:09,False,True,True,5,Tiffany Robbins,Dr. Russell
+ICU-BED-186,ICU-186,PICU,icu,icu,occupied,P-0470,2026-04-16 21:19:43,,False,False,True,2,Carlos Ortiz,Dr. Kelley
+ICU-BED-187,ICU-187,ICU-A,icu,icu,cleaning,,,2025-11-05 02:14:55,False,True,True,5,Randall Ramos,Dr. Alexander
+ICU-BED-188,ICU-188,NICU,icu,icu,available,,,,True,False,True,4,Kyle Mcdonald,Dr. Sherman
+ICU-BED-189,ICU-189,SICU,icu,icu,available,,,,False,False,True,3,Karl Bryan,Dr. Thomas
+ICU-BED-190,ICU-190,ICU-B,icu,icu,available,,,,False,True,True,5,John White,Dr. Mcgee
+ICU-BED-191,ICU-191,PICU,icu,icu,maintenance,,,,False,True,True,1,Jill Santiago,Dr. Miller
+ICU-BED-192,ICU-192,PICU,icu,icu,occupied,P-0012,2026-02-07 23:55:55,,False,False,True,1,Olivia Mcneil,Dr. Martinez
+ICU-BED-193,ICU-193,ICU-A,icu,icu,available,,,,True,True,True,3,Jennifer Lopez,Dr. Mcguire
+ICU-BED-194,ICU-194,ICU-A,icu,icu,occupied,P-0040,2026-02-11 13:49:03,,False,True,True,2,Walter Delgado,Dr. Jackson
+ICU-BED-195,ICU-195,ICU-A,icu,icu,occupied,P-0212,2026-03-13 17:07:25,,True,True,True,1,David Cohen,Dr. Parsons
+ICU-BED-196,ICU-196,MICU,icu,icu,available,,,2026-01-21 10:06:26,False,True,True,2,Charles Jensen,Dr. Hickman
+ICU-BED-197,ICU-197,PICU,icu,icu,available,,,2025-11-13 09:16:20,False,False,True,5,James Cobb,Dr. Olsen
+ICU-BED-198,ICU-198,ICU-A,icu,icu,maintenance,,,,False,True,True,4,Sandra Crane,Dr. Gray
+ICU-BED-199,ICU-199,ICU-B,icu,icu,cleaning,,,2025-10-27 12:36:34,False,False,True,3,Mrs. Cristina Stark,Dr. Ross
+ICU-BED-200,ICU-200,NICU,icu,icu,cleaning,,,2025-10-29 21:47:36,True,False,True,5,Carlos Peterson,Dr. Medina

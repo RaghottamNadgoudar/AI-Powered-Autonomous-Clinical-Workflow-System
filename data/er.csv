@@ -1,6 +1,501 @@
-admission_id,patient_id,triage_level,complaint,bed_assigned,admitted_at
-ER-9901,P-1002,1,Chest Pain,ER-BED-04,2026-04-23T15:10:00Z
-ER-9902,P-2044,3,Sprained Ankle,WAITING,2026-04-23T15:45:00Z
-ER-9903,P-3055,2,Laceration,ER-BED-01,2026-04-23T16:05:00Z
-ER-9904,P-4066,5,Flu symptoms,WAITING,2026-04-23T16:20:00Z
-ER-9905,P-5077,4,Nausea,ER-BED-09,2026-04-23T16:40:00Z
+visit_id,patient_id,arrival_datetime,triage_level,triage_description,chief_complaint,attending_physician,nurse_assigned,wait_time_minutes,disposition,discharge_datetime,diagnosis,diagnosis_code
+ER-00001,P-0446,2025-08-24 10:52:29,3,Urgent,Dizziness,Dr. Johnson,James,235,discharged,2025-08-24 15:52:29,Sepsis unspecified,N18.3
+ER-00002,P-0381,2026-03-21 03:29:23,5,Non-Urgent,Seizure,Dr. Davis,Robert,120,discharged,2026-03-21 06:29:23,Type 2 diabetes mellitus,K80.20
+ER-00003,P-0153,2025-12-29 16:28:57,4,Less Urgent,Allergic reaction,Dr. Herman,Kellie,92,admitted,2025-12-29 20:28:57,Acute respiratory failure,F32.9
+ER-00004,P-0133,2025-06-06 10:02:42,4,Less Urgent,Back pain,Dr. Sandoval,Michael,12,left AMA,2025-06-06 22:02:42,Heart failure unspecified,F32.9
+ER-00005,P-0169,2026-01-03 08:25:23,5,Non-Urgent,Shortness of breath,Dr. Herring,Daniel,58,left AMA,2026-01-03 17:25:23,Chest pain unspecified,N39.0
+ER-00006,P-0231,2026-01-23 11:04:44,4,Less Urgent,Back pain,Dr. Mitchell,Karen,114,discharged,2026-01-23 17:04:44,Personal history of nicotine dependence,I50.9
+ER-00007,P-0245,2025-10-03 20:17:18,4,Less Urgent,Dizziness,Dr. Olsen,Jennifer,209,discharged,2025-10-04 03:17:18,Melena / GI bleed,G93.1
+ER-00008,P-0030,2026-01-13 00:47:51,1,Resuscitation,Allergic reaction,Dr. Barnes,Susan,220,left AMA,2026-01-13 04:47:51,Chronic kidney disease stage 3,R07.9
+ER-00009,P-0327,2025-10-22 21:29:10,5,Non-Urgent,Headache,Dr. Conley,Jonathan,29,transferred,2025-10-23 08:29:10,Heart failure unspecified,J18.9
+ER-00010,P-0199,2025-12-30 08:02:23,4,Less Urgent,Syncope,Dr. Snyder,Jason,130,discharged,2025-12-30 12:02:23,Type 2 diabetes mellitus,K92.1
+ER-00011,P-0121,2025-07-10 16:33:29,4,Less Urgent,Headache,Dr. Horne,Jesus,133,admitted,2025-07-10 17:33:29,Low back pain,F32.9
+ER-00012,P-0350,2025-12-09 08:15:25,4,Less Urgent,Shortness of breath,Dr. Alexander,Andrea,38,left AMA,2025-12-09 14:15:25,Essential hypertension,S72.001A
+ER-00013,P-0411,2025-05-28 19:48:29,4,Less Urgent,Trauma,Dr. Brown,Kelli,40,left AMA,2025-05-29 06:48:29,Heart failure unspecified,K92.1
+ER-00014,P-0170,2025-06-25 15:23:20,3,Urgent,Fever,Dr. Snow,Jennifer,85,discharged,2025-06-26 03:23:20,Anoxic brain damage,N39.0
+ER-00015,P-0072,2025-10-16 23:47:55,2,Emergent,Altered mental status,Dr. Anderson,Sherry,157,discharged,2025-10-17 03:47:55,Femoral neck fracture,A41.9
+ER-00016,P-0169,2025-10-29 06:09:21,3,Urgent,Shortness of breath,Dr. Johnson,Martin,79,discharged,2025-10-29 16:09:21,Major depressive disorder,S72.001A
+ER-00017,P-0022,2026-01-25 21:58:14,3,Urgent,Altered mental status,Dr. Kim,Samantha,99,admitted,2026-01-26 05:58:14,Acute myocardial infarction,I21.9
+ER-00018,P-0499,2025-10-01 16:24:19,2,Emergent,Dizziness,Dr. Miller,James,69,admitted,2025-10-01 23:24:19,Sepsis unspecified,J96.00
+ER-00019,P-0393,2025-11-29 22:03:53,3,Urgent,Syncope,Dr. Daniels,Patricia,125,discharged,2025-11-30 00:03:53,Chronic kidney disease stage 3,C34.10
+ER-00020,P-0076,2025-11-29 23:09:41,3,Urgent,Urinary symptoms,Dr. Singh,Scott,174,discharged,2025-11-30 10:09:41,Community-acquired pneumonia,M54.5
+ER-00021,P-0087,2025-08-29 05:28:14,1,Resuscitation,Altered mental status,Dr. Watkins,Sandra,193,discharged,2025-08-29 08:28:14,Malignant neoplasm of upper lobe bronchus,S72.001A
+ER-00022,P-0146,2026-01-04 21:17:38,4,Less Urgent,Seizure,Dr. Fernandez,Joel,11,discharged,2026-01-05 02:17:38,Malignant neoplasm of upper lobe bronchus,J96.00
+ER-00023,P-0416,2025-07-30 11:33:00,4,Less Urgent,Palpitations,Dr. Wallace,John,70,discharged,2025-07-30 17:33:00,Major depressive disorder,I50.9
+ER-00024,P-0220,2025-05-14 20:47:33,2,Emergent,Chest pain,Dr. Baker,Bradley,109,admitted,2025-05-15 02:47:33,Personal history of nicotine dependence,Z87.891
+ER-00025,P-0473,2025-10-31 06:47:00,4,Less Urgent,Headache,Dr. Weiss,William,160,transferred,2025-10-31 11:47:00,Femoral neck fracture,E11.9
+ER-00026,P-0032,2025-10-31 14:53:34,3,Urgent,Nausea and vomiting,Dr. Montgomery,Wesley,54,discharged,2025-11-01 00:53:34,Low back pain,I21.9
+ER-00027,P-0205,2025-05-06 09:23:04,3,Urgent,Trauma,Dr. Foster,Julie,182,discharged,2025-05-06 13:23:04,Type 2 diabetes mellitus,M54.5
+ER-00028,P-0095,2026-04-05 14:23:13,5,Non-Urgent,Altered mental status,Dr. Brown,John,9,admitted,2026-04-06 01:23:13,Acute myocardial infarction,F32.9
+ER-00029,P-0054,2025-10-14 12:26:51,3,Urgent,Allergic reaction,Dr. Hunt,Ashley,91,discharged,2025-10-14 19:26:51,Urinary tract infection,I21.9
+ER-00030,P-0035,2025-10-09 16:20:34,4,Less Urgent,Palpitations,Dr. Vargas,Emily,239,discharged,2025-10-10 04:20:34,Chronic kidney disease stage 3,I10
+ER-00031,P-0159,2025-05-10 01:22:54,2,Emergent,Shortness of breath,Dr. Ramirez,Leah,154,transferred,2025-05-10 06:22:54,Chest pain unspecified,M54.5
+ER-00032,P-0094,2025-12-13 17:14:43,3,Urgent,Abdominal pain,Dr. Farley,Gabriel,46,left AMA,2025-12-14 00:14:43,Malignant neoplasm of upper lobe bronchus,K92.1
+ER-00033,P-0377,2026-01-16 09:40:09,3,Urgent,Abdominal pain,Dr. Arias,Kenneth,180,transferred,2026-01-16 19:40:09,Urinary tract infection,I10
+ER-00034,P-0058,2025-12-05 12:11:43,5,Non-Urgent,Chest pain,Dr. Golden,Michael,205,discharged,2025-12-05 15:11:43,Heart failure unspecified,S72.001A
+ER-00035,P-0022,2025-05-04 16:55:16,3,Urgent,Shortness of breath,Dr. Rice,Brooke,45,admitted,2025-05-04 23:55:16,Malignant neoplasm of upper lobe bronchus,E11.9
+ER-00036,P-0384,2026-04-03 12:41:40,2,Emergent,Nausea and vomiting,Dr. Thompson,Daniel,64,discharged,2026-04-03 20:41:40,Essential hypertension,R07.9
+ER-00037,P-0252,2026-02-21 17:29:41,2,Emergent,Allergic reaction,Dr. Wilkins,Gina,78,discharged,2026-02-21 23:29:41,Essential hypertension,C34.10
+ER-00038,P-0355,2026-04-22 14:04:36,2,Emergent,Chest pain,Dr. Price,Lynn,107,admitted,2026-04-22 17:04:36,COPD with acute exacerbation,I10
+ER-00039,P-0133,2025-10-05 16:32:58,5,Non-Urgent,Seizure,Dr. Gordon,Bryan,146,admitted,2025-10-05 21:32:58,Low back pain,J96.00
+ER-00040,P-0252,2025-11-06 11:44:08,3,Urgent,Seizure,Dr. Boyd,Brady,40,discharged,2025-11-06 16:44:08,Community-acquired pneumonia,F32.9
+ER-00041,P-0454,2025-10-03 23:14:09,4,Less Urgent,Nausea and vomiting,Dr. Rivera,Kyle,215,admitted,2025-10-04 06:14:09,Chest pain unspecified,E11.9
+ER-00042,P-0091,2026-01-19 20:41:32,4,Less Urgent,Weakness,Dr. Howell,Patrick,239,transferred,2026-01-20 02:41:32,Chest pain unspecified,K92.1
+ER-00043,P-0281,2025-10-17 23:38:36,3,Urgent,Nausea and vomiting,Dr. Smith,Kevin,182,admitted,2025-10-18 07:38:36,Community-acquired pneumonia,R07.9
+ER-00044,P-0163,2025-04-26 10:30:43,4,Less Urgent,Urinary symptoms,Dr. Lang,Jason,183,discharged,2025-04-26 17:30:43,Chest pain unspecified,R07.9
+ER-00045,P-0264,2026-02-20 04:30:49,4,Less Urgent,Allergic reaction,Dr. Powell,Scott,116,admitted,2026-02-20 14:30:49,Type 2 diabetes mellitus,C34.10
+ER-00046,P-0070,2025-08-21 23:59:11,2,Emergent,Altered mental status,Dr. Stevens,Jessica,138,admitted,2025-08-22 09:59:11,Calculus of gallbladder,J44.1
+ER-00047,P-0014,2026-01-24 18:46:42,4,Less Urgent,Chest pain,Dr. Aguilar,Diane,101,admitted,2026-01-25 02:46:42,Heart failure unspecified,K92.1
+ER-00048,P-0018,2026-03-27 05:42:35,3,Urgent,Palpitations,Dr. Keith,Ronald,170,discharged,2026-03-27 12:42:35,Calculus of gallbladder,K80.20
+ER-00049,P-0430,2025-11-21 19:42:34,3,Urgent,Trauma,Dr. Lopez,Darrell,208,admitted,2025-11-22 07:42:34,Calculus of gallbladder,G93.1
+ER-00050,P-0033,2025-10-25 07:49:04,5,Non-Urgent,Altered mental status,Dr. Morgan,Traci,152,transferred,2025-10-25 18:49:04,Chest pain unspecified,F32.9
+ER-00051,P-0069,2025-11-14 10:07:55,2,Emergent,Weakness,Dr. Young,Autumn,36,transferred,2025-11-14 15:07:55,Femoral neck fracture,J96.00
+ER-00052,P-0044,2026-01-11 02:45:40,4,Less Urgent,Abdominal pain,Dr. Becker,Holly,26,transferred,2026-01-11 03:45:40,Urinary tract infection,C34.10
+ER-00053,P-0477,2026-01-14 11:29:55,3,Urgent,Fever,Dr. Werner,Andrea,10,discharged,2026-01-14 12:29:55,Personal history of nicotine dependence,J18.9
+ER-00054,P-0447,2026-01-18 20:07:46,3,Urgent,Fever,Dr. Ortiz,Wayne,190,discharged,2026-01-19 04:07:46,Acute respiratory failure,I10
+ER-00055,P-0242,2025-05-10 08:14:55,3,Urgent,Dizziness,Dr. Howe,Chad,171,admitted,2025-05-10 09:14:55,Acute myocardial infarction,G93.1
+ER-00056,P-0227,2025-07-21 20:13:32,3,Urgent,Trauma,Dr. Hart,Danielle,145,discharged,2025-07-22 08:13:32,Chest pain unspecified,E11.9
+ER-00057,P-0168,2026-01-01 17:48:36,5,Non-Urgent,Abdominal pain,Dr. Williams,Maria,110,admitted,2026-01-01 18:48:36,COPD with acute exacerbation,I21.9
+ER-00058,P-0027,2026-04-19 19:20:45,4,Less Urgent,Fever,Dr. Martinez,Adriana,5,admitted,2026-04-20 03:20:45,Personal history of nicotine dependence,C34.10
+ER-00059,P-0025,2026-02-05 05:24:59,3,Urgent,Altered mental status,Dr. Walker,Jay,190,admitted,2026-02-05 11:24:59,Acute respiratory failure,G93.1
+ER-00060,P-0118,2025-11-30 14:19:54,3,Urgent,Syncope,Dr. Anderson,Amy,180,discharged,2025-12-01 01:19:54,Acute myocardial infarction,J44.1
+ER-00061,P-0187,2025-04-29 16:21:18,5,Non-Urgent,Urinary symptoms,Dr. Espinoza,Doris,49,discharged,2025-04-30 00:21:18,Sepsis unspecified,R07.9
+ER-00062,P-0328,2026-01-11 23:09:03,4,Less Urgent,Back pain,Dr. Smith,Lisa,174,transferred,2026-01-12 05:09:03,Urinary tract infection,M54.5
+ER-00063,P-0159,2025-08-27 19:34:29,3,Urgent,Nausea and vomiting,Dr. Robertson,Leslie,196,deceased,2025-08-28 07:34:29,Essential hypertension,J96.00
+ER-00064,P-0133,2025-06-22 19:35:22,3,Urgent,Syncope,Dr. Smith,Michelle,178,discharged,2025-06-23 07:35:22,Acute myocardial infarction,G93.1
+ER-00065,P-0109,2025-05-27 10:05:17,3,Urgent,Allergic reaction,Dr. Jackson,Matthew,33,admitted,2025-05-27 22:05:17,Anoxic brain damage,I21.9
+ER-00066,P-0123,2026-02-27 03:26:16,4,Less Urgent,Allergic reaction,Dr. Bond,James,222,discharged,2026-02-27 07:26:16,Urinary tract infection,S72.001A
+ER-00067,P-0380,2026-03-28 06:58:59,3,Urgent,Allergic reaction,Dr. Stone,Daniel,113,discharged,2026-03-28 13:58:59,Calculus of gallbladder,C34.10
+ER-00068,P-0429,2025-06-08 18:46:51,4,Less Urgent,Palpitations,Dr. Liu,Anthony,235,discharged,2025-06-08 19:46:51,Heart failure unspecified,Z87.891
+ER-00069,P-0337,2026-02-16 20:13:18,2,Emergent,Shortness of breath,Dr. Lopez,Kelly,208,discharged,2026-02-17 06:13:18,Acute respiratory failure,I63.9
+ER-00070,P-0141,2025-08-18 21:02:45,4,Less Urgent,Nausea and vomiting,Dr. Gomez,Steven,105,discharged,2025-08-18 23:02:45,Major depressive disorder,N39.0
+ER-00071,P-0258,2025-05-08 13:50:40,3,Urgent,Trauma,Dr. Mccarty,Christopher,59,left AMA,2025-05-08 19:50:40,Essential hypertension,G93.1
+ER-00072,P-0170,2026-02-04 06:41:39,1,Resuscitation,Chest pain,Dr. Brooks,Brian,96,discharged,2026-02-04 11:41:39,Major depressive disorder,N39.0
+ER-00073,P-0392,2025-12-05 08:09:46,3,Urgent,Back pain,Dr. Adkins,Destiny,58,admitted,2025-12-05 14:09:46,Heart failure unspecified,E11.9
+ER-00074,P-0047,2025-10-13 10:48:33,4,Less Urgent,Shortness of breath,Dr. Davis,Kenneth,32,admitted,2025-10-13 12:48:33,Cerebral infarction unspecified,J96.00
+ER-00075,P-0211,2026-03-01 23:48:39,4,Less Urgent,Seizure,Dr. Carroll,Beth,23,left AMA,2026-03-02 04:48:39,Cerebral infarction unspecified,N39.0
+ER-00076,P-0420,2025-11-26 03:40:29,4,Less Urgent,Syncope,Dr. Lopez,Richard,191,admitted,2025-11-26 07:40:29,COPD with acute exacerbation,S72.001A
+ER-00077,P-0108,2025-09-10 16:05:15,4,Less Urgent,Shortness of breath,Dr. Mueller,Nathaniel,110,admitted,2025-09-11 03:05:15,Chest pain unspecified,K92.1
+ER-00078,P-0453,2026-01-02 19:08:27,3,Urgent,Altered mental status,Dr. Wiley,Matthew,222,discharged,2026-01-02 20:08:27,Type 2 diabetes mellitus,M54.5
+ER-00079,P-0340,2025-08-05 20:04:54,2,Emergent,Altered mental status,Dr. Johnston,Emily,162,left AMA,2025-08-06 04:04:54,Community-acquired pneumonia,I50.9
+ER-00080,P-0265,2026-03-21 18:03:34,3,Urgent,Urinary symptoms,Dr. Singh,Brittany,144,transferred,2026-03-22 04:03:34,Malignant neoplasm of upper lobe bronchus,N18.3
+ER-00081,P-0241,2026-01-28 23:36:30,4,Less Urgent,Nausea and vomiting,Dr. Whitaker,Barbara,21,transferred,2026-01-29 04:36:30,Urinary tract infection,C34.10
+ER-00082,P-0299,2025-08-11 19:05:40,3,Urgent,Back pain,Dr. Patel,Christopher,103,admitted,2025-08-11 22:05:40,Chest pain unspecified,N18.3
+ER-00083,P-0407,2025-10-29 03:25:48,4,Less Urgent,Syncope,Dr. Hamilton,Donna,240,admitted,2025-10-29 11:25:48,COPD with acute exacerbation,A41.9
+ER-00084,P-0025,2025-10-08 22:45:55,2,Emergent,Nausea and vomiting,Dr. Jones,Alan,51,discharged,2025-10-09 07:45:55,Acute respiratory failure,E11.9
+ER-00085,P-0318,2025-12-22 09:40:32,4,Less Urgent,Allergic reaction,Dr. Smith,Larry,51,discharged,2025-12-22 16:40:32,Major depressive disorder,C34.10
+ER-00086,P-0169,2025-11-14 19:49:28,3,Urgent,Nausea and vomiting,Dr. Gould,Carla,125,admitted,2025-11-15 00:49:28,Chest pain unspecified,G93.1
+ER-00087,P-0475,2025-05-21 22:34:45,3,Urgent,Altered mental status,Dr. Harris,Frank,6,admitted,2025-05-22 08:34:45,Major depressive disorder,K92.1
+ER-00088,P-0493,2025-10-03 13:50:56,5,Non-Urgent,Seizure,Dr. Houston,Susan,239,admitted,2025-10-03 19:50:56,Essential hypertension,R07.9
+ER-00089,P-0107,2025-09-01 07:30:37,4,Less Urgent,Nausea and vomiting,Dr. Hansen,Jennifer,21,deceased,2025-09-01 17:30:37,Calculus of gallbladder,S72.001A
+ER-00090,P-0431,2025-11-11 09:45:50,4,Less Urgent,Dizziness,Dr. Harrington,Shari,33,admitted,2025-11-11 14:45:50,Anoxic brain damage,Z87.891
+ER-00091,P-0209,2025-12-15 15:00:42,3,Urgent,Fever,Dr. Diaz,Tracy,189,discharged,2025-12-15 21:00:42,COPD with acute exacerbation,J96.00
+ER-00092,P-0360,2025-10-01 02:34:32,3,Urgent,Back pain,Dr. Buck,Craig,107,admitted,2025-10-01 05:34:32,Acute myocardial infarction,R07.9
+ER-00093,P-0016,2025-05-05 23:58:51,4,Less Urgent,Palpitations,Dr. Henderson,Eric,90,discharged,2025-05-06 08:58:51,Femoral neck fracture,N18.3
+ER-00094,P-0473,2025-09-19 03:17:32,1,Resuscitation,Dizziness,Dr. Garza,Jared,185,admitted,2025-09-19 14:17:32,Femoral neck fracture,S72.001A
+ER-00095,P-0414,2025-05-15 13:35:33,3,Urgent,Urinary symptoms,Dr. Taylor,Kathryn,117,left AMA,2025-05-15 16:35:33,COPD with acute exacerbation,C34.10
+ER-00096,P-0447,2025-10-02 18:20:44,4,Less Urgent,Weakness,Dr. Ramirez,Michael,46,admitted,2025-10-03 02:20:44,Low back pain,K92.1
+ER-00097,P-0040,2026-03-25 15:24:30,2,Emergent,Headache,Dr. Nixon,Bobby,211,admitted,2026-03-26 02:24:30,Malignant neoplasm of upper lobe bronchus,J18.9
+ER-00098,P-0277,2025-11-01 22:26:06,3,Urgent,Shortness of breath,Dr. Savage,Michele,52,discharged,2025-11-02 06:26:06,Calculus of gallbladder,M54.5
+ER-00099,P-0442,2025-05-25 03:58:09,3,Urgent,Palpitations,Dr. Stokes,Blake,230,admitted,2025-05-25 13:58:09,Cerebral infarction unspecified,K80.20
+ER-00100,P-0041,2025-09-18 08:06:24,3,Urgent,Chest pain,Dr. Williams,Victoria,115,admitted,2025-09-18 13:06:24,Essential hypertension,C34.10
+ER-00101,P-0469,2026-01-14 09:09:15,3,Urgent,Trauma,Dr. Lewis,Monique,91,admitted,2026-01-14 12:09:15,Low back pain,F32.9
+ER-00102,P-0140,2025-05-11 03:45:59,5,Non-Urgent,Trauma,Dr. Jones,Sarah,85,transferred,2025-05-11 13:45:59,Major depressive disorder,N39.0
+ER-00103,P-0355,2025-11-15 07:20:25,4,Less Urgent,Dizziness,Dr. Crawford,Alexa,49,discharged,2025-11-15 10:20:25,Chest pain unspecified,I21.9
+ER-00104,P-0430,2025-08-30 13:15:43,2,Emergent,Syncope,Dr. Bailey,Eric,67,admitted,2025-08-30 17:15:43,Urinary tract infection,C34.10
+ER-00105,P-0387,2025-11-26 18:26:47,4,Less Urgent,Syncope,Dr. Cole,Amber,122,admitted,2025-11-27 06:26:47,Melena / GI bleed,I10
+ER-00106,P-0268,2026-04-16 12:58:15,1,Resuscitation,Seizure,Dr. Price,Daniel,227,discharged,2026-04-16 19:58:15,Anoxic brain damage,E11.9
+ER-00107,P-0200,2026-02-24 22:20:11,3,Urgent,Altered mental status,Dr. Vaughn,Paula,228,discharged,2026-02-25 07:20:11,Low back pain,C34.10
+ER-00108,P-0271,2026-01-22 19:59:08,4,Less Urgent,Allergic reaction,Dr. Jarvis,Rebecca,91,admitted,2026-01-22 22:59:08,Calculus of gallbladder,J18.9
+ER-00109,P-0230,2026-01-30 13:56:59,3,Urgent,Back pain,Dr. Mccormick,Joy,6,discharged,2026-01-30 21:56:59,Sepsis unspecified,R07.9
+ER-00110,P-0275,2025-05-26 02:31:07,5,Non-Urgent,Back pain,Dr. Le,Debra,6,discharged,2025-05-26 13:31:07,Femoral neck fracture,A41.9
+ER-00111,P-0361,2025-12-28 16:58:08,4,Less Urgent,Weakness,Dr. Rangel,Virginia,213,transferred,2025-12-29 03:58:08,Personal history of nicotine dependence,S72.001A
+ER-00112,P-0067,2025-09-04 21:44:36,4,Less Urgent,Allergic reaction,Dr. Vargas,Maria,49,admitted,2025-09-05 08:44:36,Personal history of nicotine dependence,I21.9
+ER-00113,P-0362,2025-05-16 18:16:25,3,Urgent,Urinary symptoms,Dr. Hahn,Ruben,59,admitted,2025-05-17 00:16:25,Melena / GI bleed,I21.9
+ER-00114,P-0423,2025-06-12 21:43:06,4,Less Urgent,Altered mental status,Dr. Henry,Christopher,61,discharged,2025-06-13 08:43:06,Essential hypertension,C34.10
+ER-00115,P-0160,2025-09-05 18:52:50,4,Less Urgent,Syncope,Dr. Rodriguez,Angela,212,discharged,2025-09-05 19:52:50,Sepsis unspecified,I21.9
+ER-00116,P-0149,2026-02-15 11:25:00,4,Less Urgent,Seizure,Dr. Williams,Dawn,44,admitted,2026-02-15 17:25:00,Cerebral infarction unspecified,N39.0
+ER-00117,P-0408,2026-02-01 03:53:07,4,Less Urgent,Allergic reaction,Dr. Weaver,Rachel,180,admitted,2026-02-01 13:53:07,Chest pain unspecified,I21.9
+ER-00118,P-0276,2025-08-16 21:28:58,2,Emergent,Abdominal pain,Dr. Contreras,David,111,discharged,2025-08-17 06:28:58,Acute respiratory failure,F32.9
+ER-00119,P-0236,2025-10-05 15:57:56,4,Less Urgent,Back pain,Dr. Barnett,Deanna,226,admitted,2025-10-06 02:57:56,Cerebral infarction unspecified,K80.20
+ER-00120,P-0006,2026-03-17 19:25:26,4,Less Urgent,Dizziness,Dr. Hall,Erin,228,admitted,2026-03-18 05:25:26,Sepsis unspecified,I63.9
+ER-00121,P-0256,2026-01-10 16:59:31,5,Non-Urgent,Back pain,Dr. Anthony,Sara,72,discharged,2026-01-10 23:59:31,Melena / GI bleed,I10
+ER-00122,P-0084,2026-01-26 10:13:16,2,Emergent,Dizziness,Dr. Gonzalez,Ian,222,admitted,2026-01-26 22:13:16,Malignant neoplasm of upper lobe bronchus,N39.0
+ER-00123,P-0015,2025-08-31 07:29:32,3,Urgent,Chest pain,Dr. Howard,Nancy,124,left AMA,2025-08-31 15:29:32,Low back pain,I10
+ER-00124,P-0431,2025-07-26 21:58:55,4,Less Urgent,Nausea and vomiting,Dr. Romero,Tyler,72,left AMA,2025-07-27 07:58:55,Essential hypertension,M54.5
+ER-00125,P-0305,2025-08-09 16:15:36,1,Resuscitation,Palpitations,Dr. Le,Derek,110,admitted,2025-08-10 01:15:36,Melena / GI bleed,I21.9
+ER-00126,P-0295,2025-05-28 02:31:02,2,Emergent,Chest pain,Dr. Patterson,Edward,188,admitted,2025-05-28 06:31:02,Chronic kidney disease stage 3,S72.001A
+ER-00127,P-0074,2026-01-30 04:18:25,5,Non-Urgent,Back pain,Dr. Wilson,Justin,132,admitted,2026-01-30 11:18:25,Femoral neck fracture,J96.00
+ER-00128,P-0397,2025-10-06 19:40:19,3,Urgent,Abdominal pain,Dr. Bates,Carol,18,admitted,2025-10-07 04:40:19,Acute myocardial infarction,C34.10
+ER-00129,P-0106,2026-01-11 15:52:39,1,Resuscitation,Allergic reaction,Dr. Peters,Grace,34,discharged,2026-01-11 19:52:39,Sepsis unspecified,K92.1
+ER-00130,P-0231,2025-08-29 16:11:10,3,Urgent,Urinary symptoms,Dr. Haynes,Wendy,10,admitted,2025-08-30 03:11:10,Essential hypertension,I63.9
+ER-00131,P-0312,2026-02-16 21:23:06,3,Urgent,Seizure,Dr. Ochoa,Megan,86,left AMA,2026-02-17 03:23:06,Urinary tract infection,J96.00
+ER-00132,P-0181,2025-10-21 17:24:51,4,Less Urgent,Urinary symptoms,Dr. Keith,Jane,153,discharged,2025-10-21 22:24:51,Heart failure unspecified,F32.9
+ER-00133,P-0457,2025-09-05 08:20:13,4,Less Urgent,Palpitations,Dr. Schultz,Ashley,99,left AMA,2025-09-05 09:20:13,Heart failure unspecified,S72.001A
+ER-00134,P-0043,2026-01-17 08:36:55,4,Less Urgent,Allergic reaction,Dr. Sullivan,Amy,39,discharged,2026-01-17 19:36:55,Chronic kidney disease stage 3,G93.1
+ER-00135,P-0460,2025-11-10 15:14:57,3,Urgent,Abdominal pain,Dr. Rasmussen,Michael,232,left AMA,2025-11-10 20:14:57,Malignant neoplasm of upper lobe bronchus,S72.001A
+ER-00136,P-0379,2025-12-23 11:30:07,3,Urgent,Weakness,Dr. Cooper,Christopher,46,discharged,2025-12-23 14:30:07,Type 2 diabetes mellitus,I21.9
+ER-00137,P-0084,2025-10-18 00:24:41,4,Less Urgent,Abdominal pain,Dr. Thomas,Brandon,203,discharged,2025-10-18 09:24:41,Calculus of gallbladder,I50.9
+ER-00138,P-0048,2025-06-01 10:19:32,4,Less Urgent,Dizziness,Dr. Robinson,Robert,161,discharged,2025-06-01 13:19:32,Acute respiratory failure,Z87.891
+ER-00139,P-0021,2025-08-17 18:13:01,4,Less Urgent,Altered mental status,Dr. Stone,Richard,86,admitted,2025-08-17 22:13:01,Personal history of nicotine dependence,K80.20
+ER-00140,P-0263,2026-02-16 03:33:37,4,Less Urgent,Altered mental status,Dr. Hill,Dakota,72,discharged,2026-02-16 04:33:37,Anoxic brain damage,I21.9
+ER-00141,P-0089,2025-07-07 06:21:52,4,Less Urgent,Abdominal pain,Dr. Barker,Angela,97,discharged,2025-07-07 10:21:52,Essential hypertension,G93.1
+ER-00142,P-0299,2026-04-01 00:58:29,5,Non-Urgent,Headache,Dr. Smith,Jonathan,7,discharged,2026-04-01 03:58:29,Low back pain,S72.001A
+ER-00143,P-0129,2025-08-15 11:50:01,4,Less Urgent,Abdominal pain,Dr. Hogan,Richard,208,discharged,2025-08-15 21:50:01,Essential hypertension,J44.1
+ER-00144,P-0085,2026-03-10 13:25:25,3,Urgent,Weakness,Dr. Williams,Amber,14,discharged,2026-03-11 00:25:25,Personal history of nicotine dependence,F32.9
+ER-00145,P-0474,2025-08-26 03:26:03,3,Urgent,Urinary symptoms,Dr. Jones,Cheryl,20,discharged,2025-08-26 08:26:03,Urinary tract infection,A41.9
+ER-00146,P-0167,2025-05-29 10:10:59,2,Emergent,Dizziness,Dr. Meadows,Jonathan,238,discharged,2025-05-29 13:10:59,Low back pain,J18.9
+ER-00147,P-0105,2025-05-28 13:42:29,3,Urgent,Dizziness,Dr. Brock,Andrea,157,admitted,2025-05-28 15:42:29,Femoral neck fracture,A41.9
+ER-00148,P-0110,2026-03-02 03:12:07,3,Urgent,Seizure,Dr. Young,Roger,98,discharged,2026-03-02 07:12:07,Essential hypertension,R07.9
+ER-00149,P-0149,2025-10-08 01:41:25,3,Urgent,Altered mental status,Dr. Nguyen,Juan,27,admitted,2025-10-08 05:41:25,Chronic kidney disease stage 3,N18.3
+ER-00150,P-0363,2025-06-22 13:53:53,1,Resuscitation,Headache,Dr. Hutchinson,Anthony,47,discharged,2025-06-23 01:53:53,Cerebral infarction unspecified,J44.1
+ER-00151,P-0287,2025-07-20 22:46:59,1,Resuscitation,Shortness of breath,Dr. Powell,Brittany,79,discharged,2025-07-21 03:46:59,Essential hypertension,N39.0
+ER-00152,P-0271,2025-11-15 04:16:04,5,Non-Urgent,Abdominal pain,Dr. Cain,Jody,17,discharged,2025-11-15 15:16:04,Major depressive disorder,K80.20
+ER-00153,P-0060,2026-01-13 03:00:10,3,Urgent,Fever,Dr. Poole,Rhonda,212,discharged,2026-01-13 07:00:10,Major depressive disorder,F32.9
+ER-00154,P-0165,2025-05-09 01:24:15,3,Urgent,Trauma,Dr. Johnson,Maria,22,discharged,2025-05-09 05:24:15,Malignant neoplasm of upper lobe bronchus,K92.1
+ER-00155,P-0452,2025-05-31 14:00:07,3,Urgent,Trauma,Dr. Schwartz,Stephen,43,admitted,2025-05-31 21:00:07,Personal history of nicotine dependence,I21.9
+ER-00156,P-0467,2025-08-19 16:47:19,5,Non-Urgent,Urinary symptoms,Dr. Peterson,Ryan,187,transferred,2025-08-19 18:47:19,COPD with acute exacerbation,J18.9
+ER-00157,P-0048,2026-03-24 08:27:54,4,Less Urgent,Fever,Dr. Grant,Gabrielle,181,discharged,2026-03-24 18:27:54,Cerebral infarction unspecified,Z87.891
+ER-00158,P-0123,2025-08-15 21:09:38,1,Resuscitation,Headache,Dr. Little,Robin,213,transferred,2025-08-15 23:09:38,Essential hypertension,J18.9
+ER-00159,P-0304,2026-02-15 12:43:26,4,Less Urgent,Weakness,Dr. Bailey,Desiree,68,admitted,2026-02-15 17:43:26,Low back pain,J18.9
+ER-00160,P-0177,2025-11-02 12:52:55,2,Emergent,Shortness of breath,Dr. Freeman,Donald,233,discharged,2025-11-02 19:52:55,Personal history of nicotine dependence,R07.9
+ER-00161,P-0236,2025-09-06 16:53:30,4,Less Urgent,Altered mental status,Dr. Mcgrath,Christian,44,discharged,2025-09-07 03:53:30,Femoral neck fracture,J44.1
+ER-00162,P-0014,2026-03-11 15:13:54,3,Urgent,Headache,Dr. Thomas,Christine,196,admitted,2026-03-11 22:13:54,Personal history of nicotine dependence,I63.9
+ER-00163,P-0382,2026-02-01 19:12:32,2,Emergent,Shortness of breath,Dr. Smith,Christine,171,left AMA,2026-02-02 06:12:32,Heart failure unspecified,R07.9
+ER-00164,P-0314,2026-03-19 22:28:04,5,Non-Urgent,Trauma,Dr. Gibson,Michele,53,discharged,2026-03-20 08:28:04,Melena / GI bleed,I21.9
+ER-00165,P-0305,2025-10-06 21:47:22,3,Urgent,Nausea and vomiting,Dr. Santos,Rebecca,123,admitted,2025-10-07 03:47:22,Calculus of gallbladder,N39.0
+ER-00166,P-0126,2026-03-26 01:31:16,4,Less Urgent,Altered mental status,Dr. White,Melanie,106,discharged,2026-03-26 11:31:16,Femoral neck fracture,K92.1
+ER-00167,P-0349,2026-01-18 00:23:38,3,Urgent,Palpitations,Dr. Craig,Courtney,12,discharged,2026-01-18 12:23:38,Cerebral infarction unspecified,J18.9
+ER-00168,P-0141,2026-02-22 11:38:34,1,Resuscitation,Shortness of breath,Dr. Roberts,Richard,131,transferred,2026-02-22 13:38:34,Malignant neoplasm of upper lobe bronchus,M54.5
+ER-00169,P-0410,2025-07-10 21:29:35,3,Urgent,Trauma,Dr. Myers,Christopher,60,admitted,2025-07-10 22:29:35,Heart failure unspecified,C34.10
+ER-00170,P-0356,2026-02-21 07:21:26,3,Urgent,Headache,Dr. Burke,Michael,78,transferred,2026-02-21 16:21:26,Urinary tract infection,I10
+ER-00171,P-0253,2025-07-28 13:37:53,3,Urgent,Syncope,Dr. Williams,Peter,158,discharged,2025-07-28 23:37:53,Type 2 diabetes mellitus,I63.9
+ER-00172,P-0073,2026-03-21 12:03:19,4,Less Urgent,Weakness,Dr. Gates,Justin,238,discharged,2026-03-22 00:03:19,Malignant neoplasm of upper lobe bronchus,I50.9
+ER-00173,P-0109,2026-02-07 11:20:21,3,Urgent,Fever,Dr. Taylor,Tina,85,deceased,2026-02-07 13:20:21,Major depressive disorder,M54.5
+ER-00174,P-0442,2026-02-22 15:06:40,1,Resuscitation,Syncope,Dr. Morales,Taylor,59,left AMA,2026-02-23 00:06:40,Femoral neck fracture,M54.5
+ER-00175,P-0251,2025-11-03 12:20:08,3,Urgent,Headache,Dr. Carter,Jennifer,237,admitted,2025-11-04 00:20:08,Calculus of gallbladder,F32.9
+ER-00176,P-0009,2026-03-17 17:21:50,4,Less Urgent,Shortness of breath,Dr. Wu,Luke,42,left AMA,2026-03-18 02:21:50,Sepsis unspecified,S72.001A
+ER-00177,P-0216,2025-10-01 17:32:08,3,Urgent,Nausea and vomiting,Dr. Knox,Dennis,98,discharged,2025-10-02 00:32:08,Cerebral infarction unspecified,M54.5
+ER-00178,P-0119,2026-02-05 16:05:20,3,Urgent,Urinary symptoms,Dr. Casey,Gina,187,admitted,2026-02-05 23:05:20,COPD with acute exacerbation,E11.9
+ER-00179,P-0456,2025-05-10 00:37:12,3,Urgent,Syncope,Dr. Anderson,Lindsay,32,discharged,2025-05-10 06:37:12,Major depressive disorder,R07.9
+ER-00180,P-0155,2025-10-28 18:10:26,3,Urgent,Chest pain,Dr. Bernard,Christopher,36,admitted,2025-10-29 03:10:26,Cerebral infarction unspecified,N18.3
+ER-00181,P-0190,2025-06-07 02:39:48,4,Less Urgent,Allergic reaction,Dr. Blake,Paul,73,admitted,2025-06-07 04:39:48,Essential hypertension,C34.10
+ER-00182,P-0457,2025-06-07 19:44:10,4,Less Urgent,Abdominal pain,Dr. Mack,Amber,187,admitted,2025-06-08 02:44:10,COPD with acute exacerbation,M54.5
+ER-00183,P-0441,2025-11-20 08:54:29,3,Urgent,Headache,Dr. Graham,Katrina,31,admitted,2025-11-20 09:54:29,Calculus of gallbladder,J44.1
+ER-00184,P-0012,2025-05-29 17:30:10,3,Urgent,Palpitations,Dr. Parker,Alexa,47,discharged,2025-05-30 05:30:10,Heart failure unspecified,I50.9
+ER-00185,P-0090,2026-01-25 11:52:04,4,Less Urgent,Trauma,Dr. Nelson,Shelly,102,left AMA,2026-01-25 16:52:04,Cerebral infarction unspecified,S72.001A
+ER-00186,P-0256,2025-09-19 12:40:58,3,Urgent,Allergic reaction,Dr. Walter,Brooke,70,left AMA,2025-09-19 16:40:58,COPD with acute exacerbation,A41.9
+ER-00187,P-0140,2026-03-04 10:17:18,1,Resuscitation,Palpitations,Dr. Welch,Kristi,79,transferred,2026-03-04 21:17:18,Sepsis unspecified,I50.9
+ER-00188,P-0015,2026-03-20 05:07:31,3,Urgent,Chest pain,Dr. Gutierrez,Debra,177,discharged,2026-03-20 12:07:31,Femoral neck fracture,J18.9
+ER-00189,P-0071,2026-03-21 14:56:01,2,Emergent,Altered mental status,Dr. Martinez,Mike,158,left AMA,2026-03-22 01:56:01,Personal history of nicotine dependence,E11.9
+ER-00190,P-0465,2025-07-19 16:34:01,5,Non-Urgent,Nausea and vomiting,Dr. Moore,Tyler,101,discharged,2025-07-20 00:34:01,Type 2 diabetes mellitus,N18.3
+ER-00191,P-0200,2026-01-03 02:35:05,4,Less Urgent,Back pain,Dr. Henry,Gabriela,201,discharged,2026-01-03 06:35:05,Malignant neoplasm of upper lobe bronchus,J96.00
+ER-00192,P-0429,2026-01-05 15:02:58,4,Less Urgent,Allergic reaction,Dr. Williams,Bryan,19,left AMA,2026-01-05 21:02:58,Community-acquired pneumonia,F32.9
+ER-00193,P-0044,2025-07-09 06:08:27,3,Urgent,Seizure,Dr. Cox,Sarah,204,discharged,2025-07-09 16:08:27,Acute respiratory failure,I21.9
+ER-00194,P-0405,2025-11-22 03:36:17,2,Emergent,Nausea and vomiting,Dr. Crane,Jamie,53,discharged,2025-11-22 15:36:17,Community-acquired pneumonia,S72.001A
+ER-00195,P-0097,2025-08-09 20:59:29,4,Less Urgent,Urinary symptoms,Dr. Love,Dylan,165,admitted,2025-08-10 01:59:29,Chest pain unspecified,I21.9
+ER-00196,P-0170,2025-05-01 02:17:14,4,Less Urgent,Palpitations,Dr. Hernandez,Harry,49,transferred,2025-05-01 12:17:14,Chronic kidney disease stage 3,G93.1
+ER-00197,P-0384,2026-03-06 02:47:54,2,Emergent,Trauma,Dr. Harris,Edward,95,admitted,2026-03-06 12:47:54,Low back pain,F32.9
+ER-00198,P-0385,2025-08-30 22:15:07,3,Urgent,Urinary symptoms,Dr. Carey,Peter,218,admitted,2025-08-31 10:15:07,Acute respiratory failure,M54.5
+ER-00199,P-0058,2025-06-14 16:37:34,3,Urgent,Seizure,Dr. Johnson,Abigail,48,discharged,2025-06-14 17:37:34,COPD with acute exacerbation,R07.9
+ER-00200,P-0357,2025-07-13 12:48:28,3,Urgent,Palpitations,Dr. Mcgee,Alexandra,123,discharged,2025-07-13 17:48:28,Major depressive disorder,I10
+ER-00201,P-0109,2025-07-25 00:09:07,3,Urgent,Back pain,Dr. Harvey,Caroline,35,transferred,2025-07-25 12:09:07,Essential hypertension,M54.5
+ER-00202,P-0047,2025-08-11 04:42:47,5,Non-Urgent,Shortness of breath,Dr. Johns,Shaun,136,discharged,2025-08-11 16:42:47,Acute myocardial infarction,J44.1
+ER-00203,P-0065,2025-10-14 20:12:55,1,Resuscitation,Dizziness,Dr. Rodriguez,Stephanie,147,left AMA,2025-10-14 22:12:55,Heart failure unspecified,R07.9
+ER-00204,P-0439,2025-09-29 08:07:51,5,Non-Urgent,Nausea and vomiting,Dr. Brown,Kendra,193,discharged,2025-09-29 09:07:51,Major depressive disorder,G93.1
+ER-00205,P-0089,2025-11-28 07:15:27,3,Urgent,Back pain,Dr. Smith,Michael,183,left AMA,2025-11-28 12:15:27,Heart failure unspecified,J96.00
+ER-00206,P-0104,2026-02-19 13:54:03,2,Emergent,Headache,Dr. Dennis,Jeremy,232,transferred,2026-02-19 22:54:03,Personal history of nicotine dependence,I10
+ER-00207,P-0338,2026-01-11 23:44:51,3,Urgent,Urinary symptoms,Dr. Gonzalez,Christopher,125,discharged,2026-01-12 06:44:51,Major depressive disorder,C34.10
+ER-00208,P-0454,2025-06-12 11:09:37,4,Less Urgent,Palpitations,Dr. Ball,Zachary,17,left AMA,2025-06-12 18:09:37,Calculus of gallbladder,A41.9
+ER-00209,P-0175,2025-12-28 12:11:12,3,Urgent,Altered mental status,Dr. Watson,Robert,187,discharged,2025-12-28 14:11:12,COPD with acute exacerbation,I63.9
+ER-00210,P-0456,2026-03-27 02:08:55,5,Non-Urgent,Nausea and vomiting,Dr. Murphy,Susan,124,left AMA,2026-03-27 13:08:55,COPD with acute exacerbation,J18.9
+ER-00211,P-0062,2025-10-31 10:04:14,4,Less Urgent,Abdominal pain,Dr. Hanson,Keith,35,admitted,2025-10-31 17:04:14,Anoxic brain damage,K80.20
+ER-00212,P-0299,2025-08-03 03:44:57,3,Urgent,Back pain,Dr. Hernandez,Edward,187,discharged,2025-08-03 05:44:57,Acute myocardial infarction,F32.9
+ER-00213,P-0448,2025-10-19 16:54:54,3,Urgent,Urinary symptoms,Dr. Swanson,Jennifer,82,admitted,2025-10-19 21:54:54,Melena / GI bleed,I63.9
+ER-00214,P-0095,2026-04-16 06:16:45,3,Urgent,Back pain,Dr. Smith,Christopher,171,discharged,2026-04-16 18:16:45,Personal history of nicotine dependence,Z87.891
+ER-00215,P-0235,2025-08-16 14:12:51,3,Urgent,Chest pain,Dr. Thomas,Natalie,219,left AMA,2025-08-16 22:12:51,Acute myocardial infarction,Z87.891
+ER-00216,P-0125,2025-11-28 15:27:43,3,Urgent,Syncope,Dr. Nelson,Jonathan,35,discharged,2025-11-28 21:27:43,Heart failure unspecified,N18.3
+ER-00217,P-0425,2025-06-24 22:37:53,2,Emergent,Chest pain,Dr. Manning,Jessica,171,discharged,2025-06-25 07:37:53,Malignant neoplasm of upper lobe bronchus,I10
+ER-00218,P-0031,2026-02-12 05:35:04,2,Emergent,Seizure,Dr. Mcguire,Joshua,128,discharged,2026-02-12 15:35:04,Calculus of gallbladder,M54.5
+ER-00219,P-0432,2026-02-01 18:29:47,1,Resuscitation,Headache,Dr. Hale,Lauren,143,discharged,2026-02-02 06:29:47,Malignant neoplasm of upper lobe bronchus,K92.1
+ER-00220,P-0158,2026-03-12 23:14:59,3,Urgent,Trauma,Dr. Campbell,Anthony,97,discharged,2026-03-13 06:14:59,Cerebral infarction unspecified,E11.9
+ER-00221,P-0350,2025-06-06 03:26:51,4,Less Urgent,Urinary symptoms,Dr. Berger,Sara,5,transferred,2025-06-06 07:26:51,Community-acquired pneumonia,F32.9
+ER-00222,P-0250,2026-03-18 08:12:38,5,Non-Urgent,Shortness of breath,Dr. Washington,Jeffrey,119,admitted,2026-03-18 12:12:38,Cerebral infarction unspecified,I63.9
+ER-00223,P-0385,2026-02-11 00:20:29,4,Less Urgent,Back pain,Dr. Neal,Lauren,240,discharged,2026-02-11 07:20:29,Essential hypertension,I21.9
+ER-00224,P-0293,2025-11-04 17:14:36,4,Less Urgent,Back pain,Dr. Gonzalez,Megan,208,discharged,2025-11-04 18:14:36,Sepsis unspecified,I63.9
+ER-00225,P-0252,2025-08-08 09:48:34,3,Urgent,Dizziness,Dr. Owens,Mary,177,discharged,2025-08-08 16:48:34,Malignant neoplasm of upper lobe bronchus,R07.9
+ER-00226,P-0178,2026-03-27 01:28:12,3,Urgent,Shortness of breath,Dr. Vargas,Amy,180,admitted,2026-03-27 08:28:12,Personal history of nicotine dependence,G93.1
+ER-00227,P-0227,2026-01-11 11:34:52,4,Less Urgent,Altered mental status,Dr. Norris,Kevin,212,admitted,2026-01-11 17:34:52,Low back pain,Z87.891
+ER-00228,P-0262,2025-09-25 12:09:00,3,Urgent,Syncope,Dr. Avila,Colin,75,admitted,2025-09-25 22:09:00,Cerebral infarction unspecified,N18.3
+ER-00229,P-0180,2025-10-15 12:55:23,5,Non-Urgent,Chest pain,Dr. Wilson,Sarah,74,discharged,2025-10-15 22:55:23,Acute myocardial infarction,K92.1
+ER-00230,P-0096,2025-08-22 09:27:35,3,Urgent,Seizure,Dr. Thomas,Christopher,38,discharged,2025-08-22 10:27:35,Essential hypertension,K80.20
+ER-00231,P-0433,2025-12-18 12:06:40,5,Non-Urgent,Trauma,Dr. Vasquez,Shelby,62,admitted,2025-12-18 15:06:40,Sepsis unspecified,J96.00
+ER-00232,P-0124,2025-06-30 18:30:03,5,Non-Urgent,Chest pain,Dr. Glenn,Rachel,100,left AMA,2025-06-30 22:30:03,Urinary tract infection,I21.9
+ER-00233,P-0376,2025-10-21 05:55:03,4,Less Urgent,Trauma,Dr. Holmes,Wayne,214,admitted,2025-10-21 06:55:03,Femoral neck fracture,I50.9
+ER-00234,P-0140,2025-05-28 15:32:55,3,Urgent,Allergic reaction,Dr. Delgado,Susan,92,admitted,2025-05-28 18:32:55,Calculus of gallbladder,Z87.891
+ER-00235,P-0247,2025-09-14 23:49:40,2,Emergent,Chest pain,Dr. Brock,Ashley,92,discharged,2025-09-15 03:49:40,Acute myocardial infarction,J96.00
+ER-00236,P-0308,2026-03-17 11:32:01,4,Less Urgent,Headache,Dr. Hernandez,Lance,58,discharged,2026-03-17 18:32:01,Melena / GI bleed,E11.9
+ER-00237,P-0077,2025-11-02 07:58:52,3,Urgent,Weakness,Dr. Mcpherson,Maurice,60,deceased,2025-11-02 10:58:52,Calculus of gallbladder,I10
+ER-00238,P-0459,2026-02-19 08:53:16,5,Non-Urgent,Back pain,Dr. Ford,Kelsey,138,admitted,2026-02-19 11:53:16,Personal history of nicotine dependence,I10
+ER-00239,P-0120,2025-07-06 08:47:37,3,Urgent,Back pain,Dr. Fischer,Ryan,153,admitted,2025-07-06 09:47:37,Personal history of nicotine dependence,I21.9
+ER-00240,P-0107,2025-04-27 17:17:23,3,Urgent,Nausea and vomiting,Dr. Robinson,Martin,154,admitted,2025-04-28 04:17:23,Acute myocardial infarction,K92.1
+ER-00241,P-0455,2026-02-07 14:46:45,3,Urgent,Headache,Dr. Gordon,Shannon,73,admitted,2026-02-07 18:46:45,Chronic kidney disease stage 3,C34.10
+ER-00242,P-0205,2026-04-04 14:34:38,4,Less Urgent,Abdominal pain,Dr. Campbell,Sherry,58,discharged,2026-04-04 20:34:38,Type 2 diabetes mellitus,J96.00
+ER-00243,P-0138,2025-12-31 19:00:09,3,Urgent,Allergic reaction,Dr. Reed,David,145,discharged,2025-12-31 20:00:09,Femoral neck fracture,R07.9
+ER-00244,P-0191,2025-06-03 06:34:14,3,Urgent,Fever,Dr. Lewis,Jacqueline,210,discharged,2025-06-03 17:34:14,Personal history of nicotine dependence,M54.5
+ER-00245,P-0322,2025-12-02 22:26:58,4,Less Urgent,Trauma,Dr. Shaw,Stephanie,143,admitted,2025-12-03 09:26:58,Anoxic brain damage,J96.00
+ER-00246,P-0074,2026-03-18 20:58:42,4,Less Urgent,Fever,Dr. Thomas,Kaitlyn,83,admitted,2026-03-19 08:58:42,Acute respiratory failure,Z87.891
+ER-00247,P-0343,2026-01-08 13:35:04,4,Less Urgent,Syncope,Dr. Gay,Madison,207,admitted,2026-01-08 23:35:04,Low back pain,G93.1
+ER-00248,P-0102,2025-05-06 17:38:22,3,Urgent,Seizure,Dr. Hernandez,Lance,187,admitted,2025-05-07 01:38:22,Cerebral infarction unspecified,I63.9
+ER-00249,P-0270,2025-09-12 21:09:23,4,Less Urgent,Headache,Dr. Adkins,David,72,discharged,2025-09-13 00:09:23,Major depressive disorder,I21.9
+ER-00250,P-0468,2025-07-19 20:18:47,4,Less Urgent,Headache,Dr. Morris,Mark,162,left AMA,2025-07-20 04:18:47,Melena / GI bleed,J44.1
+ER-00251,P-0262,2026-01-19 07:44:54,3,Urgent,Weakness,Dr. Jones,Steven,65,admitted,2026-01-19 17:44:54,Major depressive disorder,M54.5
+ER-00252,P-0373,2025-09-06 04:42:31,4,Less Urgent,Chest pain,Dr. Fox,Angela,204,admitted,2025-09-06 15:42:31,Type 2 diabetes mellitus,I50.9
+ER-00253,P-0333,2025-04-29 13:49:16,3,Urgent,Trauma,Dr. Lopez,Anthony,116,transferred,2025-04-30 01:49:16,Acute myocardial infarction,K80.20
+ER-00254,P-0048,2026-01-01 00:14:48,3,Urgent,Dizziness,Dr. Williams,John,81,discharged,2026-01-01 08:14:48,Major depressive disorder,F32.9
+ER-00255,P-0184,2026-01-13 13:22:27,3,Urgent,Abdominal pain,Dr. Rogers,Jerry,68,admitted,2026-01-13 23:22:27,Community-acquired pneumonia,S72.001A
+ER-00256,P-0196,2025-11-15 23:47:29,3,Urgent,Syncope,Dr. Fitzgerald,Jacob,84,admitted,2025-11-16 07:47:29,Type 2 diabetes mellitus,N18.3
+ER-00257,P-0227,2025-08-29 08:30:54,3,Urgent,Dizziness,Dr. Hayden,Erik,199,discharged,2025-08-29 19:30:54,Melena / GI bleed,F32.9
+ER-00258,P-0315,2026-01-12 19:53:37,5,Non-Urgent,Palpitations,Dr. Benitez,Scott,63,discharged,2026-01-13 00:53:37,Urinary tract infection,G93.1
+ER-00259,P-0147,2025-04-27 20:14:41,3,Urgent,Seizure,Dr. Kennedy,Noah,149,admitted,2025-04-28 08:14:41,Acute respiratory failure,M54.5
+ER-00260,P-0030,2026-02-21 10:53:24,4,Less Urgent,Urinary symptoms,Dr. Gray,Bradley,99,admitted,2026-02-21 18:53:24,Melena / GI bleed,I21.9
+ER-00261,P-0075,2025-05-15 20:17:00,2,Emergent,Allergic reaction,Dr. Anderson,Amy,223,admitted,2025-05-16 07:17:00,Melena / GI bleed,K80.20
+ER-00262,P-0180,2026-01-10 19:34:51,3,Urgent,Trauma,Dr. Simpson,Manuel,179,discharged,2026-01-10 22:34:51,Chest pain unspecified,K92.1
+ER-00263,P-0105,2026-01-29 14:06:00,4,Less Urgent,Dizziness,Dr. Horton,Vincent,52,admitted,2026-01-30 02:06:00,Cerebral infarction unspecified,R07.9
+ER-00264,P-0342,2025-08-07 01:56:58,3,Urgent,Trauma,Dr. Miller,Elizabeth,158,left AMA,2025-08-07 08:56:58,Community-acquired pneumonia,N18.3
+ER-00265,P-0266,2025-12-06 09:20:34,2,Emergent,Seizure,Dr. Brown,Thomas,159,admitted,2025-12-06 18:20:34,Calculus of gallbladder,J18.9
+ER-00266,P-0159,2026-02-09 10:49:53,3,Urgent,Dizziness,Dr. Clark,Gabriella,224,discharged,2026-02-09 17:49:53,Chest pain unspecified,C34.10
+ER-00267,P-0264,2026-04-04 08:20:20,3,Urgent,Weakness,Dr. Underwood,Jennifer,181,admitted,2026-04-04 16:20:20,Urinary tract infection,J96.00
+ER-00268,P-0408,2025-12-25 17:53:27,5,Non-Urgent,Shortness of breath,Dr. Price,Michael,28,discharged,2025-12-26 00:53:27,Urinary tract infection,J18.9
+ER-00269,P-0469,2025-12-13 20:23:28,2,Emergent,Weakness,Dr. Lopez,Nathan,29,left AMA,2025-12-14 01:23:28,Malignant neoplasm of upper lobe bronchus,N18.3
+ER-00270,P-0367,2025-04-30 15:52:42,3,Urgent,Nausea and vomiting,Dr. Brady,Derek,197,discharged,2025-04-30 19:52:42,Low back pain,M54.5
+ER-00271,P-0353,2025-12-04 05:02:09,4,Less Urgent,Back pain,Dr. Anderson,Diane,70,left AMA,2025-12-04 09:02:09,Malignant neoplasm of upper lobe bronchus,R07.9
+ER-00272,P-0167,2026-02-17 08:15:41,3,Urgent,Altered mental status,Dr. Johnson,Maureen,19,discharged,2026-02-17 20:15:41,Cerebral infarction unspecified,F32.9
+ER-00273,P-0284,2025-05-06 16:29:35,4,Less Urgent,Headache,Dr. Joseph,Shelia,104,discharged,2025-05-06 18:29:35,Chest pain unspecified,C34.10
+ER-00274,P-0304,2026-03-01 06:43:26,4,Less Urgent,Back pain,Dr. Scott,Stephanie,194,discharged,2026-03-01 08:43:26,Chest pain unspecified,A41.9
+ER-00275,P-0261,2025-07-29 09:15:30,4,Less Urgent,Palpitations,Dr. Robinson,Cynthia,95,admitted,2025-07-29 16:15:30,Urinary tract infection,K92.1
+ER-00276,P-0077,2025-11-06 12:36:59,1,Resuscitation,Back pain,Dr. Martinez,Linda,45,discharged,2025-11-06 13:36:59,Acute myocardial infarction,I63.9
+ER-00277,P-0144,2026-03-25 06:03:12,3,Urgent,Trauma,Dr. Miller,Sandra,156,transferred,2026-03-25 13:03:12,Urinary tract infection,I10
+ER-00278,P-0184,2025-08-06 00:55:58,5,Non-Urgent,Nausea and vomiting,Dr. Kelly,Brittany,81,discharged,2025-08-06 04:55:58,Cerebral infarction unspecified,K80.20
+ER-00279,P-0352,2025-12-12 01:27:53,3,Urgent,Weakness,Dr. Camacho,Patrick,33,admitted,2025-12-12 03:27:53,Calculus of gallbladder,I21.9
+ER-00280,P-0280,2026-03-10 11:35:44,3,Urgent,Shortness of breath,Dr. Torres,Jean,120,admitted,2026-03-10 20:35:44,Melena / GI bleed,I50.9
+ER-00281,P-0001,2026-03-28 01:14:01,3,Urgent,Dizziness,Dr. Collins,Sarah,164,admitted,2026-03-28 08:14:01,Major depressive disorder,I21.9
+ER-00282,P-0221,2025-07-16 08:19:33,3,Urgent,Fever,Dr. Lewis,Brooke,71,discharged,2025-07-16 16:19:33,COPD with acute exacerbation,M54.5
+ER-00283,P-0387,2025-05-26 12:29:38,2,Emergent,Back pain,Dr. Salazar,Timothy,34,transferred,2025-05-26 13:29:38,Major depressive disorder,K80.20
+ER-00284,P-0364,2026-01-21 09:46:13,3,Urgent,Abdominal pain,Dr. Cochran,Frances,94,discharged,2026-01-21 16:46:13,Major depressive disorder,I21.9
+ER-00285,P-0309,2025-05-11 12:10:09,4,Less Urgent,Back pain,Dr. Cox,Jeremy,82,admitted,2025-05-11 21:10:09,Melena / GI bleed,K92.1
+ER-00286,P-0339,2025-09-16 19:44:11,2,Emergent,Trauma,Dr. Sanchez,Joshua,144,discharged,2025-09-17 07:44:11,Community-acquired pneumonia,N18.3
+ER-00287,P-0393,2026-03-07 12:33:09,3,Urgent,Chest pain,Dr. Carpenter,Shannon,85,admitted,2026-03-07 13:33:09,Essential hypertension,F32.9
+ER-00288,P-0006,2025-09-03 14:10:22,4,Less Urgent,Fever,Dr. Dean,Megan,128,admitted,2025-09-03 23:10:22,Community-acquired pneumonia,J44.1
+ER-00289,P-0049,2025-07-05 15:16:45,4,Less Urgent,Abdominal pain,Dr. Mcdonald,Christopher,212,discharged,2025-07-05 23:16:45,Acute respiratory failure,C34.10
+ER-00290,P-0307,2025-05-16 07:41:18,3,Urgent,Dizziness,Dr. Brady,Julie,239,discharged,2025-05-16 09:41:18,Urinary tract infection,F32.9
+ER-00291,P-0402,2026-02-18 08:36:19,3,Urgent,Weakness,Dr. Conner,Kevin,53,left AMA,2026-02-18 19:36:19,Acute myocardial infarction,J96.00
+ER-00292,P-0416,2025-09-02 13:04:19,2,Emergent,Back pain,Dr. Phillips,Carol,29,discharged,2025-09-03 01:04:19,Major depressive disorder,M54.5
+ER-00293,P-0253,2025-11-17 17:53:56,3,Urgent,Abdominal pain,Dr. Crawford,Joanne,133,discharged,2025-11-18 04:53:56,Personal history of nicotine dependence,J18.9
+ER-00294,P-0306,2025-11-19 07:18:15,1,Resuscitation,Headache,Dr. Daniels,Michael,84,discharged,2025-11-19 10:18:15,Essential hypertension,C34.10
+ER-00295,P-0009,2026-04-12 08:22:58,4,Less Urgent,Urinary symptoms,Dr. Arnold,Robert,205,transferred,2026-04-12 14:22:58,Chronic kidney disease stage 3,N39.0
+ER-00296,P-0039,2025-10-06 03:30:39,2,Emergent,Headache,Dr. Jones,Alyssa,156,admitted,2025-10-06 06:30:39,Sepsis unspecified,F32.9
+ER-00297,P-0022,2025-09-09 03:15:26,2,Emergent,Shortness of breath,Dr. Hunter,Mary,39,admitted,2025-09-09 08:15:26,Melena / GI bleed,Z87.891
+ER-00298,P-0285,2026-03-29 23:50:36,4,Less Urgent,Weakness,Dr. Alvarez,Richard,125,discharged,2026-03-30 08:50:36,Calculus of gallbladder,E11.9
+ER-00299,P-0055,2026-01-28 05:46:19,3,Urgent,Abdominal pain,Dr. Gould,Wendy,143,admitted,2026-01-28 12:46:19,Essential hypertension,M54.5
+ER-00300,P-0118,2026-02-25 10:52:28,5,Non-Urgent,Shortness of breath,Dr. Lamb,David,38,discharged,2026-02-25 21:52:28,Calculus of gallbladder,F32.9
+ER-00301,P-0345,2026-03-13 10:38:35,3,Urgent,Abdominal pain,Dr. Diaz,Brittany,23,discharged,2026-03-13 18:38:35,Essential hypertension,N18.3
+ER-00302,P-0278,2025-06-09 19:38:34,3,Urgent,Abdominal pain,Dr. Porter,Jonathan,17,transferred,2025-06-09 21:38:34,Chronic kidney disease stage 3,E11.9
+ER-00303,P-0315,2026-03-26 09:08:16,4,Less Urgent,Back pain,Dr. Bryant,Tiffany,170,discharged,2026-03-26 20:08:16,Melena / GI bleed,I21.9
+ER-00304,P-0394,2025-07-04 18:18:34,3,Urgent,Urinary symptoms,Dr. Robinson,David,154,transferred,2025-07-05 03:18:34,Major depressive disorder,E11.9
+ER-00305,P-0418,2025-05-18 04:08:06,3,Urgent,Palpitations,Dr. Leach,Brandy,43,admitted,2025-05-18 09:08:06,Urinary tract infection,M54.5
+ER-00306,P-0434,2025-11-26 13:38:02,4,Less Urgent,Chest pain,Dr. Williams,Samantha,134,discharged,2025-11-26 15:38:02,Major depressive disorder,K80.20
+ER-00307,P-0025,2025-12-26 23:23:25,2,Emergent,Dizziness,Dr. Lewis,Ethan,200,discharged,2025-12-27 08:23:25,Acute respiratory failure,J18.9
+ER-00308,P-0432,2025-09-05 13:11:09,2,Emergent,Headache,Dr. Lopez,Monica,21,admitted,2025-09-05 14:11:09,Low back pain,J18.9
+ER-00309,P-0483,2025-11-12 13:06:48,2,Emergent,Chest pain,Dr. Morris,Angela,206,admitted,2025-11-12 15:06:48,Sepsis unspecified,A41.9
+ER-00310,P-0360,2026-02-09 04:52:44,4,Less Urgent,Abdominal pain,Dr. Noble,Scott,109,transferred,2026-02-09 13:52:44,Urinary tract infection,Z87.891
+ER-00311,P-0431,2026-04-12 07:07:10,2,Emergent,Back pain,Dr. Roberts,Jamie,14,transferred,2026-04-12 16:07:10,Sepsis unspecified,M54.5
+ER-00312,P-0016,2025-11-30 01:04:04,3,Urgent,Trauma,Dr. Wilson,Larry,76,discharged,2025-11-30 07:04:04,Community-acquired pneumonia,F32.9
+ER-00313,P-0018,2026-01-14 03:57:29,4,Less Urgent,Seizure,Dr. David,Joan,194,admitted,2026-01-14 12:57:29,Type 2 diabetes mellitus,R07.9
+ER-00314,P-0351,2025-08-04 21:30:41,3,Urgent,Weakness,Dr. Leach,Jeffery,115,discharged,2025-08-05 01:30:41,Major depressive disorder,I21.9
+ER-00315,P-0157,2025-10-31 05:08:01,3,Urgent,Altered mental status,Dr. Sanders,Steven,160,deceased,2025-10-31 07:08:01,Urinary tract infection,J18.9
+ER-00316,P-0227,2025-08-15 19:14:15,4,Less Urgent,Seizure,Dr. Stevens,Jennifer,121,left AMA,2025-08-16 06:14:15,Essential hypertension,I50.9
+ER-00317,P-0233,2026-03-20 08:35:47,2,Emergent,Trauma,Dr. Crawford,Adam,199,discharged,2026-03-20 13:35:47,Calculus of gallbladder,N39.0
+ER-00318,P-0050,2025-05-28 06:32:39,4,Less Urgent,Trauma,Dr. Smith,Richard,211,admitted,2025-05-28 07:32:39,Anoxic brain damage,Z87.891
+ER-00319,P-0151,2025-06-18 00:20:56,3,Urgent,Trauma,Dr. Jenkins,Whitney,166,discharged,2025-06-18 08:20:56,Cerebral infarction unspecified,I50.9
+ER-00320,P-0199,2025-12-07 05:45:18,5,Non-Urgent,Altered mental status,Dr. Farmer,Richard,39,left AMA,2025-12-07 16:45:18,Urinary tract infection,R07.9
+ER-00321,P-0394,2025-09-22 18:08:03,2,Emergent,Trauma,Dr. Smith,Tammy,199,discharged,2025-09-22 21:08:03,Low back pain,J18.9
+ER-00322,P-0414,2026-02-17 07:08:40,2,Emergent,Trauma,Dr. Gray,Jennifer,157,discharged,2026-02-17 12:08:40,Malignant neoplasm of upper lobe bronchus,N39.0
+ER-00323,P-0334,2026-04-16 08:32:48,4,Less Urgent,Shortness of breath,Dr. Martin,Victoria,206,discharged,2026-04-16 16:32:48,Chronic kidney disease stage 3,K80.20
+ER-00324,P-0421,2025-09-15 13:38:20,3,Urgent,Dizziness,Dr. Phelps,David,219,discharged,2025-09-15 21:38:20,Acute myocardial infarction,I10
+ER-00325,P-0106,2025-05-19 11:14:46,4,Less Urgent,Abdominal pain,Dr. Rasmussen,Kristin,215,left AMA,2025-05-19 14:14:46,Type 2 diabetes mellitus,I50.9
+ER-00326,P-0424,2025-06-21 12:00:13,3,Urgent,Trauma,Dr. Newman,David,56,admitted,2025-06-21 18:00:13,Acute myocardial infarction,J18.9
+ER-00327,P-0159,2025-11-13 08:59:10,3,Urgent,Trauma,Dr. Carpenter,Sarah,219,discharged,2025-11-13 18:59:10,COPD with acute exacerbation,R07.9
+ER-00328,P-0005,2025-07-03 20:20:32,2,Emergent,Weakness,Dr. Trevino,Wesley,222,admitted,2025-07-03 23:20:32,Femoral neck fracture,I50.9
+ER-00329,P-0140,2025-07-11 09:46:19,4,Less Urgent,Weakness,Dr. Grimes,Amanda,53,discharged,2025-07-11 18:46:19,Low back pain,J18.9
+ER-00330,P-0340,2025-08-30 23:02:07,4,Less Urgent,Altered mental status,Dr. Castillo,Kristy,217,discharged,2025-08-31 04:02:07,Femoral neck fracture,E11.9
+ER-00331,P-0044,2025-06-13 07:29:20,4,Less Urgent,Altered mental status,Dr. Farmer,Dennis,187,admitted,2025-06-13 17:29:20,Major depressive disorder,A41.9
+ER-00332,P-0406,2026-04-15 22:33:07,3,Urgent,Nausea and vomiting,Dr. Green,Krystal,195,admitted,2026-04-16 00:33:07,COPD with acute exacerbation,A41.9
+ER-00333,P-0263,2026-03-25 20:27:42,1,Resuscitation,Back pain,Dr. George,James,236,discharged,2026-03-26 04:27:42,Sepsis unspecified,K92.1
+ER-00334,P-0303,2026-01-14 11:30:08,4,Less Urgent,Altered mental status,Dr. Smith,Kevin,124,transferred,2026-01-14 19:30:08,Anoxic brain damage,I21.9
+ER-00335,P-0076,2026-02-12 18:23:03,2,Emergent,Back pain,Dr. Maxwell,Dawn,34,discharged,2026-02-13 03:23:03,COPD with acute exacerbation,K92.1
+ER-00336,P-0265,2025-11-02 03:30:02,4,Less Urgent,Abdominal pain,Dr. Murillo,Ryan,149,transferred,2025-11-02 15:30:02,Cerebral infarction unspecified,N18.3
+ER-00337,P-0197,2026-01-03 16:39:51,1,Resuscitation,Altered mental status,Dr. Martin,Kathleen,15,transferred,2026-01-04 02:39:51,Anoxic brain damage,I10
+ER-00338,P-0387,2025-09-30 15:29:15,3,Urgent,Seizure,Dr. Mccullough,Richard,123,discharged,2025-10-01 01:29:15,Melena / GI bleed,I50.9
+ER-00339,P-0444,2025-09-12 11:29:06,3,Urgent,Altered mental status,Dr. Levy,Antonio,120,left AMA,2025-09-12 17:29:06,Low back pain,K92.1
+ER-00340,P-0074,2026-02-17 00:09:45,4,Less Urgent,Headache,Dr. Nelson,Michael,133,discharged,2026-02-17 09:09:45,Personal history of nicotine dependence,E11.9
+ER-00341,P-0165,2025-08-25 04:54:13,3,Urgent,Headache,Dr. Hall,Hunter,196,admitted,2025-08-25 15:54:13,Heart failure unspecified,N18.3
+ER-00342,P-0284,2025-05-21 07:04:51,4,Less Urgent,Chest pain,Dr. King,Robin,139,discharged,2025-05-21 10:04:51,Heart failure unspecified,I21.9
+ER-00343,P-0270,2025-07-30 22:41:39,3,Urgent,Syncope,Dr. Harris,Matthew,98,admitted,2025-07-31 10:41:39,Cerebral infarction unspecified,Z87.891
+ER-00344,P-0223,2025-06-25 17:24:02,1,Resuscitation,Trauma,Dr. Shepherd,Joshua,72,discharged,2025-06-26 01:24:02,Calculus of gallbladder,I21.9
+ER-00345,P-0165,2025-11-17 18:06:18,2,Emergent,Allergic reaction,Dr. Johns,Anna,144,left AMA,2025-11-17 23:06:18,COPD with acute exacerbation,E11.9
+ER-00346,P-0432,2025-05-16 15:17:57,4,Less Urgent,Headache,Dr. Rodriguez,Abigail,85,admitted,2025-05-17 02:17:57,Calculus of gallbladder,C34.10
+ER-00347,P-0070,2025-09-11 19:30:28,4,Less Urgent,Trauma,Dr. Parker,Michelle,31,discharged,2025-09-12 07:30:28,Type 2 diabetes mellitus,N18.3
+ER-00348,P-0461,2026-01-05 01:30:17,4,Less Urgent,Abdominal pain,Dr. Hamilton,Corey,128,transferred,2026-01-05 13:30:17,Sepsis unspecified,A41.9
+ER-00349,P-0042,2025-07-19 10:14:25,1,Resuscitation,Nausea and vomiting,Dr. Rasmussen,Howard,214,admitted,2025-07-19 17:14:25,Anoxic brain damage,J96.00
+ER-00350,P-0181,2025-06-19 07:35:53,3,Urgent,Allergic reaction,Dr. Johnson,Paul,227,discharged,2025-06-19 12:35:53,Anoxic brain damage,A41.9
+ER-00351,P-0436,2026-04-21 19:49:07,3,Urgent,Urinary symptoms,Dr. Young,Angela,22,discharged,2026-04-22 05:49:07,Chronic kidney disease stage 3,N18.3
+ER-00352,P-0455,2026-01-15 11:50:27,4,Less Urgent,Nausea and vomiting,Dr. Davis,Katherine,63,admitted,2026-01-15 15:50:27,Major depressive disorder,R07.9
+ER-00353,P-0048,2025-06-27 23:21:56,4,Less Urgent,Chest pain,Dr. Smith,Angie,220,discharged,2025-06-28 00:21:56,Acute myocardial infarction,K92.1
+ER-00354,P-0308,2026-02-26 13:15:14,4,Less Urgent,Urinary symptoms,Dr. Swanson,Jeremiah,62,admitted,2026-02-26 23:15:14,Acute respiratory failure,C34.10
+ER-00355,P-0036,2026-01-22 06:52:00,3,Urgent,Abdominal pain,Dr. Bennett,Connie,146,discharged,2026-01-22 17:52:00,Personal history of nicotine dependence,I63.9
+ER-00356,P-0060,2025-09-28 17:32:46,2,Emergent,Weakness,Dr. Rice,Christopher,186,deceased,2025-09-28 20:32:46,Major depressive disorder,F32.9
+ER-00357,P-0471,2025-06-23 15:08:55,3,Urgent,Back pain,Dr. Jenkins,Matthew,70,admitted,2025-06-23 22:08:55,Cerebral infarction unspecified,E11.9
+ER-00358,P-0110,2025-11-01 17:47:18,5,Non-Urgent,Fever,Dr. Bailey,Michael,154,transferred,2025-11-01 21:47:18,Essential hypertension,I10
+ER-00359,P-0021,2025-07-06 08:35:25,3,Urgent,Allergic reaction,Dr. Mercer,Andrea,159,admitted,2025-07-06 17:35:25,Community-acquired pneumonia,G93.1
+ER-00360,P-0483,2025-10-16 23:35:58,3,Urgent,Headache,Dr. Garrett,Nathan,35,deceased,2025-10-17 11:35:58,Calculus of gallbladder,C34.10
+ER-00361,P-0131,2025-10-21 23:24:51,3,Urgent,Chest pain,Dr. Frederick,Garrett,125,discharged,2025-10-22 07:24:51,Chest pain unspecified,J18.9
+ER-00362,P-0206,2025-07-19 22:28:20,3,Urgent,Chest pain,Dr. Dean,Victor,110,transferred,2025-07-20 04:28:20,Community-acquired pneumonia,R07.9
+ER-00363,P-0437,2025-09-18 16:38:46,5,Non-Urgent,Altered mental status,Dr. Fischer,Sandra,40,admitted,2025-09-19 01:38:46,Chronic kidney disease stage 3,I10
+ER-00364,P-0425,2026-02-24 20:25:54,4,Less Urgent,Headache,Dr. Clark,Melissa,142,admitted,2026-02-25 06:25:54,Cerebral infarction unspecified,M54.5
+ER-00365,P-0391,2026-03-27 01:16:55,5,Non-Urgent,Allergic reaction,Dr. Lee,Hannah,47,discharged,2026-03-27 06:16:55,Type 2 diabetes mellitus,M54.5
+ER-00366,P-0436,2025-08-04 13:36:37,4,Less Urgent,Chest pain,Dr. Rogers,Tyler,60,discharged,2025-08-04 17:36:37,Anoxic brain damage,J96.00
+ER-00367,P-0340,2025-12-31 02:00:48,3,Urgent,Shortness of breath,Dr. Burns,Steven,219,discharged,2025-12-31 05:00:48,Calculus of gallbladder,K80.20
+ER-00368,P-0181,2026-01-06 09:48:33,5,Non-Urgent,Back pain,Dr. Stone,Thomas,13,transferred,2026-01-06 18:48:33,Chronic kidney disease stage 3,I10
+ER-00369,P-0267,2025-07-12 15:17:08,3,Urgent,Nausea and vomiting,Dr. Diaz,Jason,239,admitted,2025-07-12 21:17:08,Major depressive disorder,C34.10
+ER-00370,P-0180,2025-05-30 14:26:27,2,Emergent,Fever,Dr. Kramer,Ronald,138,discharged,2025-05-30 21:26:27,Type 2 diabetes mellitus,A41.9
+ER-00371,P-0240,2025-07-04 10:54:30,2,Emergent,Abdominal pain,Dr. Clark,Kimberly,228,discharged,2025-07-04 14:54:30,Personal history of nicotine dependence,J18.9
+ER-00372,P-0130,2025-08-22 05:43:01,3,Urgent,Fever,Dr. Davis,Jonathan,190,left AMA,2025-08-22 12:43:01,COPD with acute exacerbation,M54.5
+ER-00373,P-0420,2026-02-01 05:26:01,3,Urgent,Weakness,Dr. Larson,Brenda,94,left AMA,2026-02-01 17:26:01,Major depressive disorder,A41.9
+ER-00374,P-0472,2025-06-28 20:43:51,2,Emergent,Fever,Dr. Robinson,Lisa,68,discharged,2025-06-29 00:43:51,Melena / GI bleed,M54.5
+ER-00375,P-0091,2025-07-09 03:44:29,5,Non-Urgent,Urinary symptoms,Dr. Peters,Susan,105,admitted,2025-07-09 11:44:29,Calculus of gallbladder,R07.9
+ER-00376,P-0108,2025-10-08 03:05:43,3,Urgent,Weakness,Dr. Pearson,Lauren,126,discharged,2025-10-08 13:05:43,Malignant neoplasm of upper lobe bronchus,M54.5
+ER-00377,P-0132,2025-05-22 23:06:20,3,Urgent,Abdominal pain,Dr. White,Kristin,203,admitted,2025-05-23 07:06:20,Major depressive disorder,J96.00
+ER-00378,P-0335,2025-07-19 12:01:17,4,Less Urgent,Dizziness,Dr. Wyatt,James,147,admitted,2025-07-19 21:01:17,Essential hypertension,M54.5
+ER-00379,P-0311,2026-02-24 12:46:52,3,Urgent,Chest pain,Dr. Franklin,Alexander,38,admitted,2026-02-24 22:46:52,Personal history of nicotine dependence,K80.20
+ER-00380,P-0042,2025-06-08 16:37:47,3,Urgent,Back pain,Dr. Shepherd,Melissa,12,admitted,2025-06-08 18:37:47,Urinary tract infection,N18.3
+ER-00381,P-0384,2025-09-01 20:56:27,3,Urgent,Headache,Dr. Wilson,Michelle,5,admitted,2025-09-01 23:56:27,Low back pain,A41.9
+ER-00382,P-0310,2025-11-04 23:35:22,4,Less Urgent,Chest pain,Dr. Johnson,Charles,199,admitted,2025-11-05 09:35:22,COPD with acute exacerbation,J18.9
+ER-00383,P-0398,2026-03-26 14:03:05,4,Less Urgent,Nausea and vomiting,Dr. Walker,Daniel,105,admitted,2026-03-26 21:03:05,Chest pain unspecified,N39.0
+ER-00384,P-0309,2025-05-02 05:48:22,3,Urgent,Abdominal pain,Dr. Parker,Tammy,165,deceased,2025-05-02 16:48:22,Heart failure unspecified,Z87.891
+ER-00385,P-0481,2025-07-21 02:21:24,3,Urgent,Trauma,Dr. Parker,Isaac,11,discharged,2025-07-21 12:21:24,Chest pain unspecified,S72.001A
+ER-00386,P-0061,2025-09-22 09:00:00,3,Urgent,Shortness of breath,Dr. Gonzalez,Teresa,14,discharged,2025-09-22 16:00:00,Essential hypertension,K92.1
+ER-00387,P-0030,2025-10-19 22:26:21,2,Emergent,Weakness,Dr. Porter,Eric,83,admitted,2025-10-20 01:26:21,Cerebral infarction unspecified,K80.20
+ER-00388,P-0318,2025-12-01 11:28:08,3,Urgent,Urinary symptoms,Dr. Jones,Victoria,45,transferred,2025-12-01 17:28:08,Chronic kidney disease stage 3,J96.00
+ER-00389,P-0394,2025-09-12 14:11:16,5,Non-Urgent,Urinary symptoms,Dr. Munoz,Christopher,118,discharged,2025-09-12 17:11:16,Chest pain unspecified,J18.9
+ER-00390,P-0050,2025-06-10 01:50:38,2,Emergent,Allergic reaction,Dr. Shields,Alicia,90,admitted,2025-06-10 11:50:38,Personal history of nicotine dependence,K92.1
+ER-00391,P-0003,2025-12-23 21:36:46,4,Less Urgent,Seizure,Dr. Long,Lauren,191,transferred,2025-12-24 04:36:46,Cerebral infarction unspecified,I50.9
+ER-00392,P-0352,2025-09-29 19:55:25,3,Urgent,Seizure,Dr. Cruz,Lori,181,discharged,2025-09-30 06:55:25,COPD with acute exacerbation,I21.9
+ER-00393,P-0103,2026-04-20 09:33:15,4,Less Urgent,Weakness,Dr. Morrow,Margaret,92,discharged,2026-04-20 17:33:15,Cerebral infarction unspecified,K80.20
+ER-00394,P-0151,2025-10-28 00:07:28,4,Less Urgent,Headache,Dr. Padilla,Andrew,214,left AMA,2025-10-28 10:07:28,Melena / GI bleed,M54.5
+ER-00395,P-0103,2025-08-09 08:59:15,3,Urgent,Altered mental status,Dr. Combs,Tina,132,admitted,2025-08-09 15:59:15,Personal history of nicotine dependence,K80.20
+ER-00396,P-0305,2026-03-17 03:05:46,3,Urgent,Trauma,Dr. Hopkins,Ashley,113,transferred,2026-03-17 09:05:46,Sepsis unspecified,I50.9
+ER-00397,P-0133,2025-11-12 07:17:44,3,Urgent,Nausea and vomiting,Dr. Davis,Tina,194,discharged,2025-11-12 17:17:44,Chest pain unspecified,J44.1
+ER-00398,P-0141,2025-09-07 12:37:59,3,Urgent,Allergic reaction,Dr. Olson,Alyssa,165,transferred,2025-09-07 16:37:59,Sepsis unspecified,I50.9
+ER-00399,P-0397,2026-01-01 14:37:13,1,Resuscitation,Weakness,Dr. Weeks,Patrick,168,admitted,2026-01-01 15:37:13,Femoral neck fracture,R07.9
+ER-00400,P-0140,2025-11-03 08:06:13,2,Emergent,Trauma,Dr. Austin,Ashley,170,admitted,2025-11-03 20:06:13,Heart failure unspecified,S72.001A
+ER-00401,P-0226,2025-12-30 05:50:29,4,Less Urgent,Weakness,Dr. Murray,Jerry,90,transferred,2025-12-30 09:50:29,Sepsis unspecified,C34.10
+ER-00402,P-0004,2026-03-27 17:00:52,5,Non-Urgent,Weakness,Dr. Hayes,Tiffany,202,left AMA,2026-03-28 02:00:52,Femoral neck fracture,C34.10
+ER-00403,P-0298,2025-07-17 21:22:19,2,Emergent,Headache,Dr. Silva,Preston,141,discharged,2025-07-18 04:22:19,Essential hypertension,N39.0
+ER-00404,P-0269,2025-06-10 23:28:26,3,Urgent,Shortness of breath,Dr. Williams,Howard,158,discharged,2025-06-11 11:28:26,Sepsis unspecified,J18.9
+ER-00405,P-0045,2025-10-26 09:37:21,3,Urgent,Weakness,Dr. Lee,Howard,58,admitted,2025-10-26 14:37:21,Community-acquired pneumonia,K80.20
+ER-00406,P-0161,2025-07-18 20:46:42,2,Emergent,Fever,Dr. Torres,Emily,185,admitted,2025-07-18 21:46:42,Acute myocardial infarction,E11.9
+ER-00407,P-0324,2025-09-30 08:08:14,3,Urgent,Seizure,Dr. Brown,William,63,transferred,2025-09-30 16:08:14,Melena / GI bleed,K92.1
+ER-00408,P-0219,2026-04-06 00:16:23,3,Urgent,Nausea and vomiting,Dr. Hughes,Ariel,106,discharged,2026-04-06 11:16:23,Calculus of gallbladder,M54.5
+ER-00409,P-0463,2026-02-08 14:06:45,1,Resuscitation,Urinary symptoms,Dr. Pollard,Paula,60,transferred,2026-02-08 17:06:45,Melena / GI bleed,F32.9
+ER-00410,P-0401,2025-12-21 13:30:33,3,Urgent,Shortness of breath,Dr. Pruitt,Christine,33,admitted,2025-12-21 16:30:33,Major depressive disorder,G93.1
+ER-00411,P-0092,2026-03-08 18:44:42,4,Less Urgent,Urinary symptoms,Dr. Harrison,Elizabeth,18,transferred,2026-03-08 19:44:42,Low back pain,I21.9
+ER-00412,P-0168,2025-10-29 14:14:23,4,Less Urgent,Fever,Dr. Mullins,Michael,33,discharged,2025-10-30 00:14:23,Calculus of gallbladder,G93.1
+ER-00413,P-0325,2025-11-12 02:41:19,3,Urgent,Urinary symptoms,Dr. Herman,Scott,230,discharged,2025-11-12 12:41:19,Melena / GI bleed,I63.9
+ER-00414,P-0045,2025-07-10 06:41:16,5,Non-Urgent,Nausea and vomiting,Dr. Gonzalez,Kayla,225,transferred,2025-07-10 13:41:16,Sepsis unspecified,K92.1
+ER-00415,P-0362,2026-04-05 11:10:00,3,Urgent,Urinary symptoms,Dr. Burns,Adrian,225,discharged,2026-04-05 16:10:00,Cerebral infarction unspecified,F32.9
+ER-00416,P-0343,2025-07-15 17:44:51,4,Less Urgent,Syncope,Dr. Wilson,Matthew,10,left AMA,2025-07-15 23:44:51,Low back pain,I21.9
+ER-00417,P-0241,2025-07-06 04:02:56,4,Less Urgent,Palpitations,Dr. Byrd,Cody,12,discharged,2025-07-06 13:02:56,Low back pain,Z87.891
+ER-00418,P-0278,2025-05-18 12:28:36,3,Urgent,Fever,Dr. Hanna,Erica,167,transferred,2025-05-19 00:28:36,Essential hypertension,N39.0
+ER-00419,P-0442,2025-07-04 20:23:43,3,Urgent,Headache,Dr. Harris,Lindsey,189,discharged,2025-07-04 22:23:43,Major depressive disorder,N18.3
+ER-00420,P-0331,2025-06-13 12:09:18,2,Emergent,Dizziness,Dr. Cross,Melissa,123,admitted,2025-06-13 22:09:18,Chronic kidney disease stage 3,K92.1
+ER-00421,P-0229,2026-04-13 03:31:54,5,Non-Urgent,Chest pain,Dr. Smith,Tammy,132,discharged,2026-04-13 12:31:54,Heart failure unspecified,I63.9
+ER-00422,P-0322,2026-02-21 09:05:02,5,Non-Urgent,Trauma,Dr. Coleman,Matthew,130,discharged,2026-02-21 10:05:02,Acute respiratory failure,N18.3
+ER-00423,P-0019,2026-04-04 07:12:57,1,Resuscitation,Allergic reaction,Dr. Romero,Hailey,114,admitted,2026-04-04 15:12:57,Cerebral infarction unspecified,K92.1
+ER-00424,P-0375,2026-02-14 17:14:17,3,Urgent,Nausea and vomiting,Dr. Dillon,Gloria,170,admitted,2026-02-15 02:14:17,Cerebral infarction unspecified,K92.1
+ER-00425,P-0237,2026-03-03 21:00:51,1,Resuscitation,Headache,Dr. Fisher,Bryan,70,discharged,2026-03-04 03:00:51,Low back pain,I50.9
+ER-00426,P-0450,2026-01-06 07:57:24,3,Urgent,Nausea and vomiting,Dr. Reilly,Alexandra,178,admitted,2026-01-06 12:57:24,Urinary tract infection,E11.9
+ER-00427,P-0061,2025-10-28 03:28:30,2,Emergent,Allergic reaction,Dr. Nunez,Thomas,19,discharged,2025-10-28 07:28:30,Malignant neoplasm of upper lobe bronchus,I63.9
+ER-00428,P-0126,2025-07-29 03:10:04,4,Less Urgent,Abdominal pain,Dr. David,Vincent,206,discharged,2025-07-29 08:10:04,Low back pain,Z87.891
+ER-00429,P-0486,2026-02-08 01:25:32,3,Urgent,Nausea and vomiting,Dr. Downs,Timothy,196,discharged,2026-02-08 06:25:32,Sepsis unspecified,I21.9
+ER-00430,P-0301,2025-11-24 22:59:38,3,Urgent,Headache,Dr. Greer,Samantha,151,left AMA,2025-11-25 10:59:38,Community-acquired pneumonia,K92.1
+ER-00431,P-0224,2025-07-06 08:20:40,5,Non-Urgent,Chest pain,Dr. Garza,Maria,13,discharged,2025-07-06 14:20:40,Heart failure unspecified,E11.9
+ER-00432,P-0186,2025-10-06 10:36:16,4,Less Urgent,Syncope,Dr. Rush,Ruth,204,admitted,2025-10-06 22:36:16,Melena / GI bleed,I21.9
+ER-00433,P-0196,2026-04-09 03:35:12,2,Emergent,Headache,Dr. Haney,Robert,158,discharged,2026-04-09 10:35:12,Femoral neck fracture,J18.9
+ER-00434,P-0436,2025-12-14 05:01:56,4,Less Urgent,Trauma,Dr. Nelson,Tyler,47,left AMA,2025-12-14 11:01:56,Acute respiratory failure,A41.9
+ER-00435,P-0304,2025-04-26 06:54:35,5,Non-Urgent,Fever,Dr. Jackson,James,12,discharged,2025-04-26 17:54:35,Acute respiratory failure,A41.9
+ER-00436,P-0238,2026-03-03 16:56:48,4,Less Urgent,Headache,Dr. Burns,Mary,20,transferred,2026-03-04 03:56:48,Essential hypertension,J18.9
+ER-00437,P-0048,2025-06-09 15:52:16,2,Emergent,Palpitations,Dr. Barrett,Nicole,165,discharged,2025-06-09 19:52:16,Community-acquired pneumonia,J18.9
+ER-00438,P-0072,2025-08-16 12:29:02,2,Emergent,Shortness of breath,Dr. Hubbard,Michael,25,discharged,2025-08-16 21:29:02,Calculus of gallbladder,I63.9
+ER-00439,P-0401,2025-06-13 02:16:02,4,Less Urgent,Shortness of breath,Dr. Long,Monica,19,admitted,2025-06-13 04:16:02,Major depressive disorder,S72.001A
+ER-00440,P-0272,2026-04-13 11:10:59,5,Non-Urgent,Dizziness,Dr. Baker,Matthew,237,left AMA,2026-04-13 16:10:59,Chest pain unspecified,K92.1
+ER-00441,P-0308,2026-04-15 11:24:05,3,Urgent,Allergic reaction,Dr. Wallace,Judith,118,discharged,2026-04-15 19:24:05,Melena / GI bleed,F32.9
+ER-00442,P-0169,2026-03-06 03:14:28,3,Urgent,Palpitations,Dr. Cruz,Jonathon,196,admitted,2026-03-06 15:14:28,Femoral neck fracture,I63.9
+ER-00443,P-0249,2026-03-13 07:50:52,2,Emergent,Altered mental status,Dr. Aguilar,Joseph,224,admitted,2026-03-13 10:50:52,Melena / GI bleed,I63.9
+ER-00444,P-0182,2026-03-29 01:04:46,2,Emergent,Fever,Dr. Ramos,Christian,75,transferred,2026-03-29 11:04:46,Cerebral infarction unspecified,I50.9
+ER-00445,P-0215,2025-07-05 18:08:08,4,Less Urgent,Abdominal pain,Dr. Gomez,Courtney,98,discharged,2025-07-06 05:08:08,Heart failure unspecified,I50.9
+ER-00446,P-0295,2025-12-10 20:25:18,1,Resuscitation,Seizure,Dr. Rodgers,Joshua,18,left AMA,2025-12-10 22:25:18,Urinary tract infection,I50.9
+ER-00447,P-0053,2026-03-19 04:34:44,3,Urgent,Palpitations,Dr. Ramos,Johnny,194,discharged,2026-03-19 11:34:44,Community-acquired pneumonia,G93.1
+ER-00448,P-0433,2025-11-10 01:45:33,3,Urgent,Palpitations,Dr. Flores,Barry,154,discharged,2025-11-10 13:45:33,Community-acquired pneumonia,I63.9
+ER-00449,P-0149,2025-12-03 05:21:48,2,Emergent,Shortness of breath,Dr. Little,Jon,70,admitted,2025-12-03 17:21:48,Femoral neck fracture,I50.9
+ER-00450,P-0178,2025-05-05 10:21:58,3,Urgent,Weakness,Dr. Hampton,John,222,discharged,2025-05-05 16:21:58,Urinary tract infection,K92.1
+ER-00451,P-0260,2025-09-15 01:25:28,4,Less Urgent,Altered mental status,Dr. Simpson,Caroline,135,discharged,2025-09-15 02:25:28,Type 2 diabetes mellitus,R07.9
+ER-00452,P-0322,2025-10-12 09:20:21,4,Less Urgent,Urinary symptoms,Dr. Smith,Jessica,81,discharged,2025-10-12 17:20:21,Personal history of nicotine dependence,A41.9
+ER-00453,P-0061,2025-09-16 13:11:03,3,Urgent,Altered mental status,Dr. Shelton,Julie,51,discharged,2025-09-17 01:11:03,Melena / GI bleed,I63.9
+ER-00454,P-0248,2025-10-15 18:47:02,2,Emergent,Urinary symptoms,Dr. Carr,Leslie,78,discharged,2025-10-15 22:47:02,Urinary tract infection,I21.9
+ER-00455,P-0458,2025-05-01 15:37:35,3,Urgent,Weakness,Dr. Perez,Cindy,186,admitted,2025-05-01 21:37:35,Urinary tract infection,G93.1
+ER-00456,P-0237,2025-11-23 15:14:28,4,Less Urgent,Nausea and vomiting,Dr. Cook,Anthony,150,discharged,2025-11-23 22:14:28,Chronic kidney disease stage 3,M54.5
+ER-00457,P-0338,2025-10-07 14:59:44,2,Emergent,Urinary symptoms,Dr. Alexander,Lisa,178,discharged,2025-10-07 21:59:44,Chronic kidney disease stage 3,E11.9
+ER-00458,P-0477,2025-08-31 03:44:31,3,Urgent,Syncope,Dr. Ramirez,Michelle,61,admitted,2025-08-31 04:44:31,Chest pain unspecified,M54.5
+ER-00459,P-0155,2025-10-15 12:57:01,3,Urgent,Fever,Dr. Johnson,Tammy,192,discharged,2025-10-15 19:57:01,Type 2 diabetes mellitus,E11.9
+ER-00460,P-0413,2025-11-01 15:41:24,2,Emergent,Abdominal pain,Dr. Warren,Nicholas,128,discharged,2025-11-01 19:41:24,Anoxic brain damage,J96.00
+ER-00461,P-0465,2025-06-07 23:47:56,4,Less Urgent,Shortness of breath,Dr. Patel,James,56,admitted,2025-06-08 07:47:56,Acute myocardial infarction,I50.9
+ER-00462,P-0181,2025-08-12 21:54:30,5,Non-Urgent,Weakness,Dr. Ferguson,Sara,91,discharged,2025-08-13 02:54:30,Urinary tract infection,I50.9
+ER-00463,P-0218,2026-04-04 19:10:10,4,Less Urgent,Headache,Dr. Carpenter,Jacob,116,transferred,2026-04-04 21:10:10,Melena / GI bleed,J96.00
+ER-00464,P-0213,2026-02-27 12:38:07,5,Non-Urgent,Shortness of breath,Dr. Lawson,John,173,discharged,2026-02-27 19:38:07,Malignant neoplasm of upper lobe bronchus,N39.0
+ER-00465,P-0298,2025-09-10 08:12:59,4,Less Urgent,Abdominal pain,Dr. Burke,Kevin,82,deceased,2025-09-10 20:12:59,Community-acquired pneumonia,I63.9
+ER-00466,P-0243,2025-10-04 03:08:35,4,Less Urgent,Abdominal pain,Dr. Yang,Brad,18,admitted,2025-10-04 05:08:35,Acute respiratory failure,I50.9
+ER-00467,P-0321,2026-01-14 07:34:29,3,Urgent,Allergic reaction,Dr. Ellison,Lisa,87,discharged,2026-01-14 09:34:29,Major depressive disorder,S72.001A
+ER-00468,P-0350,2025-07-20 16:03:53,3,Urgent,Back pain,Dr. Johnson,Jeffrey,103,transferred,2025-07-21 02:03:53,COPD with acute exacerbation,M54.5
+ER-00469,P-0280,2025-05-09 00:54:19,3,Urgent,Weakness,Dr. Clark,Tammy,231,discharged,2025-05-09 09:54:19,Community-acquired pneumonia,J44.1
+ER-00470,P-0306,2025-05-08 00:20:47,3,Urgent,Abdominal pain,Dr. Hutchinson,Christopher,207,discharged,2025-05-08 04:20:47,COPD with acute exacerbation,N18.3
+ER-00471,P-0146,2025-09-15 12:12:23,4,Less Urgent,Shortness of breath,Dr. Smith,Nichole,49,admitted,2025-09-15 19:12:23,Acute myocardial infarction,N39.0
+ER-00472,P-0112,2026-01-25 01:28:38,2,Emergent,Seizure,Dr. Robinson,Lisa,178,discharged,2026-01-25 13:28:38,Femoral neck fracture,Z87.891
+ER-00473,P-0456,2025-12-09 04:13:14,1,Resuscitation,Back pain,Dr. Mccarthy,Mary,237,admitted,2025-12-09 15:13:14,Malignant neoplasm of upper lobe bronchus,C34.10
+ER-00474,P-0287,2025-12-28 03:29:53,3,Urgent,Headache,Dr. Edwards,Brandon,48,left AMA,2025-12-28 05:29:53,Cerebral infarction unspecified,G93.1
+ER-00475,P-0396,2025-08-13 01:43:11,5,Non-Urgent,Allergic reaction,Dr. Rojas,Donald,120,discharged,2025-08-13 08:43:11,Low back pain,K80.20
+ER-00476,P-0379,2025-07-30 12:47:39,4,Less Urgent,Chest pain,Dr. Ward,Jerry,74,transferred,2025-07-30 15:47:39,Malignant neoplasm of upper lobe bronchus,S72.001A
+ER-00477,P-0381,2025-08-19 03:35:54,3,Urgent,Trauma,Dr. Patel,Crystal,28,admitted,2025-08-19 06:35:54,Low back pain,G93.1
+ER-00478,P-0141,2025-10-28 17:41:47,3,Urgent,Chest pain,Dr. Reynolds,James,191,transferred,2025-10-28 22:41:47,Sepsis unspecified,R07.9
+ER-00479,P-0390,2026-01-01 18:59:53,3,Urgent,Urinary symptoms,Dr. Carter,Ralph,201,discharged,2026-01-01 21:59:53,Urinary tract infection,M54.5
+ER-00480,P-0266,2025-09-29 21:27:13,3,Urgent,Abdominal pain,Dr. Campbell,Ronald,157,discharged,2025-09-30 03:27:13,Malignant neoplasm of upper lobe bronchus,Z87.891
+ER-00481,P-0087,2025-10-14 07:49:34,4,Less Urgent,Dizziness,Dr. Holt,Whitney,82,admitted,2025-10-14 17:49:34,Calculus of gallbladder,I63.9
+ER-00482,P-0197,2025-10-15 04:40:48,4,Less Urgent,Headache,Dr. Finley,Phillip,83,left AMA,2025-10-15 09:40:48,Major depressive disorder,N39.0
+ER-00483,P-0414,2026-01-23 02:38:50,3,Urgent,Seizure,Dr. Reynolds,Benjamin,28,transferred,2026-01-23 08:38:50,Calculus of gallbladder,G93.1
+ER-00484,P-0321,2026-01-03 20:52:00,2,Emergent,Trauma,Dr. Robinson,Mercedes,162,admitted,2026-01-03 23:52:00,Major depressive disorder,J18.9
+ER-00485,P-0393,2026-03-19 22:31:00,3,Urgent,Trauma,Dr. Taylor,Todd,149,transferred,2026-03-20 03:31:00,Calculus of gallbladder,M54.5
+ER-00486,P-0339,2026-01-09 08:04:41,5,Non-Urgent,Syncope,Dr. Short,Ashley,137,admitted,2026-01-09 10:04:41,Type 2 diabetes mellitus,F32.9
+ER-00487,P-0323,2026-02-22 13:03:14,4,Less Urgent,Altered mental status,Dr. Wells,Daniel,67,discharged,2026-02-23 00:03:14,Sepsis unspecified,K80.20
+ER-00488,P-0240,2025-11-28 14:13:36,3,Urgent,Headache,Dr. Wheeler,Kimberly,52,left AMA,2025-11-28 18:13:36,Femoral neck fracture,Z87.891
+ER-00489,P-0346,2026-01-24 14:39:58,3,Urgent,Abdominal pain,Dr. Erickson,Katherine,74,admitted,2026-01-24 21:39:58,Melena / GI bleed,I63.9
+ER-00490,P-0494,2025-10-02 16:38:36,3,Urgent,Palpitations,Dr. Campbell,Lisa,82,discharged,2025-10-03 01:38:36,Personal history of nicotine dependence,I63.9
+ER-00491,P-0300,2025-07-29 00:49:56,2,Emergent,Trauma,Dr. Brown,Christopher,72,discharged,2025-07-29 06:49:56,Heart failure unspecified,R07.9
+ER-00492,P-0423,2026-01-07 08:43:59,3,Urgent,Allergic reaction,Dr. White,Tracy,214,discharged,2026-01-07 14:43:59,Cerebral infarction unspecified,K80.20
+ER-00493,P-0035,2025-11-29 03:37:31,4,Less Urgent,Altered mental status,Dr. Williams,Linda,18,transferred,2025-11-29 09:37:31,Calculus of gallbladder,Z87.891
+ER-00494,P-0136,2026-01-03 02:49:21,3,Urgent,Headache,Dr. Rodriguez,Morgan,168,admitted,2026-01-03 12:49:21,Low back pain,S72.001A
+ER-00495,P-0493,2025-06-28 08:30:38,3,Urgent,Seizure,Dr. Murphy,Peter,99,discharged,2025-06-28 13:30:38,Acute respiratory failure,K92.1
+ER-00496,P-0150,2026-04-02 21:18:48,3,Urgent,Altered mental status,Dr. Davila,Jose,69,admitted,2026-04-02 22:18:48,COPD with acute exacerbation,I63.9
+ER-00497,P-0071,2025-10-09 12:52:26,3,Urgent,Shortness of breath,Dr. Ibarra,Thomas,121,discharged,2025-10-09 18:52:26,Femoral neck fracture,I50.9
+ER-00498,P-0178,2025-05-27 04:52:56,4,Less Urgent,Chest pain,Dr. Schultz,James,28,discharged,2025-05-27 13:52:56,Heart failure unspecified,M54.5
+ER-00499,P-0164,2025-09-17 07:28:27,4,Less Urgent,Shortness of breath,Dr. Gonzalez,Joel,65,admitted,2025-09-17 16:28:27,Malignant neoplasm of upper lobe bronchus,J44.1
+ER-00500,P-0364,2025-12-24 02:48:34,3,Urgent,Urinary symptoms,Dr. Davenport,Ronald,53,left AMA,2025-12-24 05:48:34,Low back pain,M54.5

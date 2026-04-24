@@ -63,6 +63,28 @@ Department routing rules (CRITICAL - follow exactly):
 - Keywords: "create role", "custom role", "new role", "define role", "add role"
 - Examples: "create a physician assistant role", "define a new custom role", "add a medical technician role"
 
+**Query Department** - Use "query" for:
+- Any question asking about data availability, counts, or status from the database
+- Drug/medication availability, stock levels, expiry
+- Bed availability, occupancy counts
+- Lab results, critical results
+- Patient lists, patient status
+- ER wait times, visit statistics
+- Billing summaries, financial reports
+- Radiology scan status
+- Keywords: "is X available", "how many", "show me", "list", "find", "check", "what is the status", "count"
+- Examples: "Is paracetamol available?", "How many ICU beds are free?", "Show critical lab results", "What's the ER wait time?"
+
+**Patient Department** - Use "patient" for:
+- Enrolling, registering, admitting new patients
+- Transferring patients between departments or beds
+- Discharging patients
+- Viewing patient records, patient lists
+- Bed allocation and assignment
+- ICU escalation / emergency transfer
+- Keywords: "enroll patient", "register patient", "admit patient", "new patient", "transfer patient", "discharge patient", "allocate bed", "patient record", "shift to ICU"
+- Examples: "Enroll new patient", "Transfer patient MRN-2026-00001 to ICU", "Discharge patient", "Find available bed in ER"
+
 **HR Department** - Use "hr" for:
 - Creating, adding, hiring, onboarding, registering ANY staff member
 - Querying, listing, counting, or checking availability of doctors, nurses, or staff
@@ -422,10 +444,43 @@ class ClinicalOrchestrator:
         """
         query_lower = query.lower()
         
+        # Patient patterns: enrollment, transfer, discharge
+        patient_enroll_patterns = [
+            "enroll patient", "register patient", "new patient", "admit patient",
+            "add patient", "create patient",
+        ]
+        if any(p in query_lower for p in patient_enroll_patterns):
+            return "patient"
+
+        patient_action_patterns = [
+            "transfer patient", "discharge patient", "shift patient",
+            "move patient to", "shift to icu", "allocate bed", "assign bed",
+        ]
+        if any(p in query_lower for p in patient_action_patterns):
+            return "patient"
+
         # Config patterns: custom role creation
         config_patterns = ["create role", "custom role", "new role", "define role", "add role", "create custom"]
         if any(p in query_lower for p in config_patterns):
             return "config"
+
+        # Query patterns: data availability, counts, status checks
+        query_data_patterns = [
+            "is available", "in stock", "how many", "show me", "list all",
+            "find patient", "check availability", "what is the status",
+            "critical results", "lab results", "er wait", "wait time",
+            "billing report", "radiology", "scan status",
+        ]
+        if any(p in query_lower for p in query_data_patterns):
+            return "query"
+
+        # Drug availability specifically
+        drug_keywords = ["paracetamol", "ibuprofen", "amoxicillin", "morphine", "insulin",
+                         "vancomycin", "heparin", "fentanyl", "drug", "medicine", "medication"]
+        if any(kw in query_lower for kw in drug_keywords) and any(
+            q in query_lower for q in ["available", "stock", "check", "is there", "do we have"]
+        ):
+            return "query"
         
         # ICU patterns: bed availability, capacity queries
         icu_patterns = [

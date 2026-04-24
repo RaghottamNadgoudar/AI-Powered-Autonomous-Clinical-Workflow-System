@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     supabase_project_id: str = ""
 
+    # Email Service (Gmail SMTP)
+    gmail_address: str = ""           # e.g. hospital.system@gmail.com
+    gmail_app_password: str = ""      # Gmail App Password (not regular password)
+    frontend_url: str = "http://localhost:3000"
+
     # JWT Authentication
     jwt_secret_key: str = "change-this-in-production"
     jwt_algorithm: str = "HS256"

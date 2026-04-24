@@ -19,6 +19,8 @@ from app.agents.surgery_agent import surgery_agent
 from app.agents.finance_agent import finance_agent
 from app.agents.db_agent import db_agent
 from app.agents.config_agent import config_agent
+from app.agents.query_agent import query_agent
+from app.agents.patient_agent import patient_agent
 from app.agents.dynamic_dept_agent import load_dynamic_dept_agents
 from app.api.routes import hr as hr_routes
 from app.api.routes import config as config_routes
@@ -100,6 +102,8 @@ async def lifespan(app: FastAPI):
     register_agent("finance",  finance_agent)
     register_agent("db",       db_agent)
     register_agent("config",   config_agent)
+    register_agent("query",    query_agent)
+    register_agent("patient",  patient_agent)
 
     # Restore Admin-created dynamic DB agents from Supabase
     _load_dynamic_agents()
