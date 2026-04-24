@@ -177,12 +177,20 @@ export interface OrchestrateResponse {
   requested_by?: { user_id: string; role: string; department: string; full_name: string };
 
   // Conversational flow fields (HR Agent / DB Agent)
-  status?: "success" | "conversation" | "alert" | "error" | "blocked";
+  status?: "success" | "conversation" | "alert" | "error" | "blocked" | "access_denied";
   session_id?: string;
   stage?: string;
   message?: string;
   result?: Record<string, unknown>;
   alerts?: string[];
+
+  // Access denial fields
+  error?: string;
+  your_role?: string;
+  your_department?: string;
+  requested_department?: string;
+  requested_action?: string;
+  help?: string;
 }
 
 // ─── Health ──────────────────────────────────────────────────────────────────

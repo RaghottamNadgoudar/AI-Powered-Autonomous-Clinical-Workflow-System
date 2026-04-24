@@ -367,9 +367,11 @@ class AccessControlEngine:
     def _evaluate_clinical_access(self, user_role: str, action: str, rules: AccessRules) -> Dict[str, Any]:
         """Evaluate clinical department access (ICU, ER, Surgery)"""
         if user_role == "board":
-            if action in ["view", "read"]:
-                return {"granted": True, "access_level": AccessLevel.READ, "reason": "Board can view high-level metrics"}
-            return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Board cannot access patient records"}
+            # Board can view all clinical data including bed availability, metrics, and high-level patient info
+            # Board cannot perform clinical actions like prescribing or modifying patient records
+            if action in ["view", "read", "query", "status", "metrics", "availability"]:
+                return {"granted": True, "access_level": AccessLevel.READ, "reason": "Board can view clinical metrics and status"}
+            return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Board cannot perform clinical actions"}
         
         if user_role == "cmo":
             return {"granted": True, "access_level": AccessLevel.ADMIN, "reason": "CMO has full clinical access"}

@@ -96,12 +96,21 @@ export function ChatInterface() {
           setSessionId(null);
         }
 
-        const content: string =
-          res.message ||
-          res.response ||
-          (res.agent_result?.message ? String(res.agent_result.message) : null) ||
-          res.plan?.plan_summary ||
-          JSON.stringify(res.agent_result || res, null, 2);
+        // Format content based on response type
+        let content: string;
+
+        if (res.status === "access_denied") {
+          // Format access denial as user-friendly message
+          content = `🚫 Access Denied\n\n${res.error || "You don't have permission to access this resource."}\n\n${res.help || "Contact your department head if you need access."}`;
+        } else {
+          // Standard content extraction
+          content =
+            res.message ||
+            res.response ||
+            (res.agent_result?.message ? String(res.agent_result.message) : null) ||
+            res.plan?.plan_summary ||
+            JSON.stringify(res.agent_result || res, null, 2);
+        }
 
         addAssistantMessage(
           content,
