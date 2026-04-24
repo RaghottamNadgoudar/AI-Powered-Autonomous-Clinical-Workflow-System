@@ -6,11 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { useAuthStore } from "@/store/auth-store";
 import { authService } from "@/services/auth.service";
-import { DEMO_ACCOUNTS } from "@/lib/constants";
-import { HeartPulse, Loader2, LogIn, Zap } from "lucide-react";
+import { HeartPulse, Loader2, LogIn } from "lucide-react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -38,11 +36,7 @@ export default function LoginPage() {
     }
   };
 
-  const fillDemo = (email: string, password: string) => {
-    setEmail(email);
-    setPassword(password);
-    setError("");
-  };
+
 
   return (
     <div className="w-full max-w-md px-4 animate-fade-in-up">
@@ -91,34 +85,7 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground flex items-center gap-1">
-                <Zap className="h-3 w-3" /> Demo Accounts
-              </span>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                onClick={() => fillDemo(acc.email, acc.password)}
-                className="group flex flex-col items-start rounded-lg border border-border/60 px-3 py-2 text-left transition-all hover:bg-accent hover:border-primary/30 hover:shadow-sm"
-              >
-                <span className="text-xs font-medium text-foreground group-hover:text-primary transition-colors">
-                  {acc.label}
-                </span>
-                <Badge variant="secondary" className="mt-1 text-[10px] px-1.5 py-0">
-                  {acc.role}
-                </Badge>
-              </button>
-            ))}
-          </div>
         </CardContent>
       </Card>
     </div>
