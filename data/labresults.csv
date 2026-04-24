@@ -1,0 +1,5 @@
+test_id,patient_id,test_name,result_value,unit,is_abnormal,completed_at
+LAB-101,P-1002,Troponin I,0.15,ng/mL,true,2026-04-23T15:50:00Z
+LAB-102,P-2044,Glucose Fasting,95,mg/dL,false,2026-04-23T16:00:00Z
+LAB-103,P-1002,Hemoglobin,14.2,g/dL,false,2026-04-23T16:10:00Z
+LAB-104,P-5077,WBC Count,12.5,k/uL,true,2026-04-23T17:15:00Z

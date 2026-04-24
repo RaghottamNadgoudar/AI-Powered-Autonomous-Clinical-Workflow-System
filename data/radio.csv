@@ -1,0 +1,5 @@
+exam_id,patient_id,exam_type,priority,status,created_at
+RAD-001,P-1002,CT Brain,STAT,completed,2026-04-23T15:30:00Z
+RAD-002,P-3055,X-Ray Forearm,Routine,pending,2026-04-23T16:15:00Z
+RAD-003,P-5077,Ultrasound Abdomen,Routine,in-progress,2026-04-23T17:00:00Z
+RAD-004,P-9001,MRI Lumbar,Routine,pending,2026-04-23T17:10:00Z

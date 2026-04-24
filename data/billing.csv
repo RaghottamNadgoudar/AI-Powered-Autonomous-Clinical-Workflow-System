@@ -1,0 +1,5 @@
+invoice_id,patient_id,total_amount,status,due_date,insurance_provider
+INV-2026-001,P-1002,15400.50,pending,2026-05-23,BlueCross
+INV-2026-002,P-3055,450.00,paid,2026-04-23,Self-Pay
+INV-2026-003,P-5077,2100.00,pending,2026-05-15,Aetna
+INV-2026-004,P-2044,120.00,paid,2026-04-20,Cigna

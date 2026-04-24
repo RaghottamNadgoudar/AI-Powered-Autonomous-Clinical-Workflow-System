@@ -1,0 +1,116 @@
+import {
+  LayoutDashboard,
+  Users,
+  Bed,
+  Syringe,
+  FlaskConical,
+  Scan,
+  Stethoscope,
+  HeartPulse,
+  ShieldCheck,
+  BarChart3,
+  Settings,
+  UserCog,
+  DollarSign,
+  Pill,
+} from "lucide-react";
+import { HospitalRole } from "@/types";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ElementType;
+  roles?: HospitalRole[];
+  badge?: string;
+}
+
+export const NAV_ITEMS: NavItem[] = [
+  {
+    label: "Dashboard",
+    href: "/dashboard",
+    icon: LayoutDashboard,
+  },
+  {
+    label: "ICU",
+    href: "/icu",
+    icon: HeartPulse,
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE],
+  },
+  {
+    label: "Patients",
+    href: "/patients",
+    icon: Users,
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE],
+  },
+  {
+    label: "Emergency Room",
+    href: "/er",
+    icon: Stethoscope,
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE],
+  },
+  {
+    label: "Surgery",
+    href: "/surgery",
+    icon: Syringe,
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR],
+  },
+  {
+    label: "Pharmacy",
+    href: "/pharmacy",
+    icon: Pill,
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.ADMIN],
+  },
+  {
+    label: "Laboratory",
+    href: "/lab",
+    icon: FlaskConical,
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE],
+  },
+  {
+    label: "Radiology",
+    href: "/radiology",
+    icon: Scan,
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR],
+  },
+  {
+    label: "Resources",
+    href: "/resources",
+    icon: Bed,
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.ADMIN],
+  },
+  {
+    label: "Staff",
+    href: "/staff",
+    icon: UserCog,
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.ADMIN],
+  },
+  {
+    label: "Departments",
+    href: "/departments",
+    icon: LayoutDashboard,
+    roles: [HospitalRole.CMO, HospitalRole.BOARD],
+  },
+  {
+    label: "Analytics",
+    href: "/analytics",
+    icon: BarChart3,
+    roles: [HospitalRole.CMO, HospitalRole.BOARD, HospitalRole.DEPT_HEAD],
+  },
+  {
+    label: "Finance",
+    href: "/finance",
+    icon: DollarSign,
+    roles: [HospitalRole.CMO, HospitalRole.BOARD, HospitalRole.ADMIN],
+  },
+  {
+    label: "Compliance",
+    href: "/compliance",
+    icon: ShieldCheck,
+    roles: [HospitalRole.CMO, HospitalRole.BOARD, HospitalRole.ADMIN],
+  },
+  {
+    label: "Settings",
+    href: "/settings",
+    icon: Settings,
+  },
+];

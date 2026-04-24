@@ -20,6 +20,10 @@ HIGH_COMPLEXITY_KEYWORDS = [
     "coordinate", "analyze", "assessment", "deteriorat",
     "sepsis", "ventilator", "icu", "surgery", "medication",
     "interaction", "contraindic", "adverse", "mortality",
+    # Administrative/agent actions that need orchestrator routing
+    "create", "add", "hire", "onboard", "register", "new staff",
+    "new doctor", "new nurse", "new employee", "staff member",
+    "database", "agent", "billing", "budget", "finance",
 ]
 
 # Keywords that signal simple/routine tasks
@@ -84,6 +88,13 @@ class IntentRouter:
         """
         query_lower = query.lower()
         
+        # Force high complexity for staff/personnel queries to route to HR Agent
+        # so it can query the database instead of hallucinating.
+        personnel_keywords = ["doctor", "nurse", "staff", "personnel", "employee", "dept_head", "head", "specialist", "cmo", "board", "admin", "user", "member"]
+        count_keywords = ["how many", "number of", "count", "available"]
+        if any(p in query_lower for p in personnel_keywords) and any(c in query_lower for c in count_keywords):
+            return 1.0
+        
         high_score = sum(
             1 for kw in HIGH_COMPLEXITY_KEYWORDS if kw in query_lower
         )
@@ -130,6 +141,7 @@ class IntentRouter:
         query: str,
         messages: Optional[list[dict]] = None,
         force_tier: Optional[str] = None,
+        system_prompt: Optional[str] = None,
     ) -> LLMResponse:
         """
         Route a query to the appropriate model and get a response.
@@ -162,7 +174,7 @@ class IntentRouter:
         # Get response with the model's system prompt
         response = await client.chat(
             messages=chat_messages,
-            system_prompt=client.get_system_prompt(),
+            system_prompt=system_prompt or client.get_system_prompt(),
         )
 
         return response

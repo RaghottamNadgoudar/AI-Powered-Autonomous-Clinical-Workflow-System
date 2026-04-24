@@ -1,0 +1,6 @@
+admission_id,patient_id,triage_level,complaint,bed_assigned,admitted_at
+ER-9901,P-1002,1,Chest Pain,ER-BED-04,2026-04-23T15:10:00Z
+ER-9902,P-2044,3,Sprained Ankle,WAITING,2026-04-23T15:45:00Z
+ER-9903,P-3055,2,Laceration,ER-BED-01,2026-04-23T16:05:00Z
+ER-9904,P-4066,5,Flu symptoms,WAITING,2026-04-23T16:20:00Z
+ER-9905,P-5077,4,Nausea,ER-BED-09,2026-04-23T16:40:00Z
