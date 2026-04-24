@@ -2,21 +2,20 @@
 SQL Query Agent — Natural Language to Safe SQL Interface.
 
 Acts as the single interface between the orchestrator and Supabase for
-all data retrieval queries. Translates natural language → safe parameterized
-SQL using DeepSeek-R1, then executes against Supabase.
+all data retrieval queries. Translates natural language → safe SQL using
+DeepSeek-R1, then executes against Supabase.
+
+DESIGN PRINCIPLE: Zero hardcoded table names or schemas.
+  - Tables are discovered at query time from `department_tables` registry
+  - Column schemas are introspected from `information_schema.columns`
+  - The LLM receives the actual live schema of whatever the hospital uploaded
+  - RBAC is enforced by department access rules, not a hardcoded table list
 
 Security model:
   - SELECT-only enforcement (keyword blocklist + prefix check)
-  - RBAC table access filter per role (nurses can't query billing, etc.)
-  - All queries logged to audit trail
+  - RBAC: user can only query tables belonging to departments they can access
+  - All queries logged
   - No raw SQL from users ever executed directly
-
-Routing examples:
-  "Is paracetamol available?"          → pharmacy table
-  "How many ICU beds are free?"        → icubeds table
-  "Show critical lab results today"    → labresults table
-  "What's the average ER wait time?"   → er table
-  "List admitted patients in ICU"      → patients table
 """
 
 import json
@@ -29,17 +28,6 @@ from app.core.auth.rbac import HospitalRole
 
 logger = logging.getLogger(__name__)
 
-# ── RBAC Table Access Map ─────────────────────────────────────────────────────
-# Defines which tables each role can query
-ROLE_TABLE_ACCESS: dict[str, list[str]] = {
-    HospitalRole.BOARD.value:     ["patients", "icubeds", "pharmacy", "labresults", "er", "billing", "radio", "beds"],
-    HospitalRole.CMO.value:       ["patients", "icubeds", "pharmacy", "labresults", "er", "radio", "beds"],
-    HospitalRole.DEPT_HEAD.value: ["patients", "icubeds", "pharmacy", "labresults", "er", "radio", "beds"],
-    HospitalRole.DOCTOR.value:    ["patients", "icubeds", "pharmacy", "labresults", "er", "radio", "beds"],
-    HospitalRole.NURSE.value:     ["patients", "icubeds", "pharmacy", "labresults", "beds"],
-    HospitalRole.ADMIN.value:     ["icubeds", "er", "billing", "beds"],
-}
-
 # ── SQL Safety ────────────────────────────────────────────────────────────────
 FORBIDDEN_SQL_KEYWORDS = [
     "INSERT", "UPDATE", "DELETE", "DROP", "TRUNCATE",
@@ -48,109 +36,48 @@ FORBIDDEN_SQL_KEYWORDS = [
     "/*", "*/", "XP_", "SP_",
 ]
 
-# ── Schema Context for LLM ────────────────────────────────────────────────────
-DB_SCHEMA_CONTEXT = """
-Available tables and their columns:
+# ── RBAC: which departments each role can access ──────────────────────────────
+# This controls which department_tables entries are visible to the user.
+# "all" means the role can query any registered table.
+# A list means only tables belonging to those departments.
+ROLE_DEPT_ACCESS: dict[str, str | list[str]] = {
+    HospitalRole.BOARD.value:     "all",
+    HospitalRole.CMO.value:       "all",
+    HospitalRole.DEPT_HEAD.value: "own",        # own department only
+    HospitalRole.DOCTOR.value:    "clinical",   # clinical departments
+    HospitalRole.NURSE.value:     "clinical",
+    HospitalRole.ADMIN.value:     "admin",      # non-clinical only
+}
 
-patients(
-  patient_id TEXT, mrn TEXT, full_name TEXT, date_of_birth DATE,
-  gender TEXT, blood_type TEXT, nationality TEXT, phone TEXT, email TEXT,
-  address TEXT, city TEXT, emergency_contact_name TEXT, emergency_contact_phone TEXT,
-  insurance_provider TEXT, insurance_id TEXT, admission_type TEXT,
-  admission_date TIMESTAMP, discharge_date TIMESTAMP,
-  primary_diagnosis TEXT, diagnosis_description TEXT,
-  department TEXT, room_number TEXT, bed_number TEXT,
-  status TEXT,  -- 'registered','admitted','icu','discharged','transferred','deceased'
-  allergies TEXT, current_medications TEXT,
-  height_cm NUMERIC, weight_kg NUMERIC, blood_pressure TEXT,
-  heart_rate INTEGER, temperature NUMERIC, oxygen_saturation NUMERIC
-)
+# Clinical departments (used for doctor/nurse access filtering)
+CLINICAL_DEPT_KEYWORDS = ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "patient"]
 
-icubeds(
-  bed_id TEXT, bed_number TEXT, ward TEXT, department TEXT, bed_type TEXT,
-  status TEXT,  -- 'available','occupied','maintenance','cleaning'
-  patient_id TEXT, admission_datetime TIMESTAMP, discharge_datetime TIMESTAMP,
-  ventilator_required BOOLEAN, ventilator_equipped BOOLEAN, monitor_equipped BOOLEAN,
-  acuity_score INTEGER,  -- 1 (low) to 5 (critical)
-  attending_nurse TEXT, attending_doctor TEXT
-)
+# Non-clinical departments (admin access)
+ADMIN_DEPT_KEYWORDS = ["billing", "finance", "admin", "hr", "compliance"]
 
-pharmacy(
-  drug_id TEXT, drug_name TEXT, generic_name TEXT, category TEXT, unit TEXT,
-  quantity_in_stock INTEGER, reorder_level INTEGER, expiry_date DATE,
-  controlled_substance BOOLEAN, requires_prescription BOOLEAN,
-  price_per_unit NUMERIC, supplier TEXT, last_restocked TIMESTAMP,
-  is_available BOOLEAN
-)
-
-labresults(
-  result_id TEXT, patient_id TEXT, test_name TEXT, test_category TEXT,
-  ordered_by TEXT, ordered_at TIMESTAMP, resulted_at TIMESTAMP,
-  result_value NUMERIC, unit TEXT,
-  reference_range_low NUMERIC, reference_range_high NUMERIC,
-  is_critical BOOLEAN,
-  status TEXT,  -- 'pending','resulted','reviewed','critical_notified'
-  reviewed_by TEXT
-)
-
-er(
-  visit_id TEXT, patient_id TEXT, arrival_datetime TIMESTAMP,
-  triage_level INTEGER,  -- 1 (critical) to 5 (non-urgent)
-  triage_description TEXT, chief_complaint TEXT,
-  attending_physician TEXT, nurse_assigned TEXT,
-  wait_time_minutes INTEGER, disposition TEXT,
-  discharge_datetime TIMESTAMP, diagnosis TEXT, diagnosis_code TEXT
-)
-
-billing(
-  bill_id TEXT, patient_id TEXT, visit_date TIMESTAMP, department TEXT,
-  service_description TEXT, cpt_code TEXT, amount NUMERIC,
-  insurance_provider TEXT, insurance_covered NUMERIC,
-  patient_responsibility NUMERIC, payment_status TEXT,
-  invoice_date TIMESTAMP, due_date TIMESTAMP
-)
-
-radio(
-  scan_id TEXT, patient_id TEXT, scan_type TEXT,
-  ordered_by TEXT, ordered_at TIMESTAMP, performed_at TIMESTAMP,
-  radiologist TEXT, body_part TEXT, findings TEXT, impression TEXT,
-  is_critical BOOLEAN, dicom_reference TEXT, status TEXT
-)
-
-beds(
-  id UUID, bed_number TEXT, room_number TEXT, ward TEXT,
-  department TEXT, bed_type TEXT,
-  status TEXT,  -- 'available','occupied','cleaning','maintenance','reserved'
-  current_patient_id UUID, ventilator_equipped BOOLEAN,
-  monitor_equipped BOOLEAN, last_cleaned_at TIMESTAMP
-)
-"""
-
-SQL_GENERATION_SYSTEM_PROMPT = f"""You are a hospital database query specialist. 
+SQL_GENERATION_SYSTEM_PROMPT = """You are a hospital database query specialist.
 Convert natural language questions into safe PostgreSQL SELECT queries.
 
-{DB_SCHEMA_CONTEXT}
+You will be given the ACTUAL live schema of the hospital's database — the exact
+table names and column names that exist. Use ONLY those tables and columns.
 
 STRICT RULES:
 1. ONLY generate SELECT queries — NEVER INSERT, UPDATE, DELETE, DROP, ALTER, CREATE
 2. Always add LIMIT 50 unless the user asks for counts, averages, or aggregates
-3. For drug availability: check quantity_in_stock > 0 AND expiry_date > CURRENT_DATE AND is_available = true
-4. For bed availability: check status = 'available'
-5. For critical patients: check status IN ('icu', 'admitted') or is_critical = true
-6. Use ILIKE for case-insensitive text searches (e.g. drug_name ILIKE '%paracetamol%')
-7. Return ONLY valid JSON in this exact format:
-   {{"sql": "SELECT ...", "explanation": "one sentence describing what this query does"}}
-8. If the question cannot be answered with a SELECT query, return:
-   {{"sql": null, "explanation": "reason why query cannot be generated"}}
-9. Do NOT include markdown, code fences, or any text outside the JSON
+3. Use ILIKE for case-insensitive text searches
+4. For availability checks: look for columns like quantity_in_stock, status, is_available
+5. For bed availability: look for status = 'available' in bed-related tables
+6. Return ONLY valid JSON in this exact format:
+   {"sql": "SELECT ...", "explanation": "one sentence describing what this query does"}
+7. If the question cannot be answered, return:
+   {"sql": null, "explanation": "reason why query cannot be generated"}
+8. Do NOT include markdown, code fences, or any text outside the JSON
+9. Use the exact table and column names from the schema provided — do not guess
 """
 
 
 def validate_sql(sql: str) -> tuple[bool, str]:
-    """
-    Validate that SQL is safe to execute.
-    Returns (is_safe, reason).
-    """
+    """Validate SQL is safe. Returns (is_safe, reason)."""
     if not sql or not sql.strip():
         return False, "Empty SQL"
 
@@ -163,7 +90,6 @@ def validate_sql(sql: str) -> tuple[bool, str]:
         if keyword in upper:
             return False, f"Forbidden keyword detected: {keyword}"
 
-    # Prevent multiple statements
     if ";" in sql.rstrip(";"):
         return False, "Multiple SQL statements not allowed"
 
@@ -172,11 +98,11 @@ def validate_sql(sql: str) -> tuple[bool, str]:
 
 class QueryAgent(BaseAgent):
     """
-    SQL Query Agent — translates natural language to safe SQL and executes it.
+    SQL Query Agent — dynamic schema discovery + NL to safe SQL.
 
-    This agent is the authoritative interface for all read queries against
-    the hospital database. It enforces RBAC at the table level and ensures
-    only SELECT queries are ever executed.
+    Discovers the hospital's actual tables from department_tables registry,
+    introspects real column names from information_schema, builds a live
+    schema context for the LLM, and enforces RBAC by department access.
     """
 
     def __init__(self):
@@ -189,20 +115,141 @@ class QueryAgent(BaseAgent):
         user_id = task.get("user_id", "unknown")
         context = task.get("context", {})
 
-        # Get the natural language query
         nl_query = action or context.get("query", "")
         if not nl_query:
             return self._error("No query provided.")
 
-        # Get allowed tables for this role
-        allowed_tables = ROLE_TABLE_ACCESS.get(user_role, [])
-        if not allowed_tables:
-            return self._error(
-                f"Role '{user_role}' does not have database query access.",
-                {"your_role": user_role},
+        if not user_role:
+            return self._error("No user role provided.")
+
+        return self._execute_nl_query(nl_query, user_role, user_dept, user_id)
+
+    # ── Schema Discovery ──────────────────────────────────────────────────────
+
+    def _get_accessible_tables(self, user_role: str, user_dept: str) -> list[dict]:
+        """
+        Discover which tables this user can access based on their role.
+        Returns list of {table_name, department_slug} dicts from department_tables.
+        """
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+
+            # Get all registered tables
+            res = sb.table("department_tables").select(
+                "table_name, department_slug"
+            ).execute()
+            all_tables = res.data or []
+
+            access_rule = ROLE_DEPT_ACCESS.get(user_role, [])
+
+            if access_rule == "all":
+                return all_tables
+
+            if access_rule == "own":
+                # Dept head: only their own department's tables
+                return [t for t in all_tables if t["department_slug"] == user_dept]
+
+            if access_rule == "clinical":
+                # Doctors/nurses: clinical department tables only
+                return [
+                    t for t in all_tables
+                    if any(kw in t["department_slug"].lower() for kw in CLINICAL_DEPT_KEYWORDS)
+                ]
+
+            if access_rule == "admin":
+                # Admin: non-clinical tables only
+                return [
+                    t for t in all_tables
+                    if any(kw in t["department_slug"].lower() for kw in ADMIN_DEPT_KEYWORDS)
+                    or not any(kw in t["department_slug"].lower() for kw in CLINICAL_DEPT_KEYWORDS)
+                ]
+
+            return []
+
+        except Exception as e:
+            logger.warning(f"Could not discover accessible tables: {e}")
+            return []
+
+    def _introspect_table_schema(self, table_names: list[str]) -> dict[str, list[str]]:
+        """
+        Introspect actual column names for each table from information_schema.
+        Returns {table_name: [col1, col2, ...]}
+        """
+        if not table_names:
+            return {}
+
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+
+            # Query information_schema for all columns of these tables
+            # Use a single query with IN clause
+            table_list = ", ".join(f"'{t}'" for t in table_names)
+            sql = (
+                f"SELECT table_name, column_name, data_type "
+                f"FROM information_schema.columns "
+                f"WHERE table_schema = 'public' "
+                f"AND table_name IN ({table_list}) "
+                f"ORDER BY table_name, ordinal_position"
             )
 
-        return self._execute_nl_query(nl_query, user_role, user_dept, user_id, allowed_tables)
+            try:
+                result = sb.rpc("execute_select_query", {"query_text": sql}).execute()
+                rows = result.data or []
+            except Exception:
+                # Fallback: query each table individually via Supabase client
+                rows = []
+                for table in table_names:
+                    try:
+                        sample = sb.table(table).select("*").limit(1).execute()
+                        if sample.data:
+                            for col in sample.data[0].keys():
+                                rows.append({"table_name": table, "column_name": col, "data_type": "text"})
+                    except Exception as e:
+                        logger.debug(f"Could not introspect {table}: {e}")
+
+            schema: dict[str, list[str]] = {}
+            for row in rows:
+                tbl = row.get("table_name", "")
+                col = row.get("column_name", "")
+                dtype = row.get("data_type", "text")
+                if tbl and col:
+                    if tbl not in schema:
+                        schema[tbl] = []
+                    schema[tbl].append(f"{col} ({dtype})")
+
+            return schema
+
+        except Exception as e:
+            logger.warning(f"Schema introspection failed: {e}")
+            return {}
+
+    def _build_schema_context(
+        self,
+        accessible_tables: list[dict],
+        schema: dict[str, list[str]],
+    ) -> str:
+        """Build a schema description string for the LLM from live data."""
+        if not accessible_tables:
+            return "No tables available."
+
+        lines = ["Available tables and their columns (from the hospital's actual database):\n"]
+
+        for entry in accessible_tables:
+            table = entry["table_name"]
+            dept = entry["department_slug"]
+            cols = schema.get(table, [])
+
+            if cols:
+                col_str = ", ".join(cols)
+                lines.append(f"{table}  [department: {dept}]\n  columns: {col_str}\n")
+            else:
+                lines.append(f"{table}  [department: {dept}]\n  (columns not yet introspected)\n")
+
+        return "\n".join(lines)
+
+    # ── Query Pipeline ────────────────────────────────────────────────────────
 
     def _execute_nl_query(
         self,
@@ -210,46 +257,63 @@ class QueryAgent(BaseAgent):
         user_role: str,
         user_dept: str,
         user_id: str,
-        allowed_tables: list[str],
     ) -> dict:
-        """
-        Full pipeline: NL → SQL generation → validation → execution → formatting.
-        """
-        # Step 1: Generate SQL via DeepSeek-R1
-        sql, explanation = self._generate_sql(nl_query, user_role, allowed_tables)
+        """Full pipeline: discover schema → generate SQL → validate → execute → format."""
+
+        # Step 1: Discover accessible tables for this user
+        accessible_tables = self._get_accessible_tables(user_role, user_dept)
+
+        if not accessible_tables:
+            return self._error(
+                f"No data tables are accessible for role '{user_role}' "
+                f"in department '{user_dept}'. Upload CSV data first.",
+                {"your_role": user_role, "your_department": user_dept},
+            )
+
+        table_names = [t["table_name"] for t in accessible_tables]
+
+        # Step 2: Introspect real column names
+        schema = self._introspect_table_schema(table_names)
+
+        # Step 3: Build live schema context for LLM
+        schema_context = self._build_schema_context(accessible_tables, schema)
+
+        # Step 4: Generate SQL via DeepSeek-R1 with live schema
+        sql, explanation = self._generate_sql(nl_query, user_role, schema_context)
 
         if not sql:
             return self._success(
-                {"query": nl_query, "explanation": explanation},
+                {"query": nl_query, "explanation": explanation,
+                 "available_tables": table_names},
                 explanation or "I couldn't generate a query for that question.",
             )
 
-        # Step 2: Validate SQL safety
+        # Step 5: Validate SQL safety
         is_safe, reason = validate_sql(sql)
         if not is_safe:
-            logger.warning(f"Unsafe SQL blocked for user {user_id}: {reason} | SQL: {sql[:200]}")
+            logger.warning(f"Unsafe SQL blocked for {user_id}: {reason} | SQL: {sql[:200]}")
             return self._error(
                 f"Query blocked for safety: {reason}",
                 {"query": nl_query, "blocked_reason": reason},
             )
 
-        # Step 3: Check table access (RBAC)
-        tables_in_query = self._extract_tables(sql)
-        unauthorized = [t for t in tables_in_query if t not in allowed_tables]
+        # Step 6: Verify SQL only references accessible tables
+        referenced = self._extract_table_names_from_sql(sql)
+        unauthorized = [t for t in referenced if t not in table_names]
         if unauthorized:
             return self._error(
-                f"Access denied: your role cannot query table(s): {', '.join(unauthorized)}",
+                f"Access denied: your role cannot query: {', '.join(unauthorized)}",
                 {"unauthorized_tables": unauthorized, "your_role": user_role},
             )
 
-        # Step 4: Execute query
+        # Step 7: Execute
         try:
             results, row_count = self._execute_query(sql)
         except Exception as e:
             logger.error(f"Query execution failed: {e} | SQL: {sql[:200]}")
             return self._error(f"Query execution failed: {str(e)}")
 
-        # Step 5: Format response
+        # Step 8: Format response
         response_text = self._format_response(nl_query, results, row_count, explanation)
 
         return self._success(
@@ -258,13 +322,18 @@ class QueryAgent(BaseAgent):
                 "sql_executed": sql,
                 "explanation": explanation,
                 "row_count": row_count,
-                "results": results[:20],  # Cap results in response payload
+                "results": results[:20],
             },
             response_text,
         )
 
-    def _generate_sql(self, nl_query: str, user_role: str, allowed_tables: list[str]) -> tuple[Optional[str], str]:
-        """Use DeepSeek-R1 to generate SQL from natural language."""
+    def _generate_sql(
+        self,
+        nl_query: str,
+        user_role: str,
+        schema_context: str,
+    ) -> tuple[Optional[str], str]:
+        """Use DeepSeek-R1 to generate SQL from NL + live schema."""
         try:
             from app.config import settings
             import openai
@@ -274,18 +343,15 @@ class QueryAgent(BaseAgent):
                 base_url=settings.openrouter_base_url,
             )
 
-            # Add role context to the query
-            role_context = (
-                f"User role: {user_role}. "
-                f"Accessible tables: {', '.join(allowed_tables)}. "
-                f"Query: {nl_query}"
-            )
+            system_prompt = SQL_GENERATION_SYSTEM_PROMPT + f"\n\nLIVE DATABASE SCHEMA:\n{schema_context}"
+
+            user_message = f"User role: {user_role}\nQuestion: {nl_query}"
 
             response = client.chat.completions.create(
                 model=settings.high_reasoning_model,
                 messages=[
-                    {"role": "system", "content": SQL_GENERATION_SYSTEM_PROMPT},
-                    {"role": "user", "content": role_context},
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_message},
                 ],
                 max_tokens=512,
                 temperature=0.1,
@@ -302,151 +368,84 @@ class QueryAgent(BaseAgent):
             elif "```" in raw:
                 raw = raw.split("```")[1].split("```")[0].strip()
 
-            # Extract JSON
             json_match = re.search(r"\{.*\}", raw, re.DOTALL)
             if json_match:
                 parsed = json.loads(json_match.group())
-                sql = parsed.get("sql")
-                explanation = parsed.get("explanation", "")
-                return sql, explanation
+                return parsed.get("sql"), parsed.get("explanation", "")
 
         except Exception as e:
-            logger.warning(f"SQL generation failed, using fallback: {e}")
+            logger.warning(f"SQL generation failed: {e}")
 
-        # Fallback: rule-based SQL for common patterns
-        return self._fallback_sql(nl_query, allowed_tables)
+        return None, "Could not generate SQL. Please try rephrasing your question."
 
-    def _fallback_sql(self, nl_query: str, allowed_tables: list[str]) -> tuple[Optional[str], str]:
-        """Rule-based SQL fallback for common query patterns."""
-        q = nl_query.lower()
-
-        # Drug availability
-        if any(w in q for w in ["available", "stock", "pharmacy", "drug", "medicine", "medication"]):
-            if "pharmacy" in allowed_tables:
-                # Try to extract drug name
-                drug_match = re.search(r"(?:is|check|find)\s+(\w+(?:\s+\w+)?)\s+(?:available|in stock)", q)
-                if drug_match:
-                    drug_name = drug_match.group(1)
-                    return (
-                        f"SELECT drug_name, generic_name, quantity_in_stock, unit, expiry_date, is_available "
-                        f"FROM pharmacy WHERE drug_name ILIKE '%{drug_name}%' "
-                        f"AND quantity_in_stock > 0 AND expiry_date > CURRENT_DATE LIMIT 10",
-                        f"Checking availability of {drug_name} in pharmacy",
-                    )
-                return (
-                    "SELECT drug_name, generic_name, quantity_in_stock, unit, expiry_date "
-                    "FROM pharmacy WHERE quantity_in_stock > 0 AND expiry_date > CURRENT_DATE "
-                    "ORDER BY drug_name LIMIT 50",
-                    "Listing all available drugs in pharmacy",
-                )
-
-        # Bed availability
-        if any(w in q for w in ["bed", "beds", "available bed", "free bed"]):
-            if "icubeds" in allowed_tables:
-                return (
-                    "SELECT bed_number, ward, status, ventilator_equipped, acuity_score "
-                    "FROM icubeds WHERE status = 'available' ORDER BY ward LIMIT 50",
-                    "Listing available ICU beds",
-                )
-
-        # Critical patients
-        if any(w in q for w in ["critical", "critical patient"]):
-            if "patients" in allowed_tables:
-                return (
-                    "SELECT full_name, mrn, department, primary_diagnosis, status, blood_pressure, oxygen_saturation "
-                    "FROM patients WHERE status = 'icu' OR oxygen_saturation < 92 ORDER BY oxygen_saturation LIMIT 50",
-                    "Listing critical patients",
-                )
-
-        # Lab results
-        if any(w in q for w in ["lab", "result", "test"]):
-            if "labresults" in allowed_tables:
-                return (
-                    "SELECT test_name, result_value, unit, reference_range_low, reference_range_high, is_critical, status "
-                    "FROM labresults WHERE is_critical = true ORDER BY resulted_at DESC LIMIT 50",
-                    "Listing critical lab results",
-                )
-
-        # ER wait time
-        if any(w in q for w in ["wait", "er", "emergency"]):
-            if "er" in allowed_tables:
-                return (
-                    "SELECT AVG(wait_time_minutes) as avg_wait, MAX(wait_time_minutes) as max_wait, "
-                    "COUNT(*) as total_visits FROM er WHERE arrival_datetime > NOW() - INTERVAL '24 hours'",
-                    "Average ER wait time in the last 24 hours",
-                )
-
-        return None, "I couldn't understand that query. Please try rephrasing."
-
-    def _extract_tables(self, sql: str) -> list[str]:
-        """Extract table names referenced in a SQL query."""
-        known_tables = ["patients", "icubeds", "pharmacy", "labresults", "er", "billing", "radio", "beds"]
-        sql_upper = sql.upper()
-        found = []
-        for table in known_tables:
-            if table.upper() in sql_upper:
-                found.append(table)
-        return found
+    def _extract_table_names_from_sql(self, sql: str) -> list[str]:
+        """Extract table names from a SQL query using FROM and JOIN clauses."""
+        # Match: FROM table_name, JOIN table_name
+        pattern = r"\b(?:FROM|JOIN)\s+[\"']?(\w+)[\"']?"
+        matches = re.findall(pattern, sql, re.IGNORECASE)
+        # Exclude SQL keywords that might match
+        sql_keywords = {"where", "select", "on", "and", "or", "not", "null", "true", "false"}
+        return [m.lower() for m in matches if m.lower() not in sql_keywords]
 
     def _execute_query(self, sql: str) -> tuple[list[dict], int]:
         """Execute a validated SELECT query against Supabase."""
         from app.services.supabase_client import get_supabase
         sb = get_supabase()
 
-        # Use Supabase's rpc for raw SQL execution
-        # Falls back to table-based queries for simple cases
+        # Try RPC first (supports complex queries)
         try:
             result = sb.rpc("execute_select_query", {"query_text": sql}).execute()
             data = result.data or []
             return data, len(data)
         except Exception:
-            # Fallback: parse simple SELECT * FROM table WHERE ... queries
-            return self._execute_simple_query(sql, sb)
+            pass
+
+        # Fallback: simple table query via Supabase client
+        return self._execute_simple_query(sql, sb)
 
     def _execute_simple_query(self, sql: str, sb) -> tuple[list[dict], int]:
         """
-        Execute simple table queries directly via Supabase client.
-        Handles: SELECT ... FROM <table> WHERE ... LIMIT ...
+        Fallback executor for simple SELECT ... FROM <table> queries.
+        Parses the SQL and uses the Supabase client directly.
         """
         sql_clean = sql.strip().rstrip(";")
 
-        # Extract table name
-        from_match = re.search(r"\bFROM\s+(\w+)", sql_clean, re.IGNORECASE)
+        from_match = re.search(r"\bFROM\s+[\"']?(\w+)[\"']?", sql_clean, re.IGNORECASE)
         if not from_match:
             raise ValueError("Could not extract table name from query")
 
         table = from_match.group(1).lower()
-        known_tables = ["patients", "icubeds", "pharmacy", "labresults", "er", "billing", "radio", "beds"]
-        if table not in known_tables:
-            raise ValueError(f"Unknown table: {table}")
 
-        # Extract LIMIT
+        # Verify table exists in department_tables (safety check)
+        from app.services.supabase_client import get_supabase
+        sb2 = get_supabase()
+        reg = sb2.table("department_tables").select("table_name").eq("table_name", table).execute()
+        if not reg.data:
+            raise ValueError(f"Table '{table}' is not registered in department_tables")
+
         limit = 50
         limit_match = re.search(r"\bLIMIT\s+(\d+)", sql_clean, re.IGNORECASE)
         if limit_match:
             limit = min(int(limit_match.group(1)), 100)
 
-        # Extract SELECT columns
         select_match = re.search(r"SELECT\s+(.*?)\s+FROM", sql_clean, re.IGNORECASE | re.DOTALL)
         columns = "*"
         if select_match:
             cols = select_match.group(1).strip()
-            if cols != "*" and "(" not in cols:  # Skip aggregates for simple path
+            if cols != "*" and "(" not in cols:
                 columns = cols
 
-        # Build query
         query = sb.table(table).select(columns)
 
-        # Extract simple WHERE conditions (basic equality only for safety)
-        where_match = re.search(r"\bWHERE\s+(.*?)(?:\bORDER\b|\bLIMIT\b|$)", sql_clean, re.IGNORECASE | re.DOTALL)
+        where_match = re.search(
+            r"\bWHERE\s+(.*?)(?:\bORDER\b|\bLIMIT\b|$)", sql_clean, re.IGNORECASE | re.DOTALL
+        )
         if where_match:
             where_clause = where_match.group(1).strip()
-            # Handle status = 'available' type conditions
             eq_matches = re.findall(r"(\w+)\s*=\s*'([^']+)'", where_clause)
             for col, val in eq_matches:
-                if col.lower() not in ["and", "or", "not"]:
+                if col.lower() not in {"and", "or", "not"}:
                     query = query.eq(col, val)
-            # Handle boolean conditions
             bool_matches = re.findall(r"(\w+)\s*=\s*(true|false)", where_clause, re.IGNORECASE)
             for col, val in bool_matches:
                 query = query.eq(col, val.lower() == "true")
@@ -468,12 +467,12 @@ class QueryAgent(BaseAgent):
 
         lines = [f"{explanation}\n\nFound {row_count} result(s):\n"]
 
-        # Show first 5 results in a readable format
         for i, row in enumerate(results[:5], 1):
-            row_lines = []
-            for k, v in row.items():
-                if v is not None and v != "" and v is not False:
-                    row_lines.append(f"  {k}: {v}")
+            row_lines = [
+                f"  {k}: {v}"
+                for k, v in row.items()
+                if v is not None and v != "" and v is not False
+            ]
             lines.append(f"[{i}]\n" + "\n".join(row_lines))
 
         if row_count > 5:
