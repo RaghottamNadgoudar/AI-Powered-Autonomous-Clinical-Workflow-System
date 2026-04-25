@@ -251,6 +251,49 @@ class ICUAgent(BaseAgent):
             logger.error(f"ICU ward breakdown query failed: {e}")
             return self._error(f"Failed to retrieve ward breakdown: {str(e)}")
 
+    # ── DB Query: Ventilator Status ───────────────────────────────────────────
+
+    def _get_ventilator_status(self) -> dict:
+        """
+        Derive ventilator stats from icubeds columns:
+          ventilator_equipped — bed has a ventilator attached
+          ventilator_required — patient on this bed needs a ventilator
+        'In use' = equipped bed that is currently occupied.
+        """
+        try:
+            sb = self._db()
+            res = sb.table(ICU_TABLE).select(
+                f"{ICU_STATUS_COL},ventilator_equipped,ventilator_required"
+            ).execute()
+            rows = res.data or []
+
+            equipped   = sum(1 for r in rows if r.get("ventilator_equipped"))
+            required   = sum(1 for r in rows if r.get("ventilator_required"))
+            in_use     = sum(1 for r in rows
+                            if r.get("ventilator_equipped") and r[ICU_STATUS_COL] == "occupied")
+            available  = equipped - in_use
+
+            result = {
+                "ventilators": {
+                    "beds_with_ventilator": equipped,
+                    "currently_in_use": in_use,
+                    "available": available,
+                    "patients_requiring_ventilator": required,
+                }
+            }
+            msg = f"{available} ventilator-equipped bed(s) available (of {equipped} total)"
+            if available == 0:
+                return self._alert(
+                    result,
+                    ["WARNING: All ventilator-equipped beds are occupied."],
+                    msg,
+                )
+            return self._success(result, msg)
+
+        except Exception as e:
+            logger.error(f"ICU ventilator query failed: {e}")
+            return self._error(f"Failed to retrieve ventilator data: {str(e)}")
+
 
 # Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()
