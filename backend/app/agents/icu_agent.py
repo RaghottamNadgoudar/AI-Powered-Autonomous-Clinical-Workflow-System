@@ -219,5 +219,38 @@ class ICUAgent(BaseAgent):
             return self._error(f"Failed to retrieve ICU bed data: {str(e)}")
 
 
+    # ── DB Query: Ward Breakdown ──────────────────────────────────────────────
+
+    def _get_ward_breakdown(self, ward_filter: Optional[str] = None) -> dict:
+        """
+        Return bed counts grouped by ward.
+        Optional ward_filter narrows to a specific ward (case-insensitive).
+        """
+        try:
+            sb = self._db()
+            query = sb.table(ICU_TABLE).select(f"ward,{ICU_STATUS_COL}")
+            if ward_filter:
+                query = query.ilike("ward", f"%{ward_filter}%")
+            res = query.execute()
+            rows = res.data or []
+
+            breakdown: dict = {}
+            for row in rows:
+                ward = row.get("ward") or "Unknown"
+                status = row.get(ICU_STATUS_COL, "unknown")
+                if ward not in breakdown:
+                    breakdown[ward] = {"available": 0, "occupied": 0, "maintenance": 0, "total": 0}
+                breakdown[ward][status] = breakdown[ward].get(status, 0) + 1
+                breakdown[ward]["total"] += 1
+
+            return self._success(
+                {"ward_breakdown": breakdown, "wards_count": len(breakdown)},
+                f"ICU bed breakdown across {len(breakdown)} ward(s)",
+            )
+        except Exception as e:
+            logger.error(f"ICU ward breakdown query failed: {e}")
+            return self._error(f"Failed to retrieve ward breakdown: {str(e)}")
+
+
 # Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()
