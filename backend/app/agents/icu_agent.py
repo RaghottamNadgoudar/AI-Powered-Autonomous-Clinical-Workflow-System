@@ -477,5 +477,72 @@ class ICUAgent(BaseAgent):
             return self._error(f"Failed to run escalation check: {str(e)}")
 
 
+    # ── DB Query: General ICU Status Overview ─────────────────────────────────
+
+    def _get_general_status(self) -> dict:
+        """
+        Default ICU overview — single Supabase query returning:
+          beds:        total / available / occupied / maintenance / utilization_pct
+          ventilators: total_equipped / in_use / available
+          wards:       list of distinct ward names
+          alerts:      escalation and ventilator warnings if thresholds breached
+        """
+        try:
+            sb = self._db()
+            res = sb.table(ICU_TABLE).select(
+                f"{ICU_STATUS_COL},ventilator_equipped,ventilator_required,ward"
+            ).execute()
+            rows = res.data or []
+
+            total       = len(rows)
+            available   = sum(1 for r in rows if r[ICU_STATUS_COL] == "available")
+            occupied    = sum(1 for r in rows if r[ICU_STATUS_COL] == "occupied")
+            maintenance = sum(1 for r in rows if r[ICU_STATUS_COL] == "maintenance")
+            utilization = round((occupied / total) * 100, 1) if total else 0
+
+            v_equipped  = sum(1 for r in rows if r.get("ventilator_equipped"))
+            v_in_use    = sum(1 for r in rows
+                             if r.get("ventilator_equipped") and r[ICU_STATUS_COL] == "occupied")
+            wards       = sorted({r["ward"] for r in rows if r.get("ward")})
+
+            result = {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "beds": {
+                    "total": total,
+                    "available": available,
+                    "occupied": occupied,
+                    "maintenance": maintenance,
+                    "utilization_pct": utilization,
+                },
+                "ventilators": {
+                    "total_equipped": v_equipped,
+                    "in_use": v_in_use,
+                    "available": v_equipped - v_in_use,
+                },
+                "wards": wards,
+                "critical_threshold_reached": utilization >= ICU_ESCALATION_THRESHOLD * 100,
+            }
+            msg = (
+                f"ICU Status: {available} bed(s) available | "
+                f"{utilization}% occupied | "
+                f"{v_equipped - v_in_use} ventilator(s) free"
+            )
+            alerts = []
+            if utilization >= ICU_ESCALATION_THRESHOLD * 100:
+                alerts.append(
+                    f"CRITICAL: ICU at {utilization}% "
+                    f"(threshold {int(ICU_ESCALATION_THRESHOLD * 100)}%). CMO required."
+                )
+            if v_equipped - v_in_use == 0:
+                alerts.append("WARNING: All ventilator-equipped beds are occupied.")
+            if alerts:
+                return self._alert(result, alerts, msg)
+            return self._success(result, msg)
+
+        except Exception as e:
+            logger.error(f"ICU general status query failed: {e}")
+            return self._error(f"Failed to retrieve ICU status: {str(e)}")
+
+
 # Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()
