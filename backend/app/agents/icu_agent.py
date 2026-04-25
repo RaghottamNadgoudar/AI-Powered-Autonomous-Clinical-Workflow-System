@@ -388,5 +388,38 @@ class ICUAgent(BaseAgent):
             return self._error(f"Failed to allocate ICU bed: {str(e)}")
 
 
+    # ── DB Query: Transfer Candidates ─────────────────────────────────────────
+
+    def _get_transfer_candidates(self) -> dict:
+        """
+        Identify occupied beds with low acuity (score ≤ 4) as step-down candidates.
+        These patients may be safely transferred to free up ICU capacity.
+        """
+        try:
+            sb = self._db()
+            res = (
+                sb.table(ICU_TABLE)
+                .select(
+                    "bed_id,ward,patient_id,acuity_score,"
+                    "attending_doctor,admission_datetime"
+                )
+                .eq(ICU_STATUS_COL, "occupied")
+                .lte("acuity_score", 4)
+                .order("acuity_score", desc=False)
+                .execute()
+            )
+            rows = res.data or []
+            for row in rows:
+                row["transfer_recommendation"] = "Step-down unit"
+
+            return self._success(
+                {"candidates": rows, "count": len(rows)},
+                f"{len(rows)} patient(s) identified as step-down transfer candidates (acuity ≤ 4)",
+            )
+        except Exception as e:
+            logger.error(f"ICU transfer candidates query failed: {e}")
+            return self._error(f"Failed to retrieve transfer candidates: {str(e)}")
+
+
 # Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()
