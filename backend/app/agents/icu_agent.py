@@ -421,5 +421,61 @@ class ICUAgent(BaseAgent):
             return self._error(f"Failed to retrieve transfer candidates: {str(e)}")
 
 
+    # ── DB Query: Escalation Check ────────────────────────────────────────────
+
+    def _check_escalation(self) -> dict:
+        """
+        Compute ICU utilization % from the live DB.
+        Fires a structured CMO escalation alert if occupancy >= 85%.
+        Also surfaces transfer candidates when threshold is crossed.
+        """
+        try:
+            sb = self._db()
+            res = sb.table(ICU_TABLE).select(ICU_STATUS_COL).execute()
+            rows = res.data or []
+
+            total = len(rows)
+            occupied = sum(1 for r in rows if r[ICU_STATUS_COL] == "occupied")
+            utilization = round((occupied / total) * 100, 1) if total else 0
+            threshold_reached = utilization >= ICU_ESCALATION_THRESHOLD * 100
+
+            candidates = []
+            if threshold_reached:
+                transfer_res = self._get_transfer_candidates()
+                candidates = transfer_res.get("result", {}).get("candidates", [])
+
+            result = {
+                "triggered_at": datetime.now(timezone.utc).isoformat(),
+                "utilization_pct": utilization,
+                "threshold_pct": int(ICU_ESCALATION_THRESHOLD * 100),
+                "threshold_reached": threshold_reached,
+                "occupied": occupied,
+                "total": total,
+                "transfer_candidates_count": len(candidates),
+                "recommended_actions": [
+                    "Notify CMO immediately",
+                    "Review stable patients for step-down transfer",
+                    "Alert Surgery to pause elective procedures",
+                    "Activate overflow protocol for post-op patients",
+                ] if threshold_reached else [],
+            }
+            msg = f"ICU utilization at {utilization}%"
+            if threshold_reached:
+                return self._alert(
+                    result,
+                    [
+                        f"ESCALATION: ICU at {utilization}% "
+                        f"(threshold {int(ICU_ESCALATION_THRESHOLD * 100)}%)",
+                        "CMO notification required",
+                    ],
+                    msg,
+                )
+            return self._success(result, f"{msg} — within normal range")
+
+        except Exception as e:
+            logger.error(f"ICU escalation check failed: {e}")
+            return self._error(f"Failed to run escalation check: {str(e)}")
+
+
 # Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()
