@@ -343,5 +343,50 @@ class ICUAgent(BaseAgent):
             return self._error(f"Failed to retrieve acuity report: {str(e)}")
 
 
+    # ── DB Write: Allocate Bed ────────────────────────────────────────────────
+
+    def _allocate_bed(self, context: dict, priority: str) -> dict:
+        """
+        Find the first available ICU bed and mark it as occupied.
+        Updates icubeds: status → occupied, patient_id, admission_datetime.
+        Falls back to suggesting transfer candidates if no beds are free.
+        """
+        try:
+            sb = self._db()
+            res = (
+                sb.table(ICU_TABLE)
+                .select("bed_id,bed_number,ward")
+                .eq(ICU_STATUS_COL, "available")
+                .limit(1)
+                .execute()
+            )
+            if not res.data:
+                candidates = self._get_transfer_candidates()
+                return self._alert(
+                    {"available_beds": 0,
+                     "transfer_candidates": candidates.get("result", {}).get("candidates", [])},
+                    ["No ICU beds available. Transfer candidates identified."],
+                    "No ICU beds available",
+                )
+            bed = res.data[0]
+            patient_id = context.get("patient_id") or f"PT-{datetime.now().strftime('%H%M%S')}"
+            sb.table(ICU_TABLE).update({
+                ICU_STATUS_COL: "occupied",
+                "patient_id": patient_id,
+                "admission_datetime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }).eq("bed_id", bed["bed_id"]).execute()
+
+            return self._success(
+                {"bed_assigned": bed["bed_id"],
+                 "bed_number": bed["bed_number"],
+                 "ward": bed["ward"],
+                 "patient_id": patient_id},
+                f"Bed {bed['bed_id']} ({bed['ward']}) allocated to patient {patient_id}",
+            )
+        except Exception as e:
+            logger.error(f"ICU bed allocation failed: {e}")
+            return self._error(f"Failed to allocate ICU bed: {str(e)}")
+
+
 # Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()
