@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTheme } from "next-themes";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
@@ -24,6 +25,7 @@ export function AppHeader() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const { setMobileNavOpen } = useUIStore();
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -107,23 +109,25 @@ export function AppHeader() {
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => router.push("/settings/profile")}><User className="mr-2 h-4 w-4" />Profile</DropdownMenuItem>
-            <ChangePasswordModal
-              trigger={
-                <DropdownMenuItem
-                  id="change-password-trigger"
-                  onSelect={(e) => e.preventDefault()}
-                >
-                  <KeyRound className="mr-2 h-4 w-4" />
-                  Change Password
-                </DropdownMenuItem>
-              }
-            />
+            <DropdownMenuItem
+              id="change-password-trigger"
+              onClick={() => setChangePasswordOpen(true)}
+            >
+              <KeyRound className="mr-2 h-4 w-4" />
+              Change Password
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive" onClick={handleLogout}>
               <LogOut className="mr-2 h-4 w-4" />Sign Out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {/* Change Password Modal — rendered outside DropdownMenu to avoid Radix focus conflicts */}
+        <ChangePasswordModal
+          open={changePasswordOpen}
+          onOpenChange={setChangePasswordOpen}
+        />
       </div>
     </header>
   );

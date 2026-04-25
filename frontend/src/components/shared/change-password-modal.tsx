@@ -17,8 +17,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { KeyRound, Eye, EyeOff, CheckCircle2, Loader2 } from "lucide-react";
 
 interface ChangePasswordModalProps {
-  /** The element that triggers the dialog (e.g. a DropdownMenuItem or Button). */
-  trigger: React.ReactNode;
+  /** Uncontrolled mode: wrap this element in DialogTrigger (use for standalone buttons). */
+  trigger?: React.ReactNode;
+  /** Controlled mode: control open state externally (use inside DropdownMenu). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 interface FormState {
@@ -33,8 +36,15 @@ const INITIAL: FormState = {
   confirm_password: "",
 };
 
-export function ChangePasswordModal({ trigger }: ChangePasswordModalProps) {
-  const [open, setOpen] = useState(false);
+export function ChangePasswordModal({ trigger, open: controlledOpen, onOpenChange: controlledOnOpenChange }: ChangePasswordModalProps) {
+  const [internalOpen, setInternalOpen] = useState(false);
+
+  // Support both controlled (from parent) and uncontrolled (via trigger) modes
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (val: boolean) => {
+    if (controlledOnOpenChange) controlledOnOpenChange(val);
+    else setInternalOpen(val);
+  };
   const [form, setForm] = useState<FormState>(INITIAL);
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
@@ -112,7 +122,7 @@ export function ChangePasswordModal({ trigger }: ChangePasswordModalProps) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
