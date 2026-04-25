@@ -464,7 +464,41 @@ class ClinicalOrchestrator:
         if any(p in query_lower for p in config_patterns):
             return "config"
 
-        # Query patterns: data availability, counts, status checks
+        # ── ICU patterns checked BEFORE generic "how many" query patterns ──────
+        # Specific "vacant/empty/free bed" phrases catch all bed-availability variants
+        icu_vacant_phrases = [
+            "vacant bed", "vacant beds", "empty bed", "empty beds",
+            "free bed", "free beds", "available bed", "available beds",
+        ]
+        if any(p in query_lower for p in icu_vacant_phrases):
+            return "icu"
+
+        # Broad ICU vocab + quantity/status qualifier
+        icu_subject_words = ["bed", "beds", "icu", "ventilator", "ventilators",
+                             "intensive care", "critical care", "capacity", "occupancy"]
+        icu_qualifier_words = ["vacant", "empty", "free", "available", "how many",
+                               "number of", "status", "capacity", "occupied", "utilization"]
+        if any(s in query_lower for s in icu_subject_words) and \
+           any(q in query_lower for q in icu_qualifier_words):
+            return "icu"
+
+        # ── HR patterns checked BEFORE generic "how many" query patterns ────────
+        hr_create_patterns = [
+            ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
+            ("add", "doctor"), ("add", "nurse"), ("add", "staff"),
+            ("hire", "doctor"), ("hire", "nurse"), ("hire", "staff"),
+            ("onboard", "doctor"), ("onboard", "nurse"), ("onboard", "staff"),
+            ("register", "doctor"), ("register", "nurse"), ("register", "staff"),
+        ]
+        for word1, word2 in hr_create_patterns:
+            if word1 in query_lower and word2 in query_lower:
+                return "hr"
+
+        if any(s in query_lower for s in ["nurse", "doctor", "staff"]) and \
+           any(q in query_lower for q in ["how many", "available", "number of", "count"]):
+            return "hr"
+
+        # ── Generic query / drug patterns (checked last for NL data queries) ────
         query_data_patterns = [
             "is available", "in stock", "how many", "show me", "list all",
             "find patient", "check availability", "what is the status",
@@ -474,47 +508,24 @@ class ClinicalOrchestrator:
         if any(p in query_lower for p in query_data_patterns):
             return "query"
 
-        # Drug availability specifically
         drug_keywords = ["paracetamol", "ibuprofen", "amoxicillin", "morphine", "insulin",
                          "vancomycin", "heparin", "fentanyl", "drug", "medicine", "medication"]
         if any(kw in query_lower for kw in drug_keywords) and any(
             q in query_lower for q in ["available", "stock", "check", "is there", "do we have"]
         ):
             return "query"
-        
-        # ICU patterns: bed availability, capacity queries
-        icu_patterns = [
-            "bed", "beds", "icu", "ventilator", "capacity", "occupancy"
-        ]
-        if any(p in query_lower for p in icu_patterns) and any(q in query_lower for q in ["available", "how many", "number of", "status", "capacity"]):
+
+        # ICU generic fallback (bare ICU keywords with no qualifier)
+        icu_bare_keywords = ["icu bed", "icu status", "icu overview",
+                             "ventilator status", "intensive care unit"]
+        if any(kw in query_lower for kw in icu_bare_keywords):
             return "icu"
-        
-        # HR patterns: creating/adding/hiring staff
-        hr_patterns = [
-            ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
-            ("add", "doctor"), ("add", "nurse"), ("add", "staff"),
-            ("hire", "doctor"), ("hire", "nurse"), ("hire", "staff"),
-            ("onboard", "doctor"), ("onboard", "nurse"), ("onboard", "staff"),
-            ("register", "doctor"), ("register", "nurse"), ("register", "staff"),
-        ]
-        for word1, word2 in hr_patterns:
-            if word1 in query_lower and word2 in query_lower:
-                return "hr"
-        
-        # HR patterns: staff availability queries
-        if any(staff in query_lower for staff in ["nurse", "doctor", "staff"]) and any(q in query_lower for q in ["how many", "available", "number of", "count"]):
-            return "hr"
-        
-        # ICU patterns: bed availability, ventilators, ICU status
-        icu_keywords = ["bed", "beds", "icu", "ventilator", "intensive care", "critical care", "occupancy"]
-        if any(kw in query_lower for kw in icu_keywords):
-            return "icu"
-        
-        # DB patterns: creating database agents
+
+        # DB patterns
         db_patterns = ["create agent", "new agent", "spawn agent", "create db", "new database"]
         if any(p in query_lower for p in db_patterns):
             return "db"
-        
+
         return None
 
     async def _dispatch_direct(
@@ -526,6 +537,7 @@ class ClinicalOrchestrator:
         """
         # RBAC check using Access Control Engine
         access_check = self._check_access(user, department, query)
+
         
         if not access_check["granted"]:
             # Log access denial
