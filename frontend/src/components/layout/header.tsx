@@ -12,9 +12,10 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
-import { Bell, Moon, Sun, Menu, LogOut, User, Bot } from "lucide-react";
+import { Bell, Moon, Sun, Menu, LogOut, User, Bot, KeyRound } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { MobileNav } from "./mobile-nav";
+import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 
 export function AppHeader() {
   const { theme, setTheme } = useTheme();
@@ -106,6 +107,17 @@ export function AppHeader() {
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => router.push("/settings/profile")}><User className="mr-2 h-4 w-4" />Profile</DropdownMenuItem>
+            <ChangePasswordModal
+              trigger={
+                <DropdownMenuItem
+                  id="change-password-trigger"
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  <KeyRound className="mr-2 h-4 w-4" />
+                  Change Password
+                </DropdownMenuItem>
+              }
+            />
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive" onClick={handleLogout}>
               <LogOut className="mr-2 h-4 w-4" />Sign Out

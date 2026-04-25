@@ -7,12 +7,13 @@ Zero-trust: every endpoint re-validates the JWT, no session state.
 from fastapi import APIRouter, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from datetime import timedelta
+from pydantic import BaseModel, Field as PydanticField
 
 import jwt
 
 from app.core.auth.jwt_handler import (
     verify_password, create_access_token, decode_token,
-    get_user_by_email, get_user_by_id,
+    get_user_by_email, get_user_by_id, hash_password,
 )
 from app.models.user import UserLogin, AuthResponse, UserPublic, TokenPayload
 from app.config import settings
@@ -21,6 +22,14 @@ from app.models.audit import AuditLogCreate, EventType
 
 router = APIRouter()
 security = HTTPBearer()
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = PydanticField(min_length=1)
+    new_password: str = PydanticField(min_length=8)
+    confirm_password: str = PydanticField(min_length=8)
+
+
 
 
 async def get_current_user(
@@ -140,3 +149,86 @@ async def verify_token(current_user: TokenPayload = Depends(get_current_user)):
         "role": current_user.role,
         "department": current_user.department,
     }
+
+
+@router.post("/auth/change-password")
+async def change_password(
+    body: ChangePasswordRequest,
+    current_user: TokenPayload = Depends(get_current_user),
+):
+    """
+    Change the authenticated user's password.
+
+    Flow:
+    1. Fetch user from DB and verify current_password with bcrypt.
+    2. Validate new_password == confirm_password and length >= 8.
+    3. Hash new_password with the same hash_password() (bcrypt) used at creation.
+    4. Update hashed_password in Supabase users table.
+    5. Write an audit log entry.
+    """
+    # 1. Fetch the full user record (we need the stored hash)
+    user = get_user_by_id(current_user.sub)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    # 2. Verify current password
+    if not verify_password(body.current_password, user.hashed_password):
+        await audit_logger.log(AuditLogCreate(
+            event_type=EventType.AUTH_EVENT,
+            action="Change password failed — wrong current password",
+            actor_id=current_user.sub,
+            actor_role=current_user.role.value,
+            department=current_user.department.value,
+            details={"email": current_user.email},
+        ))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    # 3. Confirm new passwords match
+    if body.new_password != body.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New passwords do not match.",
+        )
+
+    # 4. Prevent reuse of the same password
+    if verify_password(body.new_password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from the current password.",
+        )
+
+    # 5. Hash the new password using bcrypt (same as staff creation)
+    new_hash = hash_password(body.new_password)
+
+    # 6. Update in Supabase
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        res = (
+            sb.table("users")
+            .update({"hashed_password": new_hash})
+            .eq("id", current_user.sub)
+            .execute()
+        )
+        if not res.data:
+            raise RuntimeError("Supabase update returned no data.")
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to update password: {str(e)}",
+        )
+
+    # 7. Audit log
+    await audit_logger.log(AuditLogCreate(
+        event_type=EventType.AUTH_EVENT,
+        action="Password changed successfully",
+        actor_id=current_user.sub,
+        actor_role=current_user.role.value,
+        department=current_user.department.value,
+        details={"email": current_user.email},
+    ))
+
+    return {"message": "Password changed successfully."}
