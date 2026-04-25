@@ -77,21 +77,30 @@ class ICUAgent(BaseAgent):
     def __init__(self):
         super().__init__(department="icu", name="ICU Operations Agent")
 
-    # ── handle() — wired in a later commit ───────────────────────────────────
+    # ── Core Request Handler ──────────────────────────────────────────────────
 
     def handle(self, task: dict) -> dict:
-        """Classify the query with DeepSeek-R1, then dispatch to the correct DB method."""
-        action = task.get("action", "")
-        context = task.get("context", {})
+        """
+        Entry point called by the orchestrator dispatcher.
+
+        Flow:
+          1. Extract action (NL query) from task dict
+          2. Call DeepSeek-R1 via _classify_intent() to get structured intent
+          3. Merge LLM context with orchestrator context
+          4. Dispatch to the matching DB query method
+          5. Return BaseAgent-standard response: {status, department, message, result, alerts}
+        """
+        action   = task.get("action", "")
+        context  = task.get("context", {})
         priority = task.get("priority", "medium")
 
         if not action:
             return self._get_general_status()
 
         intent_data = self._classify_intent(action)
-        intent = intent_data.get("intent", "general_status")
-        nl_context = intent_data.get("context", {})
-        merged_ctx = {**nl_context, **context}
+        intent      = intent_data.get("intent", "general_status")
+        nl_context  = intent_data.get("context", {})
+        merged_ctx  = {**nl_context, **context}
 
         dispatch_map = {
             "bed_availability":    lambda: self._get_bed_availability(),
@@ -105,6 +114,7 @@ class ICUAgent(BaseAgent):
         }
 
         handler = dispatch_map.get(intent, dispatch_map["general_status"])
+        logger.info(f"ICU Agent dispatch: intent={intent!r} action={action[:60]!r}")
         return handler()
 
     # ── Supabase client helper ────────────────────────────────────────────────
