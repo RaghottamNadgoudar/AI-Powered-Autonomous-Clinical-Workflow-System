@@ -172,6 +172,52 @@ class ICUAgent(BaseAgent):
             return {"intent": "bed_availability", "context": {}}
         return {"intent": "general_status", "context": {}}
 
+    # ── DB Query: Bed Availability ────────────────────────────────────────────
+
+    def _get_bed_availability(self) -> dict:
+        """
+        Query icubeds table and return counts by status.
+        Triggers escalation alert if occupancy >= 85%.
+        """
+        try:
+            sb = self._db()
+            res = sb.table(ICU_TABLE).select(ICU_STATUS_COL).execute()
+            rows = res.data or []
+
+            total = len(rows)
+            available = sum(1 for r in rows if r[ICU_STATUS_COL] == "available")
+            occupied  = sum(1 for r in rows if r[ICU_STATUS_COL] == "occupied")
+            maintenance = sum(1 for r in rows if r[ICU_STATUS_COL] == "maintenance")
+            utilization = round((occupied / total) * 100, 1) if total else 0
+
+            result = {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "beds": {
+                    "total": total,
+                    "available": available,
+                    "occupied": occupied,
+                    "maintenance": maintenance,
+                    "utilization_pct": utilization,
+                },
+            }
+            msg = (
+                f"{available} ICU bed(s) available out of {total} total "
+                f"({utilization}% occupied)"
+            )
+            if utilization >= ICU_ESCALATION_THRESHOLD * 100:
+                return self._alert(
+                    result,
+                    [f"CRITICAL: ICU at {utilization}% occupancy "
+                     f"(threshold {int(ICU_ESCALATION_THRESHOLD * 100)}%). "
+                     "CMO notification required."],
+                    msg,
+                )
+            return self._success(result, msg)
+
+        except Exception as e:
+            logger.error(f"ICU bed availability query failed: {e}")
+            return self._error(f"Failed to retrieve ICU bed data: {str(e)}")
+
 
 # Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()
