@@ -294,6 +294,54 @@ class ICUAgent(BaseAgent):
             logger.error(f"ICU ventilator query failed: {e}")
             return self._error(f"Failed to retrieve ventilator data: {str(e)}")
 
+    # ── DB Query: Patient Acuity Report ──────────────────────────────────────
+
+    def _get_acuity_report(self) -> dict:
+        """
+        Return occupied beds sorted by acuity_score DESC (most critical first).
+        Acuity scale: 8-10 = critical, 6-7 = high, 4-5 = medium, 1-3 = low.
+        """
+        try:
+            sb = self._db()
+            res = (
+                sb.table(ICU_TABLE)
+                .select(
+                    "bed_id,ward,patient_id,acuity_score,"
+                    "attending_doctor,attending_nurse,admission_datetime"
+                )
+                .eq(ICU_STATUS_COL, "occupied")
+                .order("acuity_score", desc=True)
+                .limit(20)
+                .execute()
+            )
+            rows = res.data or []
+
+            for row in rows:
+                score = row.get("acuity_score") or 0
+                if score >= 8:
+                    row["risk_level"] = "critical"
+                elif score >= 6:
+                    row["risk_level"] = "high"
+                elif score >= 4:
+                    row["risk_level"] = "medium"
+                else:
+                    row["risk_level"] = "low"
+
+            critical_count = sum(1 for r in rows if r.get("risk_level") == "critical")
+            result = {"patients": rows, "count": len(rows), "critical_count": critical_count}
+            msg = f"ICU acuity report: {len(rows)} patients, {critical_count} critical"
+            if critical_count:
+                return self._alert(
+                    result,
+                    [f"{critical_count} patient(s) at CRITICAL acuity — immediate review required."],
+                    msg,
+                )
+            return self._success(result, msg)
+
+        except Exception as e:
+            logger.error(f"ICU acuity report query failed: {e}")
+            return self._error(f"Failed to retrieve acuity report: {str(e)}")
+
 
 # Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()
