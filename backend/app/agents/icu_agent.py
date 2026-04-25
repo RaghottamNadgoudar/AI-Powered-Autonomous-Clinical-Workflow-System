@@ -114,6 +114,64 @@ class ICUAgent(BaseAgent):
         from app.services.supabase_client import get_supabase
         return get_supabase()
 
+    # ── DeepSeek-R1 Intent Classifier ────────────────────────────────────────
+
+    def _classify_intent(self, query: str) -> dict:
+        """
+        Call DeepSeek-R1 to classify the user's NL query into a structured intent.
+        Falls back to keyword matching if the LLM call fails.
+        """
+        try:
+            client = openai.OpenAI(
+                api_key=settings.high_reasoning_api_key,
+                base_url=settings.openrouter_base_url,
+            )
+            response = client.chat.completions.create(
+                model=settings.high_reasoning_model,
+                messages=[
+                    {"role": "system", "content": INTENT_SYSTEM_PROMPT},
+                    {"role": "user", "content": query},
+                ],
+                max_tokens=200,
+                temperature=0.0,
+            )
+            raw = response.choices[0].message.content.strip()
+            # Strip DeepSeek <think>...</think> reasoning tags
+            raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
+            # Strip markdown code fences
+            if "```json" in raw:
+                raw = raw.split("```json")[1].split("```")[0].strip()
+            elif "```" in raw:
+                raw = raw.split("```")[1].split("```")[0].strip()
+            json_match = re.search(r"\{.*\}", raw, re.DOTALL)
+            if json_match:
+                return json.loads(json_match.group())
+        except Exception as e:
+            logger.warning(f"ICU intent classification failed: {e}")
+        return self._fallback_intent(query)
+
+    def _fallback_intent(self, query: str) -> dict:
+        """
+        Keyword-based intent classification used when the DeepSeek-R1 call fails.
+        Mirrors the same intent set so the dispatch_map always resolves.
+        """
+        q = query.lower()
+        if any(kw in q for kw in ["ventilator", "vent", "breathing", "intubat"]):
+            return {"intent": "ventilator_status", "context": {}}
+        if any(kw in q for kw in ["ward", "nicu", "sicu", "picu", "micu", "icu-b"]):
+            return {"intent": "ward_breakdown", "context": {}}
+        if any(kw in q for kw in ["acuity", "severity", "critical patient", "score"]):
+            return {"intent": "acuity_report", "context": {}}
+        if any(kw in q for kw in ["admit", "allocate", "assign bed", "book bed"]):
+            return {"intent": "allocate_bed", "context": {}}
+        if any(kw in q for kw in ["transfer", "step-down", "discharge candidate", "move out"]):
+            return {"intent": "transfer_candidates", "context": {}}
+        if any(kw in q for kw in ["utilization", "threshold", "escalat", "capacity alert"]):
+            return {"intent": "escalation_check", "context": {}}
+        if any(kw in q for kw in ["vacant", "available", "empty", "free", "how many bed", "number of bed"]):
+            return {"intent": "bed_availability", "context": {}}
+        return {"intent": "general_status", "context": {}}
+
 
 # Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()
