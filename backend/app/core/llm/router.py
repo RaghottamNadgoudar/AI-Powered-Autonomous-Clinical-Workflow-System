@@ -142,6 +142,7 @@ class IntentRouter:
         messages: Optional[list[dict]] = None,
         force_tier: Optional[str] = None,
         system_prompt: Optional[str] = None,
+        use_structured_output: bool = False,
     ) -> LLMResponse:
         """
         Route a query to the appropriate model and get a response.
@@ -150,6 +151,8 @@ class IntentRouter:
             query: The user's input text.
             messages: Optional conversation history.
             force_tier: Force a specific tier ('high_reasoning' or 'low_reasoning').
+            system_prompt: Optional custom system prompt.
+            use_structured_output: If True, enforce JSON schema for structured output (DeepSeek R1 only).
         
         Returns:
             LLMResponse from the selected model.
@@ -175,6 +178,7 @@ class IntentRouter:
         response = await client.chat(
             messages=chat_messages,
             system_prompt=system_prompt or client.get_system_prompt(),
+            use_structured_output=use_structured_output,
         )
 
         return response
