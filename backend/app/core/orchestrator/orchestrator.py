@@ -215,6 +215,44 @@ class ClinicalOrchestrator:
             "reason": decision.reason or "Access granted"
         }
 
+    async def _decompose_with_iterative_routing(
+        self, query: str, user: TokenPayload
+    ) -> dict:
+        """
+        Use iterative routing with multi-stage validation (production mode).
+        This provides the highest accuracy with self-consistency checking.
+        """
+        try:
+            from app.core.orchestrator.iterative_router import iterative_router
+            
+            logger.info(f"Using iterative routing for query: {query[:50]}")
+            
+            result = await iterative_router.route_with_validation(
+                query=query,
+                user=user,
+                enable_self_consistency=True,
+                num_samples=3,
+            )
+            
+            # Extract routing decision
+            plan = {
+                "department": result.get("department", user.department.value),
+                "action": result.get("action", query),
+                "priority": result.get("priority", "medium"),
+                "requires_escalation": result.get("requires_escalation", False),
+                "escalation_reason": result.get("escalation_reason"),
+                "context": result.get("context", {}),
+                "plan_summary": result.get("plan_summary", f"Processing: {query[:50]}"),
+                "confidence": result.get("confidence", 0.8),
+                "routing_metadata": result.get("routing_metadata", {}),
+            }
+            
+            return plan
+            
+        except Exception as e:
+            logger.error(f"Iterative routing failed: {e}, falling back to standard routing")
+            return await self._decompose_with_deepseek(query, user)
+
     async def _decompose_with_deepseek(
         self, query: str, user: TokenPayload
     ) -> dict:
@@ -289,6 +327,7 @@ class ClinicalOrchestrator:
         user: TokenPayload,
         force_complex: bool = False,
         first_session: bool = False,
+        use_iterative_routing: bool = True,
     ) -> dict:
         """
         Main entry point — process a clinical workflow request.
@@ -298,6 +337,7 @@ class ClinicalOrchestrator:
             user: JWT payload with role and department context.
             force_complex: Force DeepSeek-R1 path even for simple queries.
             first_session: If True, prepend a personalized greeting.
+            use_iterative_routing: If True, use multi-stage validation (production mode).
         """
         # Personalized greeting on first session init
         greeting = None
@@ -311,8 +351,7 @@ class ClinicalOrchestrator:
                 + "How can I assist you today?"
             )
 
-        # OPTIMIZATION: Check for obvious HR/DB patterns BEFORE calling DeepSeek-R1
-        # This skips the expensive LLM call for common staff creation queries
+        # OPTIMIZATION: Check for obvious patterns BEFORE calling DeepSeek-R1
         early_route = self._check_early_routing(query)
         if early_route:
             logger.info(f"Early routing: detected {early_route} pattern, skipping LLM classification")
@@ -347,8 +386,13 @@ class ClinicalOrchestrator:
                 result["greeting"] = greeting
             return result
 
-        # Step 3: Complex path — DeepSeek-R1 decomposes the task
-        plan = await self._decompose_with_deepseek(query, user)
+        # Step 3: Complex path — Use iterative routing or standard routing
+        if use_iterative_routing:
+            # Production mode: Multi-stage validation
+            plan = await self._decompose_with_iterative_routing(query, user)
+        else:
+            # Standard mode: Single DeepSeek-R1 call
+            plan = await self._decompose_with_deepseek(query, user)
 
         target_dept = plan.get("department", user.department.value)
         action = plan.get("action", query)
@@ -399,9 +443,7 @@ class ClinicalOrchestrator:
         agent_result = dispatch(target_dept, task_payload)
 
         # If the agent returned a conversation status, bubble it up to the frontend
-        # Check both direct conversation status and nested session_id patterns
         if isinstance(agent_result, dict):
-            # Direct conversation status
             if agent_result.get("status") == "conversation":
                 return {
                     "status": "conversation",
@@ -411,7 +453,6 @@ class ClinicalOrchestrator:
                     "department": target_dept,
                     "agent_result": agent_result,
                 }
-            # Nested session_id in result (HR agent pattern)
             elif agent_result.get("result", {}).get("session_id"):
                 return {
                     "status": "conversation",
