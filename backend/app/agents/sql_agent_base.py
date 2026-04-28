@@ -1,0 +1,234 @@
+"""
+SqlAgentBase — shared foundation for all LLM-powered departmental DB agents.
+
+Each department agent (ICU, ER, Pharmacy, Finance, Surgery, Lab, Radiology)
+inherits this class.  On first request the base class:
+  1. Fetches the exact column list for the department's table(s) from
+     information_schema.columns via Supabase.
+  2. Builds a concise schema string that is injected into the DeepSeek-R1 prompt.
+  3. Asks DeepSeek-R1 to write a valid PostgreSQL SELECT statement.
+  4. Executes that statement via the `exec_sql_read` RPC and returns the rows.
+
+Safety:
+  • The RPC itself rejects anything that is not a SELECT.
+  • max_rows caps result size to prevent runaway result sets.
+"""
+
+import json
+import logging
+import re
+from typing import Optional
+
+import openai
+
+from app.agents.base_agent import BaseAgent
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+MAX_ROWS = 100  # safety cap on rows returned
+
+# ---------------------------------------------------------------------------
+# System prompt template injected into every SQL generation call
+# ---------------------------------------------------------------------------
+_SQL_GEN_SYSTEM = """You are a PostgreSQL expert assisting a hospital clinical workflow system.
+You will be given a natural-language question and the EXACT schema of one or more tables.
+Your job is to write a single valid PostgreSQL SELECT statement that answers the question.
+
+Rules:
+1. Output ONLY the raw SQL — no markdown fences, no explanation, no comments.
+2. Never use INSERT / UPDATE / DELETE / DROP / ALTER — only SELECT.
+3. Use only the column names listed in the schema.
+4. If the question cannot be answered with the given schema, return:
+   SELECT 'Unable to answer: insufficient schema data' AS message;
+5. Use LIMIT {max_rows} unless the user explicitly asks for all rows.
+6. Prefer COUNT(*) for "how many" questions.
+7. Use WHERE clauses when filtering is implied.
+8. For boolean columns, compare with TRUE/FALSE (not 1/0).
+""".format(max_rows=MAX_ROWS)
+
+
+class SqlAgentBase(BaseAgent):
+    """
+    Abstract base for LLM-driven departmental database agents.
+
+    Subclasses must set `self.tables` — a list of table names this agent owns.
+    Everything else (schema discovery, SQL generation, execution) is automatic.
+
+    Usage:
+        class ICUAgent(SqlAgentBase):
+            def __init__(self):
+                super().__init__(department="icu", name="ICU DB Agent", tables=["icubeds"])
+    """
+
+    def __init__(self, department: str, name: str, tables: list[str]):
+        super().__init__(department=department, name=name)
+        self.tables: list[str] = tables
+        self._schema_cache: Optional[str] = None  # lazily built on first use
+
+    # ── Public interface ──────────────────────────────────────────────────────
+
+    def handle(self, task: dict) -> dict:
+        """
+        Entry point from the orchestrator dispatcher.
+
+        Accepts `action` as the natural-language question and routes it through
+        the DeepSeek R1 SQL generation pipeline.
+        """
+        action = task.get("action", "").strip()
+        if not action:
+            return self._error("No query provided to the agent.")
+
+        return self._answer_with_sql(action)
+
+    # ── Core pipeline ─────────────────────────────────────────────────────────
+
+    def _answer_with_sql(self, question: str) -> dict:
+        """Full pipeline: schema → SQL gen → execute → format response."""
+        try:
+            schema = self._get_schema()
+            sql = self._generate_sql(question, schema)
+            rows = self._execute_sql(sql)
+            return self._format_response(question, sql, rows)
+        except Exception as e:
+            logger.error(f"[{self.department}] SQL pipeline error: {e}")
+            return self._error(f"Failed to process query: {str(e)}")
+
+    # ── Schema Discovery ──────────────────────────────────────────────────────
+
+    def _get_schema(self) -> str:
+        """Return (and cache) the schema string for this agent's tables."""
+        if self._schema_cache:
+            return self._schema_cache
+        self._schema_cache = self._fetch_schema()
+        return self._schema_cache
+
+    def _fetch_schema(self) -> str:
+        """
+        Query information_schema.columns via exec_sql_read to get exact column
+        definitions for all tables owned by this agent.
+        """
+        table_list = ", ".join(f"'{t}'" for t in self.tables)
+        sql = (
+            f"SELECT table_name, column_name, data_type "
+            f"FROM information_schema.columns "
+            f"WHERE table_name IN ({table_list}) AND table_schema = 'public' "
+            f"ORDER BY table_name, ordinal_position"
+        )
+        try:
+            sb = self._db()
+            res = sb.rpc("exec_sql_read", {"query": sql}).execute()
+            rows = res.data or []
+            if isinstance(rows, str):
+                rows = json.loads(rows)
+
+            # Build human-readable schema string
+            schema_lines = []
+            current_table = None
+            for row in rows:
+                tbl = row.get("table_name", "")
+                col = row.get("column_name", "")
+                dtype = row.get("data_type", "")
+                if tbl != current_table:
+                    schema_lines.append(f"\nTable: {tbl}")
+                    current_table = tbl
+                schema_lines.append(f"  - {col} ({dtype})")
+
+            if not schema_lines:
+                return f"Tables: {', '.join(self.tables)} (schema unavailable)"
+
+            return "\n".join(schema_lines)
+        except Exception as e:
+            logger.warning(f"[{self.department}] Schema fetch failed: {e}")
+            return f"Tables: {', '.join(self.tables)} (schema fetch failed: {e})"
+
+    # ── SQL Generation via DeepSeek R1 ────────────────────────────────────────
+
+    def _generate_sql(self, question: str, schema: str) -> str:
+        """
+        Call DeepSeek-R1 to translate a natural-language question into a
+        PostgreSQL SELECT statement given the table schema.
+        """
+        user_prompt = (
+            f"Schema:\n{schema}\n\n"
+            f"Question: {question}\n\n"
+            "Write the SQL SELECT statement:"
+        )
+        try:
+            client = openai.OpenAI(
+                api_key=settings.high_reasoning_api_key,
+                base_url=settings.openrouter_base_url,
+            )
+            response = client.chat.completions.create(
+                model=settings.high_reasoning_model,
+                messages=[
+                    {"role": "system", "content": _SQL_GEN_SYSTEM},
+                    {"role": "user",   "content": user_prompt},
+                ],
+                max_tokens=512,
+                temperature=0.0,
+            )
+            raw = response.choices[0].message.content.strip()
+
+            # Strip DeepSeek <think>...</think> reasoning blocks
+            raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
+
+            # Strip markdown code fences
+            raw = re.sub(r"```(?:sql)?", "", raw, flags=re.IGNORECASE).replace("```", "").strip()
+
+            # Grab first SELECT statement
+            match = re.search(r"(SELECT\b.*?)(?:;|$)", raw, re.DOTALL | re.IGNORECASE)
+            if match:
+                sql = match.group(1).strip()
+                # Ensure LIMIT is present for safety
+                if "limit" not in sql.lower():
+                    sql = sql + f" LIMIT {MAX_ROWS}"
+                return sql
+
+            logger.warning(f"[{self.department}] No SELECT found in LLM output: {raw[:200]}")
+            return f"SELECT 'No valid SQL generated' AS message LIMIT 1"
+
+        except Exception as e:
+            logger.error(f"[{self.department}] SQL generation failed: {e}")
+            return f"SELECT 'SQL generation failed: {str(e)[:80]}' AS message LIMIT 1"
+
+    # ── SQL Execution ─────────────────────────────────────────────────────────
+
+    def _execute_sql(self, sql: str) -> list[dict]:
+        """
+        Execute the generated SELECT via exec_sql_read RPC and return rows.
+        """
+        sb = self._db()
+        res = sb.rpc("exec_sql_read", {"query": sql}).execute()
+        data = res.data
+        if isinstance(data, str):
+            data = json.loads(data)
+        return data or []
+
+    # ── Response Formatting ───────────────────────────────────────────────────
+
+    def _format_response(self, question: str, sql: str, rows: list[dict]) -> dict:
+        """Convert raw rows into a standard agent response."""
+        count = len(rows)
+        # Produce a readable summary line
+        if count == 0:
+            message = f"No records found for: {question}"
+        elif count == 1 and "message" in rows[0]:
+            # Sentinel SELECT 'message text' AS message
+            message = str(rows[0]["message"])
+        else:
+            message = f"Found {count} record(s) for: {question}"
+
+        result = {
+            "rows": rows,
+            "count": count,
+            "sql_executed": sql,
+            "department": self.department,
+        }
+        return self._success(result, message)
+
+    # ── Supabase client ───────────────────────────────────────────────────────
+
+    def _db(self):
+        from app.services.supabase_client import get_supabase
+        return get_supabase()
