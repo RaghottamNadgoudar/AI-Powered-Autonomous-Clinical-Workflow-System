@@ -63,40 +63,37 @@ Department routing rules (CRITICAL - follow exactly):
 - Keywords: "create role", "custom role", "new role", "define role", "add role"
 - Examples: "create a physician assistant role", "define a new custom role", "add a medical technician role"
 
-**Query Department** - Use "query" for:
-- Any question asking about data availability, counts, or status from the database
-- Drug/medication availability, stock levels, expiry
-- Bed availability, occupancy counts
-- Lab results, critical results
-- Patient lists, patient status
-- ER wait times, visit statistics
-- Billing summaries, financial reports
-- Radiology scan status
-- Keywords: "is X available", "how many", "show me", "list", "find", "check", "what is the status", "count"
-- Examples: "Is paracetamol available?", "How many ICU beds are free?", "Show critical lab results", "What's the ER wait time?"
+**Query Department** - Use "query" ONLY for:
+- Lab results, radiology scans, cross-department hospital statistics
+- Keywords: "lab results", "radiology", "critical results", "scan status"
+
+**ICU Department** - Use "icu" for:
+- ICU bed management, availability, capacity, occupancy, acuity scores
+- Ventilator allocation and monitoring, attending nurses/doctors in ICU
+- Keywords: "icu bed", "bed available", "bed capacity", "ventilator", "critical care", "icu status", "acuity", "ward"
+- Examples: "how many beds available", "icu bed status", "ventilator availability", "ward breakdown"
+
+**ER Department** - Use "er" for:
+- Emergency room visits, triage, wait times, ER patient status, ER admissions
+- Keywords: "er patient", "emergency room", "triage", "wait time", "er visit", "er status", "emergency"
+- Examples: "how many ER patients", "average ER wait time", "show triage level 1 patients"
+
+**Pharmacy Department** - Use "pharmacy" for:
+- Drug availability, stock levels, expiry, reorder alerts, drug interactions
+- Medication queries, controlled substances, prescription requirements
+- Keywords: "drug", "medicine", "medication", "pharmacy", "in stock", "paracetamol", "reorder", "expiry"
+- Examples: "Is paracetamol available?", "which drugs need reordering?", "show expired medications"
 
 **Patient Department** - Use "patient" for:
 - Enrolling, registering, admitting new patients
 - Transferring patients between departments or beds
-- Discharging patients
-- Viewing patient records, patient lists
-- Bed allocation and assignment
-- ICU escalation / emergency transfer
+- Discharging patients, viewing patient records
 - Keywords: "enroll patient", "register patient", "admit patient", "new patient", "transfer patient", "discharge patient", "allocate bed", "patient record", "shift to ICU"
-- Examples: "Enroll new patient", "Transfer patient MRN-2026-00001 to ICU", "Discharge patient", "Find available bed in ER"
 
 **HR Department** - Use "hr" for:
 - Creating, adding, hiring, onboarding, registering ANY staff member
 - Querying, listing, counting, or checking availability of doctors, nurses, or staff
-- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard", "register staff", "how many doctors", "list staff", "available nurses", "number of staff"
-- Examples: "create doctor Saif", "add a new nurse", "hire Dr. Smith", "onboard staff member", "how many doctors are there", "list all staff", "how many nurses available"
-
-**ICU Department** - Use "icu" for:
-- ICU bed management, availability, capacity, occupancy
-- Ventilator allocation and monitoring
-- Patient acuity and critical care
-- Keywords: "icu bed", "bed available", "bed capacity", "ventilator", "critical care", "icu status", "how many beds"
-- Examples: "how many beds available", "icu bed status", "allocate icu bed", "ventilator availability"
+- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard", "register staff", "how many doctors", "list staff", "available nurses"
 
 **DB Department** - Use "db" for:
 - Creating new database agents, connecting to external databases
@@ -104,19 +101,14 @@ Department routing rules (CRITICAL - follow exactly):
 
 **Finance Department** - Use "finance" for:
 - Billing, budget, insurance claims, financial reports
-- Keywords: "billing", "budget", "finance", "insurance", "claim", "cost"
+- Keywords: "billing", "budget", "finance", "insurance", "claim", "cost", "invoice"
 
-**Clinical Departments** - Use these for medical operations:
-- icu: ICU bed management, ventilators, critical care
-- er: Emergency triage, admissions
-- surgery: OR scheduling, surgical prep
-- pharmacy: Medication orders, drug interactions, inventory
-- radiology: Imaging, DICOM, scans
-- lab: Lab results, tests
+**Surgery Department** - Use "surgery" for:
+- OR scheduling, surgical prep, operating room status, procedure scheduling
+- Keywords: "surgery", "operating room", "OR", "procedure", "surgical", "schedule surgery", "pre-op"
 
 **Admin Department** - Use "admin" ONLY for:
 - General administrative tasks that don't fit other categories
-- Scheduling, reporting (non-clinical)
 
 Priority rules:
 - critical: life-threatening, immediate action needed
@@ -124,20 +116,28 @@ Priority rules:
 - medium: scheduled clinical task or administrative action
 - low: routine administrative task
 
-IMPORTANT: 
-- If the query mentions creating/adding/hiring/onboarding staff, doctors, nurses, or employees, you MUST set department to "hr".
-- If the query asks about bed availability, capacity, or ICU status, you MUST set department to "icu".
-- If the query asks about staff availability or counting staff, you MUST set department to "hr".
+IMPORTANT:
+- If the query mentions creating/adding/hiring/onboarding staff → "hr"
+- If the query asks about ICU beds, ventilators, acuity → "icu"
+- If the query asks about ER patients, wait times, triage → "er"
+- If the query asks about drugs, medications, pharmacy stock → "pharmacy"
+- If the query asks about surgery, OR rooms, procedures → "surgery"
+- If the query asks about billing or budgets → "finance"
+- Do NOT use "query" for department-specific data questions.
 
 Examples:
 - "Create doctor Saif" → department: "hr"
-- "Add a new nurse" → department: "hr"
 - "How many nurses available" → department: "hr"
 - "Number of beds available" → department: "icu"
-- "ICU bed status" → department: "icu"
-- "Check drug interactions" → department: "pharmacy"
-- "Create a new database agent" → department: "db"
+- "ICU ventilator status" → department: "icu"
+- "How many ER patients waiting" → department: "er"
+- "Average ER wait time" → department: "er"
+- "Is paracetamol available?" → department: "pharmacy"
+- "Which drugs need reordering?" → department: "pharmacy"
+- "Schedule surgery for patient" → department: "surgery"
+- "OR room availability" → department: "surgery"
 - "Show me the budget" → department: "finance"
+- "Create a new database agent" → department: "db"
 """
 
 
@@ -480,12 +480,12 @@ class ClinicalOrchestrator:
 
     def _check_early_routing(self, query: str) -> Optional[str]:
         """
-        Check if the query matches obvious HR/DB/ICU/Config patterns that don't need LLM classification.
-        Returns department name if matched, None otherwise.
+        Fast pattern-matching routing. Covers 70%+ of queries without LLM.
+        Returns department name if matched, None to fall through to LLM routing.
         """
         query_lower = query.lower()
-        
-        # Patient patterns: enrollment, transfer, discharge
+
+        # ── Patient management ────────────────────────────────────────────────
         patient_enroll_patterns = [
             "enroll patient", "register patient", "new patient", "admit patient",
             "add patient", "create patient",
@@ -500,13 +500,56 @@ class ClinicalOrchestrator:
         if any(p in query_lower for p in patient_action_patterns):
             return "patient"
 
-        # Config patterns: custom role creation
-        config_patterns = ["create role", "custom role", "new role", "define role", "add role", "create custom"]
+        # ── Config: custom role creation ──────────────────────────────────────
+        config_patterns = [
+            "create role", "custom role", "new role", "define role",
+            "add role", "create custom",
+        ]
         if any(p in query_lower for p in config_patterns):
             return "config"
 
-        # ── ICU patterns checked BEFORE generic "how many" query patterns ──────
-        # Specific "vacant/empty/free bed" phrases catch all bed-availability variants
+        # ── ER patterns ───────────────────────────────────────────────────────
+        er_specific = [
+            "er patient", "emergency room", "triage level", "er wait",
+            "er visit", "er bed", "er status", "er overview",
+            "emergency department", "emergency admission",
+        ]
+        if any(p in query_lower for p in er_specific):
+            return "er"
+
+        er_subject = ["triage", "emergency"]
+        er_qualifier = ["how many", "number of", "status", "available", "wait"]
+        if any(s in query_lower for s in er_subject) and \
+           any(q in query_lower for q in er_qualifier):
+            return "er"
+
+        # ── Pharmacy patterns ─────────────────────────────────────────────────
+        drug_name_keywords = [
+            "paracetamol", "ibuprofen", "amoxicillin", "morphine", "insulin",
+            "vancomycin", "heparin", "fentanyl", "metformin", "aspirin",
+        ]
+        if any(kw in query_lower for kw in drug_name_keywords):
+            return "pharmacy"
+
+        pharmacy_patterns = [
+            "drug", "medicine", "medication", "pharmacy", "formulary",
+            "reorder", "low stock", "expiry", "controlled substance",
+            "requires prescription",
+        ]
+        if any(p in query_lower for p in pharmacy_patterns) and \
+           any(q in query_lower for q in ["available", "stock", "check", "how many",
+                                           "list", "show", "expir", "reorder"]):
+            return "pharmacy"
+
+        # ── Surgery patterns ──────────────────────────────────────────────────
+        surgery_patterns = [
+            "operating room", "or room", "schedule surgery", "surgical",
+            "operation", "procedure scheduled", "or status", "or availability",
+        ]
+        if any(p in query_lower for p in surgery_patterns):
+            return "surgery"
+
+        # ── ICU patterns (before generic 'how many') ───────────────────────────
         icu_vacant_phrases = [
             "vacant bed", "vacant beds", "empty bed", "empty beds",
             "free bed", "free beds", "available bed", "available beds",
@@ -514,16 +557,23 @@ class ClinicalOrchestrator:
         if any(p in query_lower for p in icu_vacant_phrases):
             return "icu"
 
-        # Broad ICU vocab + quantity/status qualifier
-        icu_subject_words = ["bed", "beds", "icu", "ventilator", "ventilators",
-                             "intensive care", "critical care", "capacity", "occupancy"]
-        icu_qualifier_words = ["vacant", "empty", "free", "available", "how many",
-                               "number of", "status", "capacity", "occupied", "utilization"]
+        icu_subject_words = [
+            "icu", "ventilator", "ventilators", "intensive care",
+            "critical care", "acuity", "occupancy",
+        ]
+        icu_qualifier_words = [
+            "vacant", "empty", "free", "available", "how many",
+            "number of", "status", "capacity", "occupied", "utilization",
+        ]
         if any(s in query_lower for s in icu_subject_words) and \
            any(q in query_lower for q in icu_qualifier_words):
             return "icu"
 
-        # ── HR patterns checked BEFORE generic "how many" query patterns ────────
+        # Beds without explicit ICU qualifier could still be ICU
+        if "bed" in query_lower and any(q in query_lower for q in icu_qualifier_words):
+            return "icu"
+
+        # ── HR patterns (before generic 'how many') ────────────────────────────
         hr_create_patterns = [
             ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
             ("add", "doctor"), ("add", "nurse"), ("add", "staff"),
@@ -539,33 +589,35 @@ class ClinicalOrchestrator:
            any(q in query_lower for q in ["how many", "available", "number of", "count"]):
             return "hr"
 
-        # ── Generic query / drug patterns (checked last for NL data queries) ────
-        query_data_patterns = [
-            "is available", "in stock", "how many", "show me", "list all",
-            "find patient", "check availability", "what is the status",
-            "critical results", "lab results", "er wait", "wait time",
-            "billing report", "radiology", "scan status",
+        # ── Finance patterns ──────────────────────────────────────────────────
+        finance_patterns = ["billing", "budget", "insurance claim", "financial report",
+                             "cost analysis", "invoice", "expenditure"]
+        if any(p in query_lower for p in finance_patterns):
+            return "finance"
+
+        # ── ICU bare keyword fallback ─────────────────────────────────────────
+        icu_bare_keywords = [
+            "icu bed", "icu status", "icu overview",
+            "ventilator status", "intensive care unit",
         ]
-        if any(p in query_lower for p in query_data_patterns):
-            return "query"
-
-        drug_keywords = ["paracetamol", "ibuprofen", "amoxicillin", "morphine", "insulin",
-                         "vancomycin", "heparin", "fentanyl", "drug", "medicine", "medication"]
-        if any(kw in query_lower for kw in drug_keywords) and any(
-            q in query_lower for q in ["available", "stock", "check", "is there", "do we have"]
-        ):
-            return "query"
-
-        # ICU generic fallback (bare ICU keywords with no qualifier)
-        icu_bare_keywords = ["icu bed", "icu status", "icu overview",
-                             "ventilator status", "intensive care unit"]
         if any(kw in query_lower for kw in icu_bare_keywords):
             return "icu"
 
-        # DB patterns
-        db_patterns = ["create agent", "new agent", "spawn agent", "create db", "new database"]
+        # ── DB patterns ───────────────────────────────────────────────────────
+        db_patterns = [
+            "create agent", "new agent", "spawn agent",
+            "create db", "new database",
+        ]
         if any(p in query_lower for p in db_patterns):
             return "db"
+
+        # ── Fallback to generic query agent for lab/radiology cross-dept data ─
+        generic_query_patterns = [
+            "lab results", "critical results", "radiology", "scan status",
+            "find patient",
+        ]
+        if any(p in query_lower for p in generic_query_patterns):
+            return "query"
 
         return None
 

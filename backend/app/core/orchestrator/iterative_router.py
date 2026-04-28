@@ -72,8 +72,15 @@ Think through your routing decision in <think> tags, then output ONLY valid JSON
 
 ROUTING RULES BY CLASSIFICATION:
 
-DATA_QUERY → "query" department
-  - Handles all data retrieval, availability checks, counts, status queries
+DATA_QUERY → Route to the SPECIFIC department that owns that data:
+  - ICU data (beds, ventilators, acuity, ward) → "icu"
+  - ER data (triage, wait time, ER patients, emergency room) → "er"
+  - Pharmacy data (drugs, medication, stock, expiry, formulary) → "pharmacy"
+  - Surgery data (OR rooms, procedures, operating room) → "surgery"
+  - Finance data (billing, budget, insurance, cost) → "finance"
+  - Lab results, radiology scans → "query"
+  - Staff counts, staff availability → "hr"
+  - General multi-department data → "query"
 
 STAFF_ACTION → "hr" department
   - Handles staff creation, management, availability queries
@@ -99,11 +106,13 @@ ADMIN_OPERATION → "finance" or "admin" department
 SYSTEM_OPERATION → "db" department
 
 EDGE CASE HANDLING:
-- "How many beds?" → "query" (data query, not ICU operation)
+- "How many ICU beds?" → "icu" (ICU-specific data)
+- "How many ER patients?" → "er" (ER-specific data)
+- "Is paracetamol available?" → "pharmacy" (pharmacy-specific data)
+- "How many doctors?" → "hr" (staff query)
 - "Allocate bed to patient" → "patient" (patient action, not ICU)
-- "How many doctors?" → "hr" (staff query, not general data query)
-- "Transfer patient to ICU" → "patient" (patient action, not ICU operation)
 - "Create role" → "config" (role config, not HR)
+- "Transfer patient" → "patient" (patient action, not target dept)
 
 OUTPUT FORMAT (REQUIRED):
 {
