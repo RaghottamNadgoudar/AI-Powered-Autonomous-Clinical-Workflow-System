@@ -17,6 +17,7 @@ from app.agents.hr_agent import hr_agent
 from app.agents.pharmacy_agent import pharmacy_agent
 from app.agents.surgery_agent import surgery_agent
 from app.agents.finance_agent import finance_agent
+from app.agents.er_agent import er_agent
 from app.agents.db_agent import db_agent
 from app.agents.config_agent import config_agent
 from app.agents.query_agent import query_agent
@@ -96,6 +97,7 @@ async def lifespan(app: FastAPI):
     """Handle application startup and shutdown events."""
     # Register core departmental agents
     register_agent("icu",      icu_agent)
+    register_agent("er",       er_agent)
     register_agent("hr",       hr_agent)
     register_agent("pharmacy", pharmacy_agent)
     register_agent("surgery",  surgery_agent)
@@ -114,7 +116,7 @@ async def lifespan(app: FastAPI):
     # Check system config and auto-bootstrap if first run
     is_configured = _check_and_bootstrap()
 
-    registered = ["icu", "hr", "pharmacy", "surgery", "finance", "db", "config"] + dynamic_dept_slugs
+    registered = ["icu", "er", "hr", "pharmacy", "surgery", "finance", "db", "config"] + dynamic_dept_slugs
     print(f"Starting {settings.app_name} v{settings.app_version}")
     print(f"Environment:          {settings.app_env}")
     print(f"High reasoning model: {settings.high_reasoning_model}")
