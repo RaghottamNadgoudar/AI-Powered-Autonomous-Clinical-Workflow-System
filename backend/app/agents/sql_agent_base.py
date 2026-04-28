@@ -41,10 +41,11 @@ Rules:
 3. Use only the column names listed in the schema.
 4. If the question cannot be answered with the given schema, return:
    SELECT 'Unable to answer: insufficient schema data' AS message;
-5. Use LIMIT {max_rows} unless the user explicitly asks for all rows.
-6. Prefer COUNT(*) for "how many" questions.
+5. For "how many" questions use COUNT(*) AS count — do NOT add LIMIT to aggregate queries.
+6. For detail/list queries add LIMIT {max_rows}.
 7. Use WHERE clauses when filtering is implied.
 8. For boolean columns, compare with TRUE/FALSE (not 1/0).
+9. Use aliases that clearly name the result: e.g. COUNT(*) AS vacant_beds, AVG(wait_time_minutes) AS avg_wait.
 """.format(max_rows=MAX_ROWS)
 
 
@@ -180,8 +181,13 @@ class SqlAgentBase(BaseAgent):
             match = re.search(r"(SELECT\b.*?)(?:;|$)", raw, re.DOTALL | re.IGNORECASE)
             if match:
                 sql = match.group(1).strip()
-                # Ensure LIMIT is present for safety
-                if "limit" not in sql.lower():
+                # Do NOT add LIMIT to aggregate/COUNT queries — it breaks SQL
+                is_aggregate = bool(re.search(
+                    r"\b(count|sum|avg|min|max|having)\b",
+                    sql, re.IGNORECASE
+                ))
+                has_group_by = "group by" in sql.lower()
+                if not is_aggregate and not has_group_by and "limit" not in sql.lower():
                     sql = sql + f" LIMIT {MAX_ROWS}"
                 return sql
 
@@ -208,16 +214,66 @@ class SqlAgentBase(BaseAgent):
     # ── Response Formatting ───────────────────────────────────────────────────
 
     def _format_response(self, question: str, sql: str, rows: list[dict]) -> dict:
-        """Convert raw rows into a standard agent response."""
+        """Convert raw rows into a natural-language agent response."""
         count = len(rows)
-        # Produce a readable summary line
+
         if count == 0:
-            message = f"No records found for: {question}"
-        elif count == 1 and "message" in rows[0]:
-            # Sentinel SELECT 'message text' AS message
-            message = str(rows[0]["message"])
+            message = f"No data found for: {question}"
+
+        elif count == 1:
+            row = rows[0]
+            keys = list(row.keys())
+
+            # Sentinel: SELECT 'error text' AS message
+            if keys == ["message"]:
+                message = str(row["message"])
+
+            # Single aggregate row — produce natural-language answer
+            elif count == 1 and len(keys) <= 4:
+                parts = []
+                for k, v in row.items():
+                    # Format key as human-readable label
+                    label = k.replace("_", " ").replace("-", " ")
+                    if v is None:
+                        parts.append(f"{label}: N/A")
+                    elif isinstance(v, float):
+                        parts.append(f"{label}: {v:.1f}")
+                    else:
+                        parts.append(f"{label}: {v}")
+                message = " | ".join(parts)
+                # Contextualise with the original question
+                message = f"{message}  (for: {question})"
+
+            else:
+                # Single full row — describe it
+                message = f"1 record found for: {question}"
+
         else:
-            message = f"Found {count} record(s) for: {question}"
+            # Multiple rows — could be grouped aggregates or a list
+            # Check if every row looks like an aggregate (few columns)
+            all_keys = {k for row in rows for k in row.keys()}
+            if all(isinstance(v, (int, float))
+                   for row in rows
+                   for k, v in row.items()
+                   if k not in ("ward", "department", "category", "triage_level", "disposition")):
+                # Summarise numeric aggregate rows
+                summary_parts = []
+                for row in rows:
+                    label = None
+                    value = None
+                    for k, v in row.items():
+                        if isinstance(v, str):
+                            label = v
+                        elif isinstance(v, (int, float)):
+                            value = v
+                    if label and value is not None:
+                        summary_parts.append(f"{label}: {value}")
+                if summary_parts:
+                    message = " | ".join(summary_parts)
+                else:
+                    message = f"Found {count} record(s) for: {question}"
+            else:
+                message = f"Found {count} record(s) for: {question}"
 
         result = {
             "rows": rows,
