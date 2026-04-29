@@ -122,9 +122,19 @@ async def orchestrate_endpoint(
 
 
 def _wrap(result: dict, user: TokenPayload, request: OrchestrateRequest) -> dict:
-    """Attach metadata to every orchestrator response."""
+    """Attach metadata to every orchestrator response and bubble up agent path."""
+    # Bubble up the agent's data path (mcp / sql_fallback) to the top level
+    # so the frontend can display the correct badge without digging into agent_result
+    agent_result = result.get("agent_result") or {}
+    agent_inner = agent_result.get("result") or {}
+    agent_path = agent_inner.get("path") or agent_result.get("path")
+    
+    # Top-level path: prefer the agent's data path over the orchestrator's routing path
+    top_path = agent_path or result.get("path", "unknown")
+
     return {
         **result,
+        "path": top_path,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "requested_by": {
             "user_id": user.sub,

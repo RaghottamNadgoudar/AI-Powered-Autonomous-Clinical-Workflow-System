@@ -161,7 +161,7 @@ export interface OrchestrateRequest {
 
 export interface OrchestrateResponse {
   // Standard orchestrator fields
-  path?: "simple" | "complex" | "blocked";
+  path?: "simple" | "complex" | "blocked" | "early_route" | "mcp" | "sql_fallback";
   model_used?: string;
   tier?: string;
   complexity_score?: number;

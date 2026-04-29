@@ -124,6 +124,12 @@ async def lifespan(app: FastAPI):
         print(f"✅ System configured and operational.")
     yield
     print("Shutting down Clinical Workflow System...")
+    # Stop the Supabase MCP server subprocess if it was started
+    try:
+        from app.services.supabase_mcp_client import get_mcp_client
+        await get_mcp_client().stop()
+    except Exception:
+        pass
 
 
 app = FastAPI(

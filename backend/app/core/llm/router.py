@@ -76,39 +76,105 @@ class IntentRouter:
     def score_complexity(self, query: str) -> float:
         """
         Score query complexity from 0.0 (simple) to 1.0 (complex).
-        
-        Uses keyword matching as a fast first pass. In production,
-        this would be replaced with a fine-tuned classifier.
-        
-        Args:
-            query: The user's input text.
-        
-        Returns:
-            Float between 0.0 and 1.0 indicating complexity.
+
+        IMPORTANT: Bias towards high complexity for database queries.
+        Better to use DeepSeek R1 and get it right than use Gemini Flash and fail.
         """
-        query_lower = query.lower()
-        
-        # Force high complexity for staff/personnel queries to route to HR Agent
-        # so it can query the database instead of hallucinating.
-        personnel_keywords = ["doctor", "nurse", "staff", "personnel", "employee", "dept_head", "head", "specialist", "cmo", "board", "admin", "user", "member"]
-        count_keywords = ["how many", "number of", "count", "available"]
-        if any(p in query_lower for p in personnel_keywords) and any(c in query_lower for c in count_keywords):
+        import re
+
+        query_lower = query.lower().strip()
+
+        # ── Empty / trivial input ──────────────────────────────────────────────
+        if not query_lower or len(query_lower) <= 3:
+            return 0.2
+
+        # ── Pure conversational phrases ────────────────────────────────────────
+        CONVERSATIONAL = {
+            "hello", "hi", "hey", "help", "ok", "okay", "yes", "no", "bye",
+            "goodbye", "thanks", "thank you", "good morning", "good afternoon",
+            "good evening", "good night", "what can you do", "who are you",
+            "what are you", "how are you",
+        }
+        if query_lower in CONVERSATIONAL:
+            return 0.2
+
+        # ── No Latin letters → pure symbols / numbers / foreign-only script ────
+        if not re.search(r'[a-z]', query_lower):
+            return 0.2
+
+        # ── Gibberish: long token with no vowels (e.g. asdfghjkl, qwerty) ─────
+        stripped = re.sub(r'\s+', '', query_lower)
+        if len(stripped) >= 5 and not re.search(r'[aeiou]', stripped):
+            return 0.2
+
+        # ── Force high complexity for queries that need database access ────────
+
+        # 1. Specific record IDs (ER00003, ICU00001, MRN-123, bed001, room9)
+        if re.search(r'\b(er|icu|mrn|patient|visit|bed|room)\d+', query_lower):
             return 1.0
-        
-        high_score = sum(
-            1 for kw in HIGH_COMPLEXITY_KEYWORDS if kw in query_lower
-        )
-        low_score = sum(
-            1 for kw in LOW_COMPLEXITY_KEYWORDS if kw in query_lower
-        )
+
+        # 2. Question words + medical context (covers typos: waht, whcih)
+        if re.search(r'\b(which|whcih|who|what|waht)\b', query_lower) and \
+           any(s in query_lower for s in [
+               "doctor", "docter", "docktor", "docotr", "dcotor",
+               "physician", "physcian", "physican", "physicain", "pyhsician",
+               "nurse", "nures", "nurces", "nurss",
+               "staff", "patient", "visit", "attend", "treat", "scheduled",
+               "schedule", "status", "revenue", "total", "duty",
+               "er", "icu", "ward", "bed", "room",
+           ]):
+            return 1.0
+
+        # 3. Count queries (covers typos: how mny, numbr of)
+        if re.search(r'\b(how m[a-z]*|number of|numbr of|count of|total count)\b', query_lower):
+            return 1.0
+
+        # 4. Bare "count" noun phrase
+        if re.search(r'\bcount\b', query_lower):
+            return 1.0
+
+        # 5. Availability / status (covers typos: availble, availabel, avialable, availbility)
+        if re.search(r'\bavail[a-z]*\b', query_lower):
+            return 1.0
+        if any(q in query_lower for q in [
+            "status", "occupied", "free", "vacant", "utilization",
+            "in stock", "on duty", "on shift", "wait time", "wait",
+        ]):
+            return 1.0
+
+        # 6. Retrieval verbs (covers typos: shwo, sohw, lsit, lst, fnd, fnid)
+        if re.search(
+            r'\b(show|shwo|sohw|list|lsit|lst|find|fnd|fnid|get|retrieve|display|fetch)\b',
+            query_lower,
+        ):
+            return 1.0
+
+        # 7. Future-tense clinical queries
+        if re.search(r'\b(will|tomorrow|scheduled|schedule)\b', query_lower) and \
+           any(s in query_lower for s in [
+               "doctor", "physician", "nurse", "staff", "patient",
+               "bed", "er", "icu", "attend", "surgery", "visit",
+           ]):
+            return 1.0
+
+        # 8. Past-tense clinical queries
+        if re.search(r'\b(was|were|yesterday|last night|last week|this morning)\b', query_lower) and \
+           any(s in query_lower for s in [
+               "doctor", "physician", "nurse", "staff", "patient",
+               "bed", "er", "icu", "attend", "admitted", "wait",
+           ]):
+            return 1.0
+
+        # ── Standard keyword scoring for everything else ───────────────────────
+        high_score = sum(1 for kw in HIGH_COMPLEXITY_KEYWORDS if kw in query_lower)
+        low_score  = sum(1 for kw in LOW_COMPLEXITY_KEYWORDS  if kw in query_lower)
 
         total = high_score + low_score
         if total == 0:
-            # Default to low complexity for unknown queries
-            return 0.3
+            return 0.7  # Unknown Latin query → prefer DeepSeek R1
 
         complexity = high_score / total
-        return round(complexity, 3)
+        return round(max(complexity, 0.5), 3)  # Floor at 0.5
 
     def classify_intent(self, query: str) -> dict:
         """

@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_project_id: str = ""
+    supabase_service_role_key: str = ""  # Used by Supabase MCP server
+    # Personal Access Token for Supabase MCP server (different from service_role key)
+    # Get from: https://supabase.com/dashboard/account/tokens
+    supabase_access_token: str = ""
+    # Direct DB connection string — used by MCP server's execute_sql tool
+    # Format: postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgres
+    supabase_db_url: str = ""
 
     # JWT Authentication
     jwt_secret_key: str = "change-this-in-production"

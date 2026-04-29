@@ -17,6 +17,9 @@ python-multipart==0.0.26
 # OpenRouter / OpenAI-compatible client (for Config Agent + other LLM calls)
 openai>=1.30.0
 
+# MCP (Model Context Protocol) — Supabase MCP server integration
+mcp>=1.0.0
+
 # Data Validation
 pydantic==2.11.1
 pydantic-settings==2.8.1
