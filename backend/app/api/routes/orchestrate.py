@@ -2,6 +2,13 @@
 Orchestrate endpoint — the main clinical workflow entry point.
 Requires authentication. Routes through the full two-tier LLM pipeline:
   Gemini Flash-Lite (routing) → DeepSeek-R1 (planning) → Agent
+
+Flow:
+  1. User query → Orchestrator
+  2. Orchestrator uses DeepSeek-R1 to classify intent and identify department
+  3. Orchestrator dispatches to appropriate agent (HR, DB, ICU, Pharmacy, etc.)
+  4. Agent may return conversation status → session_id tracked by frontend
+  5. Follow-up messages with session_id → routed directly to active agent
 """
 
 from fastapi import APIRouter, HTTPException, Depends
@@ -10,6 +17,7 @@ from typing import Optional
 from datetime import datetime, timezone
 
 from app.core.orchestrator.orchestrator import orchestrator
+from app.core.orchestrator.dispatcher import dispatch
 from app.api.routes.auth import get_current_user
 from app.models.user import TokenPayload
 from app.services.audit_logger import audit_logger
@@ -20,29 +28,77 @@ router = APIRouter()
 
 class OrchestrateRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=5000)
-    force_complex: bool = Field(
+    force_complex: bool = Field(default=False)
+    first_session: bool = Field(
         default=False,
-        description="Force DeepSeek-R1 reasoning path (skip complexity check)"
+        description="Set true on first load to receive a personalized greeting",
+    )
+    # For HR / DB Agent conversational flows
+    session_id: Optional[str] = Field(
+        default=None,
+        description="Conversation session ID for multi-turn HR or DB agent flows",
     )
 
 
 @router.post("/orchestrate")
-async def orchestrate(
+async def orchestrate_endpoint(
     request: OrchestrateRequest,
     current_user: TokenPayload = Depends(get_current_user),
 ):
     """
     Process a clinical workflow query through the full agent pipeline.
     Requires a valid JWT. Role and department from token are used for RBAC.
+
+    Flow:
+    1. If session_id exists → route directly to the active conversation agent
+    2. Otherwise → use orchestrator's LLM to classify intent and route to agent
+    3. Agent may return a conversation status → frontend tracks session_id
+    4. Next message with session_id → goes back to same agent
     """
     try:
+        # ── Active conversation session passthrough ───────────────────────────
+        # If a session_id is provided, route directly to the active agent
+        if request.session_id:
+            from app.agents.hr_agent import _HR_SESSIONS
+            from app.agents.db_agent import _DB_SESSIONS
+            
+            if request.session_id in _HR_SESSIONS:
+                task = {
+                    "action": "add_staff",
+                    "user_role": current_user.role.value,
+                    "user_id": current_user.sub,
+                    "context": {
+                        "session_id": request.session_id,
+                        "message": request.query,
+                    },
+                }
+                result = dispatch("hr", task)
+                return _wrap(result, current_user, request)
+            
+            if request.session_id in _DB_SESSIONS:
+                task = {
+                    "action": "create agent",
+                    "user_role": current_user.role.value,
+                    "user_id": current_user.sub,
+                    "context": {
+                        "session_id": request.session_id,
+                        "message": request.query,
+                    },
+                }
+                result = dispatch("db", task)
+                return _wrap(result, current_user, request)
+
+        # ── Standard orchestrator path ────────────────────────────────────────
+        # Let the orchestrator's LLM classify intent and route to the right agent
+        # The orchestrator already uses DeepSeek-R1 to decompose queries and
+        # identify which department should handle them
         result = await orchestrator.process(
             query=request.query,
             user=current_user,
             force_complex=request.force_complex,
+            first_session=request.first_session,
         )
 
-        # Audit log the orchestration event
         await audit_logger.log(AuditLogCreate(
             event_type=EventType.AGENT_ACTION,
             action=f"Orchestrator processed query via {result.get('path', 'unknown')} path",
@@ -59,15 +115,21 @@ async def orchestrate(
             },
         ))
 
-        return {
-            **result,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "requested_by": {
-                "user_id": current_user.sub,
-                "role": current_user.role.value,
-                "department": current_user.department.value,
-            },
-        }
+        return _wrap(result, current_user, request)
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+def _wrap(result: dict, user: TokenPayload, request: OrchestrateRequest) -> dict:
+    """Attach metadata to every orchestrator response."""
+    return {
+        **result,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "requested_by": {
+            "user_id": user.sub,
+            "role": user.role.value,
+            "department": user.department.value,
+            "full_name": user.full_name,
+        },
+    }

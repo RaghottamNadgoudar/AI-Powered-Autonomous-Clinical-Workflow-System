@@ -29,6 +29,8 @@ from app.core.orchestrator.dispatcher import dispatch, list_registered_agents
 from app.core.auth.rbac import HospitalRole, has_permission
 from app.models.user import TokenPayload
 from app.config import settings
+from app.core.access_control.engine import get_access_engine, AccessLevel
+from app.services.access_audit_logger import get_audit_logger
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +39,7 @@ ORCHESTRATOR_SYSTEM_PROMPT = """You are the central AI orchestrator for a hospit
 
 Your job is to:
 1. Decompose the user's clinical query into a clear plan
-2. Identify which hospital department should handle this (icu, er, surgery, pharmacy, admin, radiology, lab)
+2. Identify which hospital department should handle this
 3. Extract the specific action and key entities from the query
 4. Determine if escalation to a senior role is needed
 
@@ -54,15 +56,67 @@ Respond ONLY in this exact JSON format:
   "plan_summary": "<one sentence describing what will happen>"
 }
 
-Department options: icu, er, surgery, pharmacy, admin, radiology, lab, hr, finance, compliance
+Department routing rules (CRITICAL - follow exactly):
+
+**Config Department** - Use "config" for:
+- Creating custom roles, defining new role types
+- Keywords: "create role", "custom role", "new role", "define role", "add role"
+- Examples: "create a physician assistant role", "define a new custom role", "add a medical technician role"
+
+**HR Department** - Use "hr" for:
+- Creating, adding, hiring, onboarding, registering ANY staff member
+- Querying, listing, counting, or checking availability of doctors, nurses, or staff
+- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard", "register staff", "how many doctors", "list staff", "available nurses", "number of staff"
+- Examples: "create doctor Saif", "add a new nurse", "hire Dr. Smith", "onboard staff member", "how many doctors are there", "list all staff", "how many nurses available"
+
+**ICU Department** - Use "icu" for:
+- ICU bed management, availability, capacity, occupancy
+- Ventilator allocation and monitoring
+- Patient acuity and critical care
+- Keywords: "icu bed", "bed available", "bed capacity", "ventilator", "critical care", "icu status", "how many beds"
+- Examples: "how many beds available", "icu bed status", "allocate icu bed", "ventilator availability"
+
+**DB Department** - Use "db" for:
+- Creating new database agents, connecting to external databases
+- Keywords: "create agent", "new database", "connect to database", "spawn agent"
+
+**Finance Department** - Use "finance" for:
+- Billing, budget, insurance claims, financial reports
+- Keywords: "billing", "budget", "finance", "insurance", "claim", "cost"
+
+**Clinical Departments** - Use these for medical operations:
+- icu: ICU bed management, ventilators, critical care
+- er: Emergency triage, admissions
+- surgery: OR scheduling, surgical prep
+- pharmacy: Medication orders, drug interactions, inventory
+- radiology: Imaging, DICOM, scans
+- lab: Lab results, tests
+
+**Admin Department** - Use "admin" ONLY for:
+- General administrative tasks that don't fit other categories
+- Scheduling, reporting (non-clinical)
 
 Priority rules:
-- critical: life-threatening, immediate action needed (ICU >85% capacity, sepsis alert, code blue)
-- high: urgent clinical need (new admission, medication interaction, equipment failure)
-- medium: scheduled clinical task (surgery prep, lab review, shift handover)
-- low: administrative task (scheduling, reporting, billing)
+- critical: life-threatening, immediate action needed
+- high: urgent clinical need
+- medium: scheduled clinical task or administrative action
+- low: routine administrative task
 
-Always set requires_escalation=true if priority is critical."""
+IMPORTANT: 
+- If the query mentions creating/adding/hiring/onboarding staff, doctors, nurses, or employees, you MUST set department to "hr".
+- If the query asks about bed availability, capacity, or ICU status, you MUST set department to "icu".
+- If the query asks about staff availability or counting staff, you MUST set department to "hr".
+
+Examples:
+- "Create doctor Saif" → department: "hr"
+- "Add a new nurse" → department: "hr"
+- "How many nurses available" → department: "hr"
+- "Number of beds available" → department: "icu"
+- "ICU bed status" → department: "icu"
+- "Check drug interactions" → department: "pharmacy"
+- "Create a new database agent" → department: "db"
+- "Show me the budget" → department: "finance"
+"""
 
 
 class ClinicalOrchestrator:
@@ -80,25 +134,77 @@ class ClinicalOrchestrator:
 
     def __init__(self):
         self.router: IntentRouter = intent_router
+        self.access_engine = get_access_engine()
+        self.audit_logger = get_audit_logger()
 
-    def _check_access(self, user: TokenPayload, department: str) -> bool:
+    def _build_persona_header(self, user: TokenPayload, constraints: Optional[dict] = None) -> str:
         """
-        Enforce RBAC before dispatching to an agent.
-        Horizontal isolation: users can only access their own department
-        unless they are CMO or Board level.
+        Build a persona header injected into every LLM call for this user.
+        Ensures the AI always knows who it's talking to and what's restricted.
         """
-        if user.role in (HospitalRole.CMO, HospitalRole.BOARD):
-            return True
-        return user.department.value == department
+        restricted = []
+        custom = ""
+        if constraints:
+            restricted = constraints.get("restricted_departments", [])
+            custom = constraints.get("custom_instructions", "")
+
+        # Also include JWT-embedded restrictions
+        if user.restrictions:
+            restricted = list(set(restricted + user.restrictions))
+
+        header = (
+            f"You are the Personal Clinical AI Agent for {user.full_name}. "
+            f"Address them as 'Hi, {user.full_name.split()[0]}'. "
+            f"They hold the role of '{user.role.value}' in the '{user.department.value}' department. "
+            f"You are authorized to assist with {user.department.value} department data."
+        )
+        if restricted:
+            header += f" You are STRICTLY FORBIDDEN from accessing or discussing: {', '.join(restricted)}."
+        if custom:
+            header += f" Additional instruction: {custom}"
+        return header
+
+    def _get_persona_constraints(self, user: TokenPayload) -> Optional[dict]:
+        """Fetch persona constraints from Supabase for this user."""
+        try:
+            from app.core.auth.jwt_handler import get_persona_constraints
+            return get_persona_constraints(user.sub)
+        except Exception:
+            return None
+
+    def _check_access(self, user: TokenPayload, department: str, action: str = "view") -> dict:
+        """
+        Enforce RBAC using the Access Control Engine before dispatching to an agent.
+        
+        Returns:
+            dict with 'granted' (bool), 'decision' (AccessDecision), and 'reason' (str)
+        """
+        # Use the access control engine to check permissions
+        decision = self.access_engine.check_access(
+            user=user,
+            target_department=department,
+            action=action,
+            resource_type="department_data"
+        )
+        
+        return {
+            "granted": decision.granted,
+            "decision": decision,
+            "reason": decision.reason or "Access granted"
+        }
 
     async def _decompose_with_deepseek(
         self, query: str, user: TokenPayload
     ) -> dict:
         """
         Use DeepSeek-R1 to decompose a complex query into a structured plan.
-        This is the core orchestration step — DeepSeek-R1 as the planning brain.
+        Injects persona header so the model knows who it's planning for.
         """
+        constraints = self._get_persona_constraints(user)
+        persona_header = self._build_persona_header(user, constraints)
+
         context_prompt = (
+            f"{persona_header}\n\n"
             f"User role: {user.role.value}\n"
             f"User department: {user.department.value}\n"
             f"Query: {query}\n\n"
@@ -109,20 +215,36 @@ class ClinicalOrchestrator:
             query=context_prompt,
             messages=[{"role": "user", "content": context_prompt}],
             force_tier="high_reasoning",  # Always use DeepSeek-R1 for orchestration
+            system_prompt=ORCHESTRATOR_SYSTEM_PROMPT,
         )
 
         # Parse the JSON response from DeepSeek-R1
         try:
-            content = response.content
+            content = response.content.strip()
+            
             # Strip markdown code fences if present
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
                 content = content.split("```")[1].split("```")[0].strip()
-            return json.loads(content)
-        except (json.JSONDecodeError, IndexError, KeyError):
-            logger.warning(f"Could not parse DeepSeek-R1 JSON response, using fallback")
-            return {
+            
+            # Try to extract JSON if there's text before/after
+            # Look for the first { and last }
+            start_idx = content.find("{")
+            end_idx = content.rfind("}")
+            if start_idx != -1 and end_idx != -1:
+                content = content[start_idx:end_idx+1]
+            
+            plan = json.loads(content)
+            
+            # Validate required fields
+            if "department" not in plan:
+                raise ValueError("Missing 'department' field in response")
+                
+        except (json.JSONDecodeError, IndexError, KeyError, ValueError) as e:
+            logger.warning(f"Could not parse DeepSeek-R1 JSON response: {e}")
+            logger.debug(f"Raw response: {response.content[:500]}")
+            plan = {
                 "department": user.department.value,
                 "action": query,
                 "priority": "medium",
@@ -132,11 +254,19 @@ class ClinicalOrchestrator:
                 "plan_summary": f"Processing query: {query[:100]}",
             }
 
+        # Post-processing: Validate the plan has required fields
+        if "department" not in plan:
+            logger.warning("DeepSeek-R1 plan missing department field, using user's department")
+            plan["department"] = user.department.value
+        
+        return plan
+
     async def process(
         self,
         query: str,
         user: TokenPayload,
         force_complex: bool = False,
+        first_session: bool = False,
     ) -> dict:
         """
         Main entry point — process a clinical workflow request.
@@ -145,23 +275,43 @@ class ClinicalOrchestrator:
             query: The user's clinical query or request.
             user: JWT payload with role and department context.
             force_complex: Force DeepSeek-R1 path even for simple queries.
-
-        Returns:
-            Structured response with plan, agent result, and metadata.
+            first_session: If True, prepend a personalized greeting.
         """
+        # Personalized greeting on first session init
+        greeting = None
+        if first_session:
+            constraints = self._get_persona_constraints(user)
+            restricted = constraints.get("restricted_departments", []) if constraints else []
+            greeting = (
+                f"Hi, {user.full_name.split()[0]}! Welcome back to ClinicalOS. "
+                f"I'm your personal AI agent for the {user.department.value.upper()} department. "
+                + (f"Note: access to {', '.join(restricted)} is restricted for your account. " if restricted else "")
+                + "How can I assist you today?"
+            )
+
+        # OPTIMIZATION: Check for obvious HR/DB patterns BEFORE calling DeepSeek-R1
+        # This skips the expensive LLM call for common staff creation queries
+        early_route = self._check_early_routing(query)
+        if early_route:
+            logger.info(f"Early routing: detected {early_route} pattern, skipping LLM classification")
+            return await self._dispatch_direct(early_route, query, user, greeting)
+
         # Step 1: Classify complexity using Gemini Flash-Lite
         classification = self.router.classify_intent(query)
         is_complex = force_complex or (
             classification["tier"] == "high_reasoning"
         )
 
-        # Step 2: Simple path — direct Gemini Flash-Lite response
+        # Step 2: Simple path — direct Gemini Flash-Lite response with persona
         if not is_complex:
+            constraints = self._get_persona_constraints(user)
+            persona_header = self._build_persona_header(user, constraints)
+            personalized_query = f"{persona_header}\n\nUser query: {query}"
             llm_response = await self.router.route_query(
-                query=query,
+                query=personalized_query,
                 force_tier="low_reasoning",
             )
-            return {
+            result = {
                 "path": "simple",
                 "model_used": llm_response.model,
                 "tier": "low_reasoning",
@@ -171,6 +321,9 @@ class ClinicalOrchestrator:
                 "department_dispatched": None,
                 "agent_result": None,
             }
+            if greeting:
+                result["greeting"] = greeting
+            return result
 
         # Step 3: Complex path — DeepSeek-R1 decomposes the task
         plan = await self._decompose_with_deepseek(query, user)
@@ -179,14 +332,36 @@ class ClinicalOrchestrator:
         action = plan.get("action", query)
         priority = plan.get("priority", "medium")
 
-        # Step 4: RBAC check before dispatching
-        if not self._check_access(user, target_dept):
+        # Step 4: RBAC check before dispatching using Access Control Engine
+        access_check = self._check_access(user, target_dept, action)
+        
+        if not access_check["granted"]:
+            # Log access denial
+            self.audit_logger.log_access_denied_sync(
+                user=user,
+                target_department=target_dept,
+                resource_type="department_data",
+                denial_reason=access_check["reason"]
+            )
+            
             return {
                 "path": "blocked",
-                "error": f"Access denied: your role ({user.role.value}) cannot access the {target_dept} department.",
+                "status": "access_denied",
+                "error": access_check["reason"],
+                "your_role": user.role.value,
                 "your_department": user.department.value,
                 "requested_department": target_dept,
+                "requested_action": action,
+                "help": "Contact your department head or CMO if you need access to this information",
             }
+        
+        # Log access granted
+        self.audit_logger.log_access_granted_sync(
+            user=user,
+            target_department=target_dept,
+            resource_type="department_data",
+            access_level=access_check["decision"].access_level
+        )
 
         # Step 5: Dispatch to the appropriate departmental agent
         task_payload = {
@@ -194,13 +369,38 @@ class ClinicalOrchestrator:
             "priority": priority,
             "context": plan.get("context", {}),
             "user_role": user.role.value,
+            "user_id": user.sub,
             "user_department": user.department.value,
             "requires_escalation": plan.get("requires_escalation", False),
         }
 
         agent_result = dispatch(target_dept, task_payload)
 
-        return {
+        # If the agent returned a conversation status, bubble it up to the frontend
+        # Check both direct conversation status and nested session_id patterns
+        if isinstance(agent_result, dict):
+            # Direct conversation status
+            if agent_result.get("status") == "conversation":
+                return {
+                    "status": "conversation",
+                    "session_id": agent_result.get("session_id"),
+                    "stage": agent_result.get("stage"),
+                    "message": agent_result.get("message"),
+                    "department": target_dept,
+                    "agent_result": agent_result,
+                }
+            # Nested session_id in result (HR agent pattern)
+            elif agent_result.get("result", {}).get("session_id"):
+                return {
+                    "status": "conversation",
+                    "session_id": agent_result["result"]["session_id"],
+                    "stage": agent_result["result"].get("stage"),
+                    "message": agent_result["result"].get("question") or agent_result.get("message"),
+                    "department": target_dept,
+                    "agent_result": agent_result,
+                }
+
+        result = {
             "path": "complex",
             "model_used": settings.high_reasoning_model,
             "tier": "high_reasoning",
@@ -211,6 +411,133 @@ class ClinicalOrchestrator:
             "escalated": plan.get("requires_escalation", False),
             "escalation_reason": plan.get("escalation_reason"),
         }
+        if greeting:
+            result["greeting"] = greeting
+        return result
+
+    def _check_early_routing(self, query: str) -> Optional[str]:
+        """
+        Check if the query matches obvious HR/DB/ICU/Config patterns that don't need LLM classification.
+        Returns department name if matched, None otherwise.
+        """
+        query_lower = query.lower()
+        
+        # Config patterns: custom role creation
+        config_patterns = ["create role", "custom role", "new role", "define role", "add role", "create custom"]
+        if any(p in query_lower for p in config_patterns):
+            return "config"
+        
+        # ICU patterns: bed availability, capacity queries
+        icu_patterns = [
+            "bed", "beds", "icu", "ventilator", "capacity", "occupancy"
+        ]
+        if any(p in query_lower for p in icu_patterns) and any(q in query_lower for q in ["available", "how many", "number of", "status", "capacity"]):
+            return "icu"
+        
+        # HR patterns: creating/adding/hiring staff
+        hr_patterns = [
+            ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
+            ("add", "doctor"), ("add", "nurse"), ("add", "staff"),
+            ("hire", "doctor"), ("hire", "nurse"), ("hire", "staff"),
+            ("onboard", "doctor"), ("onboard", "nurse"), ("onboard", "staff"),
+            ("register", "doctor"), ("register", "nurse"), ("register", "staff"),
+        ]
+        for word1, word2 in hr_patterns:
+            if word1 in query_lower and word2 in query_lower:
+                return "hr"
+        
+        # HR patterns: staff availability queries
+        if any(staff in query_lower for staff in ["nurse", "doctor", "staff"]) and any(q in query_lower for q in ["how many", "available", "number of", "count"]):
+            return "hr"
+        
+        # ICU patterns: bed availability, ventilators, ICU status
+        icu_keywords = ["bed", "beds", "icu", "ventilator", "intensive care", "critical care", "occupancy"]
+        if any(kw in query_lower for kw in icu_keywords):
+            return "icu"
+        
+        # DB patterns: creating database agents
+        db_patterns = ["create agent", "new agent", "spawn agent", "create db", "new database"]
+        if any(p in query_lower for p in db_patterns):
+            return "db"
+        
+        return None
+
+    async def _dispatch_direct(
+        self, department: str, query: str, user: TokenPayload, greeting: Optional[str]
+    ) -> dict:
+        """
+        Dispatch directly to an agent without LLM classification.
+        Used for early-routed queries that match obvious patterns.
+        """
+        # RBAC check using Access Control Engine
+        access_check = self._check_access(user, department, query)
+        
+        if not access_check["granted"]:
+            # Log access denial
+            self.audit_logger.log_access_denied_sync(
+                user=user,
+                target_department=department,
+                resource_type="department_data",
+                denial_reason=access_check["reason"]
+            )
+            
+            return {
+                "path": "blocked",
+                "status": "access_denied",
+                "error": access_check["reason"],
+                "your_role": user.role.value,
+                "your_department": user.department.value,
+                "requested_department": department,
+                "help": "Contact your department head or CMO if you need access to this information",
+            }
+        
+        # Log access granted
+        self.audit_logger.log_access_granted_sync(
+            user=user,
+            target_department=department,
+            resource_type="department_data",
+            access_level=access_check["decision"].access_level
+        )
+
+        # Build task payload
+        task_payload = {
+            "action": query,
+            "priority": "medium",
+            "context": {},
+            "user_role": user.role.value,
+            "user_id": user.sub,
+            "user_department": user.department.value,
+            "requires_escalation": False,
+        }
+
+        agent_result = dispatch(department, task_payload)
+
+        # Check for conversation status
+        if isinstance(agent_result, dict) and agent_result.get("status") == "conversation":
+            result = {
+                "status": "conversation",
+                "session_id": agent_result.get("session_id"),
+                "stage": agent_result.get("stage"),
+                "message": agent_result.get("message"),
+                "department": department,
+                "agent_result": agent_result,
+            }
+            if greeting:
+                result["greeting"] = greeting
+            return result
+
+        # Standard response
+        result = {
+            "path": "early_route",
+            "model_used": "pattern_match",
+            "tier": "direct",
+            "complexity_score": 1.0,
+            "department_dispatched": department,
+            "agent_result": agent_result,
+        }
+        if greeting:
+            result["greeting"] = greeting
+        return result
 
 
 # Singleton orchestrator instance

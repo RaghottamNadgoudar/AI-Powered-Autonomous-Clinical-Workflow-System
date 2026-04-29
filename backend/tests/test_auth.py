@@ -79,10 +79,13 @@ def test_invalid_token_raises_error():
 
 
 def test_password_hashing_is_deterministic():
-    """Same password always hashes to the same value."""
+    """bcrypt hashes are salted — same password verifies correctly but produces different hashes."""
+    from app.core.auth.jwt_handler import verify_password
     h1 = hash_password("MyPassword123")
     h2 = hash_password("MyPassword123")
-    assert h1 == h2
+    # Hashes differ (bcrypt salting) but both verify correctly
+    assert verify_password("MyPassword123", h1)
+    assert verify_password("MyPassword123", h2)
 
 
 def test_different_passwords_have_different_hashes():

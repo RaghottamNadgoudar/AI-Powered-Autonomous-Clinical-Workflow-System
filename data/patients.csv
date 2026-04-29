@@ -1,0 +1,6 @@
+patient_id,full_name,dob,gender,blood_type,emergency_contact
+P-1002,John Doe,1975-05-12,M,A+,555-0102
+P-2044,Jane Smith,1988-11-23,F,O-,555-0199
+P-3055,Robert Wilson,1962-02-28,M,B+,555-0245
+P-4066,Maria Garcia,1995-09-15,F,AB+,555-0312
+P-5077,William Chen,1982-07-04,M,A-,555-0456
