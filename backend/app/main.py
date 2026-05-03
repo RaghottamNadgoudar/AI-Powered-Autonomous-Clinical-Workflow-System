@@ -17,8 +17,11 @@ from app.agents.hr_agent import hr_agent
 from app.agents.pharmacy_agent import pharmacy_agent
 from app.agents.surgery_agent import surgery_agent
 from app.agents.finance_agent import finance_agent
+from app.agents.er_agent import er_agent
 from app.agents.db_agent import db_agent
 from app.agents.config_agent import config_agent
+from app.agents.query_agent import query_agent
+from app.agents.patient_agent import patient_agent
 from app.agents.dynamic_dept_agent import load_dynamic_dept_agents
 from app.api.routes import hr as hr_routes
 from app.api.routes import config as config_routes
@@ -94,12 +97,15 @@ async def lifespan(app: FastAPI):
     """Handle application startup and shutdown events."""
     # Register core departmental agents
     register_agent("icu",      icu_agent)
+    register_agent("er",       er_agent)
     register_agent("hr",       hr_agent)
     register_agent("pharmacy", pharmacy_agent)
     register_agent("surgery",  surgery_agent)
     register_agent("finance",  finance_agent)
     register_agent("db",       db_agent)
     register_agent("config",   config_agent)
+    register_agent("query",    query_agent)
+    register_agent("patient",  patient_agent)
 
     # Restore Admin-created dynamic DB agents from Supabase
     _load_dynamic_agents()
@@ -110,7 +116,7 @@ async def lifespan(app: FastAPI):
     # Check system config and auto-bootstrap if first run
     is_configured = _check_and_bootstrap()
 
-    registered = ["icu", "hr", "pharmacy", "surgery", "finance", "db", "config"] + dynamic_dept_slugs
+    registered = ["icu", "er", "hr", "pharmacy", "surgery", "finance", "db", "config"] + dynamic_dept_slugs
     print(f"Starting {settings.app_name} v{settings.app_version}")
     print(f"Environment:          {settings.app_env}")
     print(f"High reasoning model: {settings.high_reasoning_model}")

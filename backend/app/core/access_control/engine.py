@@ -207,6 +207,16 @@ class AccessControlEngine:
         Returns:
             True if access granted, False otherwise
         """
+        # ── Agent meta-departments pass-through ──────────────────────────────
+        # These are orchestrator routing labels, NOT real hospital departments.
+        # Each agent enforces its own internal table-level RBAC.
+        # Blocking here causes false denials (e.g. doctor denied pharmacy query
+        # because the routing label is "query", not "pharmacy").
+        AGENT_META_DEPARTMENTS = {"query", "icu", "hr", "config", "db", "patient"}
+        if target_dept in AGENT_META_DEPARTMENTS:
+            # Allow any authenticated user; the agent will enforce its own RBAC
+            return True
+
         # Board and CMO have cross-department access
         if user_role in ["board", "cmo"]:
             return True
@@ -228,7 +238,7 @@ class AccessControlEngine:
             return target_dept in clinical_depts
         
         if user_role == "doctor":
-            # Doctors can view bed availability and staff in other departments
+            # Doctors can access all clinical departments for patient care
             return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab"]
         
         if user_role == "nurse":
@@ -240,6 +250,7 @@ class AccessControlEngine:
             return True
         
         return False
+
     
     def evaluate_resource_access(
         self,

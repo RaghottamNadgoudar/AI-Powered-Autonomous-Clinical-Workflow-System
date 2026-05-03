@@ -1,116 +1,159 @@
 """
-Pharmacy Agent — Medication inventory, prescription tracking,
-drug interaction checks, and order validation.
+Pharmacy DB Agent — Medication inventory database AI agent.
+
+Inherits SqlAgentBase to answer ANY natural-language question about the
+`pharmacy` table using DeepSeek-R1-generated SQL.
+
+Tables owned:
+  pharmacy (drug_id, drug_name, generic_name, category, unit, quantity_in_stock,
+            reorder_level, expiry_date, controlled_substance, requires_prescription,
+            price_per_unit, supplier, last_restocked, is_available)
+
+Handles free-form questions like:
+  - "Which drugs need reordering?"
+  - "Is paracetamol available?"
+  - "Show controlled substances with low stock"
+  - "What is the total inventory value?"
+  - "Which drugs expire within 30 days?"
+  - "List all antibiotics in stock"
 """
 
+import json
 import logging
+import re
 from datetime import datetime, timezone
-from app.agents.base_agent import BaseAgent
+
+import openai
+
+from app.agents.sql_agent_base import SqlAgentBase
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Mock inventory (replaced by Supabase in full production)
-_INVENTORY: dict[str, dict] = {
-    "paracetamol":   {"stock": 500, "unit": "tablets", "reorder_at": 100},
-    "amoxicillin":   {"stock": 80,  "unit": "capsules", "reorder_at": 50},
-    "morphine":      {"stock": 20,  "unit": "vials",    "reorder_at": 10},
-    "insulin":       {"stock": 45,  "unit": "vials",    "reorder_at": 20},
-    "heparin":       {"stock": 12,  "unit": "vials",    "reorder_at": 15},
-    "metformin":     {"stock": 300, "unit": "tablets",  "reorder_at": 80},
-}
+PHARMACY_TABLE = "pharmacy"
 
-# Simple drug interaction rules
-_INTERACTIONS: list[tuple] = [
-    ("warfarin", "aspirin",    "HIGH",   "Increased bleeding risk"),
-    ("morphine", "diazepam",   "HIGH",   "Respiratory depression risk"),
-    ("metformin","contrast",   "MEDIUM", "Risk of lactic acidosis"),
-    ("heparin",  "aspirin",    "MEDIUM", "Additive anticoagulation"),
-]
+# ---------------------------------------------------------------------------
+# Intent classifier prompt
+# ---------------------------------------------------------------------------
+_INTENT_PROMPT = """You are a hospital pharmacy AI assistant.
+Classify the user query into ONE of these intents:
+
+  reorder_check  - user wants to see which drugs need reordering (stock <= reorder_level)
+  availability   - user asks if a specific drug is available
+  general_status - user wants a complete pharmacy inventory overview
+  sql_query      - all other data questions about drugs, stock, expiry, price, etc.
+
+Respond ONLY in this exact JSON format — no markdown, no text outside JSON:
+{"intent": "<intent_name>", "drug_name": "<drug name if mentioned, else null>"}"""
 
 
-class PharmacyAgent(BaseAgent):
+class PharmacyAgent(SqlAgentBase):
+    """
+    Pharmacy Departmental DB Agent.
+
+    All natural-language questions are translated by DeepSeek-R1 into
+    PostgreSQL SELECT statements and executed against the `pharmacy` table.
+    Legacy mock data has been removed; all queries hit the live Supabase table.
+    """
+
     def __init__(self):
-        super().__init__(department="pharmacy", name="Pharmacy Operations Agent")
-
-    def handle(self, task: dict) -> dict:
-        action = task.get("action", "").lower()
-        context = task.get("context", {})
-
-        if any(k in action for k in ["inventory", "stock", "supply"]):
-            return self._get_inventory()
-        elif any(k in action for k in ["order", "prescri", "dispense", "medication"]):
-            return self._process_order(context)
-        elif any(k in action for k in ["interact", "check drug", "drug-drug"]):
-            return self._check_interaction(context)
-        elif any(k in action for k in ["reorder", "low stock", "alert"]):
-            return self._check_reorder_alerts()
-        else:
-            return self._get_inventory()
-
-    def _get_inventory(self) -> dict:
-        low_stock = [
-            {"drug": k, **v} for k, v in _INVENTORY.items()
-            if v["stock"] <= v["reorder_at"]
-        ]
-        alerts = [f"LOW STOCK: {i['drug']} ({i['stock']} {i['unit']} remaining)" for i in low_stock]
-        result = {
-            "inventory": [{"drug": k, **v} for k, v in _INVENTORY.items()],
-            "low_stock_count": len(low_stock),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        }
-        if alerts:
-            return self._alert(result, alerts, "Pharmacy inventory — reorder required")
-        return self._success(result, "Pharmacy inventory retrieved")
-
-    def _process_order(self, context: dict) -> dict:
-        drug = context.get("drug", "").lower()
-        qty = int(context.get("quantity", 1))
-        patient_id = context.get("patient_id", "unknown")
-
-        if drug not in _INVENTORY:
-            return self._error(f"Drug '{drug}' not found in formulary.")
-
-        item = _INVENTORY[drug]
-        if item["stock"] < qty:
-            return self._alert(
-                {"drug": drug, "requested": qty, "available": item["stock"]},
-                [f"Insufficient stock for {drug}. Only {item['stock']} {item['unit']} available."],
-                "Order cannot be fulfilled",
-            )
-
-        item["stock"] -= qty
-        return self._success(
-            {
-                "drug": drug,
-                "quantity_dispensed": qty,
-                "remaining_stock": item["stock"],
-                "patient_id": patient_id,
-                "dispensed_at": datetime.now(timezone.utc).isoformat(),
-            },
-            f"Order fulfilled: {qty} {item['unit']} of {drug} dispensed to {patient_id}",
+        super().__init__(
+            department="pharmacy",
+            name="Pharmacy DB Agent",
+            tables=[PHARMACY_TABLE],
         )
 
-    def _check_interaction(self, context: dict) -> dict:
-        drugs = [d.lower().strip() for d in context.get("drugs", [])]
-        if len(drugs) < 2:
-            return self._error("Provide at least 2 drugs in context['drugs'] list.")
+    # ── Entry point ───────────────────────────────────────────────────────────
 
-        found = []
-        for d1, d2, severity, reason in _INTERACTIONS:
-            if d1 in drugs and d2 in drugs:
-                found.append({"drug_1": d1, "drug_2": d2, "severity": severity, "reason": reason})
+    def handle(self, task: dict) -> dict:
+        action  = task.get("action", "").strip()
+        context = task.get("context", {})
 
-        if found:
-            alerts = [f"{i['severity']} interaction: {i['drug_1']} + {i['drug_2']} — {i['reason']}" for i in found]
-            return self._alert({"interactions": found}, alerts, "Drug interaction detected")
-        return self._success({"interactions": [], "drugs_checked": drugs}, "No interactions found")
+        if not action:
+            return self._get_general_status()
 
-    def _check_reorder_alerts(self) -> dict:
-        low = [{"drug": k, **v} for k, v in _INVENTORY.items() if v["stock"] <= v["reorder_at"]]
-        alerts = [f"Reorder needed: {i['drug']} ({i['stock']} left)" for i in low]
-        if alerts:
-            return self._alert({"low_stock": low}, alerts, "Reorder alerts")
-        return self._success({"low_stock": []}, "All stock levels adequate")
+        intent_data = self._classify_intent(action)
+        intent    = intent_data.get("intent", "sql_query")
+        drug_name = intent_data.get("drug_name")
+
+        if intent == "reorder_check":
+            return self._answer_with_sql(
+                "SELECT drug_name, quantity_in_stock, reorder_level, unit, supplier "
+                "FROM pharmacy WHERE quantity_in_stock <= reorder_level ORDER BY quantity_in_stock ASC"
+            )
+        if intent == "availability" and drug_name:
+            return self._answer_with_sql(
+                f"SELECT drug_name, quantity_in_stock, unit, is_available, requires_prescription "
+                f"FROM pharmacy WHERE lower(drug_name) LIKE lower('%{drug_name}%') LIMIT 10"
+            )
+        if intent == "general_status":
+            return self._get_general_status()
+        return self._answer_with_sql(action)
+
+    # ── Intent classifier ─────────────────────────────────────────────────────
+
+    def _classify_intent(self, query: str) -> dict:
+        try:
+            client = openai.OpenAI(
+                api_key=settings.high_reasoning_api_key,
+                base_url=settings.openrouter_base_url,
+            )
+            resp = client.chat.completions.create(
+                model=settings.high_reasoning_model,
+                messages=[
+                    {"role": "system", "content": _INTENT_PROMPT},
+                    {"role": "user",   "content": query},
+                ],
+                max_tokens=80,
+                temperature=0.0,
+            )
+            raw = resp.choices[0].message.content.strip()
+            raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
+            raw = re.sub(r"```(?:json)?", "", raw, flags=re.IGNORECASE).replace("```", "").strip()
+            return json.loads(re.search(r"\{.*\}", raw, re.DOTALL).group())
+        except Exception as e:
+            logger.warning(f"Pharmacy intent classification failed: {e}")
+            q = query.lower()
+            if any(k in q for k in ["reorder", "low stock", "need to order"]):
+                return {"intent": "reorder_check"}
+            if any(k in q for k in ["available", "in stock", "do we have"]):
+                return {"intent": "availability", "drug_name": None}
+            return {"intent": "sql_query"}
+
+    # ── Structured aggregate: General Status ──────────────────────────────────
+
+    def _get_general_status(self) -> dict:
+        """Aggregate pharmacy overview — total drugs, low stock, controlled substances."""
+        try:
+            sb = self._db()
+            res = sb.table(PHARMACY_TABLE).select(
+                "drug_name,quantity_in_stock,reorder_level,is_available,"
+                "controlled_substance,expiry_date"
+            ).execute()
+            rows = res.data or []
+
+            total   = len(rows)
+            low     = [r for r in rows if r.get("quantity_in_stock", 0) <= r.get("reorder_level", 0)]
+            unavail = sum(1 for r in rows if not r.get("is_available"))
+            ctrl    = sum(1 for r in rows if r.get("controlled_substance"))
+
+            result = {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "inventory": {
+                    "total_drugs": total,
+                    "low_stock_count": len(low),
+                    "unavailable_count": unavail,
+                    "controlled_substances": ctrl,
+                },
+                "low_stock_drugs": [r.get("drug_name") for r in low],
+            }
+            alerts = [f"LOW STOCK: {r['drug_name']} ({r.get('quantity_in_stock',0)} left)" for r in low]
+            msg = f"Pharmacy: {total} drug(s) | {len(low)} need reordering"
+            return self._alert(result, alerts, msg) if alerts else self._success(result, msg)
+        except Exception as e:
+            logger.error(f"Pharmacy general status failed: {e}")
+            return self._error(f"Failed to retrieve pharmacy status: {str(e)}")
 
 
+# Singleton registered at startup
 pharmacy_agent = PharmacyAgent()
