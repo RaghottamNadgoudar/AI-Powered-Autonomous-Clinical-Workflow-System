@@ -77,18 +77,19 @@ class SqlAgentBase(BaseAgent):
         the DeepSeek R1 SQL generation pipeline.
         """
         action = task.get("action", "").strip()
+        context = task.get("context", {})
         if not action:
             return self._error("No query provided to the agent.")
 
-        return self._answer_with_sql(action)
+        return self._answer_with_sql(action, context)
 
     # ── Core pipeline ─────────────────────────────────────────────────────────
 
-    def _answer_with_sql(self, question: str) -> dict:
+    def _answer_with_sql(self, question: str, context: dict = None) -> dict:
         """Full pipeline: schema → SQL gen → execute → format response."""
         try:
             schema = self._get_schema()
-            sql = self._generate_sql(question, schema)
+            sql = self._generate_sql(question, schema, context)
             rows = self._execute_sql(sql)
             return self._format_response(question, sql, rows)
         except Exception as e:
@@ -145,13 +146,15 @@ class SqlAgentBase(BaseAgent):
 
     # ── SQL Generation via DeepSeek R1 ────────────────────────────────────────
 
-    def _generate_sql(self, question: str, schema: str) -> str:
+    def _generate_sql(self, question: str, schema: str, context: dict = None) -> str:
         """
         Call DeepSeek-R1 to translate a natural-language question into a
         PostgreSQL SELECT statement given the table schema.
         """
+        context_str = f"Context details: {json.dumps(context)}\n\n" if context else ""
         user_prompt = (
             f"Schema:\n{schema}\n\n"
+            f"{context_str}"
             f"Question: {question}\n\n"
             "Write the SQL SELECT statement:"
         )
@@ -169,7 +172,10 @@ class SqlAgentBase(BaseAgent):
                 max_tokens=512,
                 temperature=0.0,
             )
-            raw = response.choices[0].message.content.strip()
+            content = response.choices[0].message.content
+            raw = (content or "").strip()
+            if not raw:
+                raise ValueError("LLM returned empty response")
 
             # Strip DeepSeek <think>...</think> reasoning blocks
             raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
@@ -196,7 +202,8 @@ class SqlAgentBase(BaseAgent):
 
         except Exception as e:
             logger.error(f"[{self.department}] SQL generation failed: {e}")
-            return f"SELECT 'SQL generation failed: {str(e)[:80]}' AS message LIMIT 1"
+            error_msg = str(e).replace("'", "''")
+            return f"SELECT 'SQL generation failed: {error_msg[:80]}' AS message LIMIT 1"
 
     # ── SQL Execution ─────────────────────────────────────────────────────────
 

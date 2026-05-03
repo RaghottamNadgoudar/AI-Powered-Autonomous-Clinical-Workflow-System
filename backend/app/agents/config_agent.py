@@ -367,7 +367,11 @@ class ConfigAgent(BaseAgent):
                 temperature=0.1,
             )
 
-            raw = resp.choices[0].message.content.strip()
+            content = resp.choices[0].message.content
+            if not content:
+                logger.warning("Config agent LLM returned None. Falling back to rule-based.")
+                return self._extract_departments_rules(message)
+            raw = content.strip()
             # Strip DeepSeek reasoning tags if present
             raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
             # Extract JSON from response

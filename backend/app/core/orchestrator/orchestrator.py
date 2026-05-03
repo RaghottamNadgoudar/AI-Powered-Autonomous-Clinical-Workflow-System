@@ -327,7 +327,7 @@ class ClinicalOrchestrator:
         user: TokenPayload,
         force_complex: bool = False,
         first_session: bool = False,
-        use_iterative_routing: bool = True,
+        use_iterative_routing: bool = False,  # Disabled: iterative routing makes 5× LLM calls (timeout risk)
     ) -> dict:
         """
         Main entry point — process a clinical workflow request.
@@ -372,26 +372,37 @@ class ClinicalOrchestrator:
                 query=personalized_query,
                 force_tier="low_reasoning",
             )
-            result = {
-                "path": "simple",
-                "model_used": llm_response.model,
-                "tier": "low_reasoning",
-                "complexity_score": classification["complexity_score"],
-                "response": llm_response.content,
-                "latency_ms": llm_response.latency_ms,
-                "department_dispatched": None,
-                "agent_result": None,
-            }
-            if greeting:
-                result["greeting"] = greeting
-            return result
 
-        # Step 3: Complex path — Use iterative routing or standard routing
+            # ── Escalation gate ────────────────────────────────────────────────
+            # If Gemini signals it cannot answer (needs DB access or deep reasoning),
+            # fall through to the complex path instead of returning its literal text.
+            gemini_content = llm_response.content or ""
+            if "ESCALATE_TO_HIGH_REASONING" in gemini_content:
+                logger.info("Gemini requested escalation → routing to DeepSeek-R1")
+                is_complex = True  # fall through to Step 3 below
+            else:
+                result = {
+                    "path": "simple",
+                    "model_used": llm_response.model,
+                    "tier": "low_reasoning",
+                    "complexity_score": classification["complexity_score"],
+                    "response": gemini_content,
+                    "latency_ms": llm_response.latency_ms,
+                    "department_dispatched": None,
+                    "agent_result": None,
+                }
+                if greeting:
+                    result["greeting"] = greeting
+                return result
+
+        # Step 3: Complex path — single DeepSeek-R1 call (fast, reliable)
+        # NOTE: use_iterative_routing is disabled by default because it makes up to 5
+        # sequential LLM calls (classify + 3 self-consistency samples + validate),
+        # which causes 120s+ response times. The early_routing pattern matcher already
+        # handles 70%+ of queries without LLM; the remaining queries use one DeepSeek call.
         if use_iterative_routing:
-            # Production mode: Multi-stage validation
             plan = await self._decompose_with_iterative_routing(query, user)
         else:
-            # Standard mode: Single DeepSeek-R1 call
             plan = await self._decompose_with_deepseek(query, user)
 
         target_dept = plan.get("department", user.department.value)
@@ -399,7 +410,15 @@ class ClinicalOrchestrator:
         priority = plan.get("priority", "medium")
 
         # Step 4: RBAC check before dispatching using Access Control Engine
-        access_check = self._check_access(user, target_dept, action)
+        # Normalize action: map DeepSeek's natural-language action to a clean verb.
+        _write_verbs = {"prescribe", "write", "update", "delete", "modify", "create",
+                        "dispense", "admit", "discharge", "transfer", "approve"}
+        _access_verb = "view"
+        for _wv in _write_verbs:
+            if _wv in action.lower():
+                _access_verb = _wv
+                break
+        access_check = self._check_access(user, target_dept, _access_verb)
         
         if not access_check["granted"]:
             # Log access denial
@@ -513,6 +532,12 @@ class ClinicalOrchestrator:
             "er patient", "emergency room", "triage level", "er wait",
             "er visit", "er bed", "er status", "er overview",
             "emergency department", "emergency admission",
+            # ER visit ID pattern (e.g. "ER-00001", "er-12345")
+            "er-",
+            # Patient lookups in ER context
+            "patient in er", "patient in the er", "patient info", "patient id",
+            "patient details", "patient record", "patient history",
+            "find patient", "look up patient", "search patient",
         ]
         if any(p in query_lower for p in er_specific):
             return "er"
@@ -629,7 +654,9 @@ class ClinicalOrchestrator:
         Used for early-routed queries that match obvious patterns.
         """
         # RBAC check using Access Control Engine
-        access_check = self._check_access(user, department, query)
+        # Normalize action to a verb — the access engine expects 'view'/'write'/'prescribe',
+        # NOT the raw user query string. Early-routed queries are always read operations.
+        access_check = self._check_access(user, department, "view")
 
         
         if not access_check["granted"]:

@@ -81,7 +81,7 @@ class FinanceAgent(SqlAgentBase):
         intent = self._classify_intent(action)
         if intent == "general_status":
             return self._get_general_status(user_role)
-        return self._answer_with_sql(action)
+        return self._answer_with_sql(action, context)
 
     # ── Table discovery ───────────────────────────────────────────────────────
 

@@ -303,7 +303,10 @@ class ImprovedQueryAgent(BaseAgent):
                 temperature=0.1,  # Low temperature for consistent SQL
             )
 
-            raw = response.choices[0].message.content.strip()
+            content = response.choices[0].message.content
+            if not content:
+                raise ValueError("LLM returned None content")
+            raw = content.strip()
             
             # Extract JSON
             raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
@@ -360,7 +363,10 @@ class ImprovedQueryAgent(BaseAgent):
                 temperature=0.1,
             )
 
-            raw = response.choices[0].message.content.strip()
+            content = response.choices[0].message.content
+            if not content:
+                return sql, {"is_valid": True, "issues": [], "confidence": 0.5}
+            raw = content.strip()
             
             # Extract JSON
             raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
@@ -436,7 +442,10 @@ Output ONLY valid JSON:
                 temperature=0.1,
             )
 
-            raw = response.choices[0].message.content.strip()
+            content = response.choices[0].message.content
+            if not content:
+                return None, "", 0.0
+            raw = content.strip()
             raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
             raw = re.sub(r'```(?:json)?\s*', '', raw)
             

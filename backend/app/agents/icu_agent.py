@@ -72,6 +72,14 @@ class ICUAgent(SqlAgentBase):
         if not action:
             return self._get_general_status()
 
+        # ── Fast keyword routing — deterministic, no LLM call ─────────────────
+        # Covers the most common queries with hardcoded, correct SQL so the answer
+        # is always the same regardless of LLM availability or response quality.
+        shortcut = self._keyword_route(action)
+        if shortcut:
+            return shortcut
+
+        # ── LLM intent classification for remaining cases ─────────────────────
         intent = self._classify_intent(action)
 
         if intent == "allocate_bed":
@@ -79,7 +87,7 @@ class ICUAgent(SqlAgentBase):
         if intent == "general_status":
             return self._get_general_status()
         # Default: translate NL → SQL → execute
-        return self._answer_with_sql(action)
+        return self._answer_with_sql(action, context)
 
     # ── Intent classifier (fast, small output) ────────────────────────────────
 
@@ -98,7 +106,10 @@ class ICUAgent(SqlAgentBase):
                 max_tokens=80,
                 temperature=0.0,
             )
-            raw = resp.choices[0].message.content.strip()
+            content = resp.choices[0].message.content
+            if not content:
+                return self._fallback_intent(query)
+            raw = content.strip()
             raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
             raw = re.sub(r"```(?:json)?", "", raw, flags=re.IGNORECASE).replace("```", "").strip()
             data = json.loads(re.search(r"\{.*\}", raw, re.DOTALL).group())
@@ -106,6 +117,124 @@ class ICUAgent(SqlAgentBase):
         except Exception as e:
             logger.warning(f"ICU intent classification failed: {e}")
             return self._fallback_intent(query)
+
+    def _keyword_route(self, query: str) -> Optional[dict]:
+        """
+        Zero-LLM keyword routing for AGGREGATE COUNT queries only.
+        
+        Rule: If the query asks HOW MANY (a number), handle directly.
+              If the query asks WHICH / WHAT / WHERE / WHO (a specific lookup),
+              fall through to DeepSeek R1 so it can write precise SQL.
+        """
+        q = query.lower()
+
+        # Only intercept if this is clearly a COUNT/HOW-MANY query
+        is_count_query = any(p in q for p in [
+            "how many", "number of", "count", "total",
+        ])
+
+        # Skip keyword routing for specific-lookup queries — DeepSeek R1 handles those
+        is_specific_lookup = any(p in q for p in [
+            "which ward", "what ward", "which bed", "in ward",
+            "bed number", "bed id", "bed no", "bed no.",
+            "icu-bed-", "icubed",      # specific bed IDs
+            "patient in", "who is in", "which patient",
+            "attending", "assigned to",
+        ])
+        if is_specific_lookup:
+            return None  # Always use DeepSeek R1 for specific lookups
+
+        # ── Available / free beds count ───────────────────────────────────────
+        available_patterns = [
+            "available beds", "free beds", "vacant beds", "empty beds",
+            "beds available", "available icu bed", "icu beds available",
+            "beds that are available", "beds are available", "beds free",
+        ]
+        if any(p in q for p in available_patterns):
+            return self._count_beds_by_status("available")
+
+
+        # ── Occupied beds count ───────────────────────────────────────────────
+        occupied_patterns = [
+            "occupied beds", "beds occupied", "beds in use", "beds being used",
+        ]
+        if any(p in q for p in occupied_patterns):
+            return self._count_beds_by_status("occupied")
+
+        # ── Total beds count ──────────────────────────────────────────────────
+        total_patterns = [
+            "total beds", "total icu beds", "how many beds total",
+            "how many icu beds", "number of icu beds", "icu bed count", "bed count",
+        ]
+        if any(p in q for p in total_patterns):
+            return self._count_all_beds()
+
+        # ── General overview / status ─────────────────────────────────────────
+        overview_patterns = [
+            "icu status", "icu overview", "general status",
+            "icu summary", "overall status", "ward breakdown", "ward status",
+        ]
+        if any(p in q for p in overview_patterns):
+            return self._get_general_status()
+
+        # ── Ventilator COUNTS only (not specific ventilator lookups) ──────────
+        if is_count_query and "ventilator" in q:
+            return self._get_ventilator_status()
+
+        return None  # Fall through to DeepSeek R1
+
+    def _count_beds_by_status(self, status: str) -> dict:
+        """Count ICU beds with a specific status using a direct Supabase query."""
+        try:
+            sb = self._db()
+            res = (
+                sb.table(ICU_TABLE)
+                .select(ICU_STATUS_COL, count="exact")
+                .eq(ICU_STATUS_COL, status)
+                .execute()
+            )
+            count = res.count if res.count is not None else len(res.data or [])
+            return self._success(
+                {"count": count, "status": status, "for": f"{status} ICU beds"},
+                f"count: {count}  (for: {status} ICU beds)",
+            )
+        except Exception as e:
+            logger.error(f"ICU bed count failed: {e}")
+            return self._error(f"Failed to count {status} beds: {str(e)}")
+
+    def _count_all_beds(self) -> dict:
+        """Count total ICU beds."""
+        try:
+            sb = self._db()
+            res = sb.table(ICU_TABLE).select(ICU_STATUS_COL, count="exact").execute()
+            count = res.count if res.count is not None else len(res.data or [])
+            return self._success(
+                {"count": count, "for": "total ICU beds"},
+                f"count: {count}  (for: total ICU beds)",
+            )
+        except Exception as e:
+            logger.error(f"ICU total bed count failed: {e}")
+            return self._error(f"Failed to count total beds: {str(e)}")
+
+    def _get_ventilator_status(self) -> dict:
+        """Return ventilator availability directly from Supabase."""
+        try:
+            sb = self._db()
+            res = sb.table(ICU_TABLE).select(
+                f"ventilator_equipped,{ICU_STATUS_COL}"
+            ).execute()
+            rows = res.data or []
+            equipped = sum(1 for r in rows if r.get("ventilator_equipped"))
+            in_use   = sum(1 for r in rows
+                           if r.get("ventilator_equipped") and r[ICU_STATUS_COL] == "occupied")
+            available = equipped - in_use
+            return self._success(
+                {"ventilators_equipped": equipped, "in_use": in_use, "available": available},
+                f"Ventilators: {equipped} equipped | {in_use} in use | {available} available",
+            )
+        except Exception as e:
+            logger.error(f"ICU ventilator status failed: {e}")
+            return self._error(f"Failed to retrieve ventilator status: {str(e)}")
 
     def _fallback_intent(self, q: str) -> str:
         q = q.lower()

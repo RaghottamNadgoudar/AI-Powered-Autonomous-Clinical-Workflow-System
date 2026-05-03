@@ -65,6 +65,16 @@ class PharmacyAgent(SqlAgentBase):
 
     # ── Entry point ───────────────────────────────────────────────────────────
 
+    # Known drug names for keyword matching (avoid LLM for common queries)
+    _DRUG_KEYWORDS = [
+        "paracetamol", "ibuprofen", "amoxicillin", "morphine", "insulin",
+        "vancomycin", "heparin", "fentanyl", "metformin", "aspirin",
+        "omeprazole", "atorvastatin", "lisinopril", "amlodipine", "ciprofloxacin",
+        "azithromycin", "ceftriaxone", "diazepam", "lorazepam", "metoprolol",
+        "warfarin", "prednisone", "dexamethasone", "furosemide", "salbutamol",
+        "ranitidine", "pantoprazole", "cetirizine",
+    ]
+
     def handle(self, task: dict) -> dict:
         action  = task.get("action", "").strip()
         context = task.get("context", {})
@@ -72,23 +82,137 @@ class PharmacyAgent(SqlAgentBase):
         if not action:
             return self._get_general_status()
 
+        # ── Fast keyword routing — deterministic, no LLM call ─────────────────
+        shortcut = self._keyword_route(action)
+        if shortcut:
+            return shortcut
+
         intent_data = self._classify_intent(action)
         intent    = intent_data.get("intent", "sql_query")
-        drug_name = intent_data.get("drug_name")
 
         if intent == "reorder_check":
-            return self._answer_with_sql(
-                "SELECT drug_name, quantity_in_stock, reorder_level, unit, supplier "
-                "FROM pharmacy WHERE quantity_in_stock <= reorder_level ORDER BY quantity_in_stock ASC"
-            )
-        if intent == "availability" and drug_name:
-            return self._answer_with_sql(
-                f"SELECT drug_name, quantity_in_stock, unit, is_available, requires_prescription "
-                f"FROM pharmacy WHERE lower(drug_name) LIKE lower('%{drug_name}%') LIMIT 10"
-            )
+            return self._check_reorder()
         if intent == "general_status":
             return self._get_general_status()
-        return self._answer_with_sql(action)
+        # All other queries (drug availability, stock levels, specific drugs,
+        # dosage checks, etc.) → DeepSeek R1 generates precise SQL
+        return self._answer_with_sql(action, context)
+
+
+    # ── Keyword routing — deterministic (aggregates only) ─────────────────────
+
+    def _keyword_route(self, query: str):
+        """
+        Deterministic routing for AGGREGATE/OPERATIONAL pharmacy queries only.
+
+        Drug-specific availability/stock queries are NOT handled here.
+        They fall through to _answer_with_sql() so DeepSeek R1 can write
+        precise SQL with correct ILIKE / dosage matching (e.g. 'dolo 650',
+        'diazepam 5mg', 'amoxicillin 500mg capsule').
+        """
+        q = query.lower()
+
+        # ── Reorder / low stock (aggregate — no specific drug name needed) ──────
+        reorder_patterns = [
+            "reorder", "low stock", "need to order", "running low",
+            "needs reordering", "below reorder",
+        ]
+        if any(p in q for p in reorder_patterns):
+            return self._check_reorder()
+
+        # ── Expiry (aggregate — no specific drug name needed) ──────────────────
+        expiry_patterns = ["expir", "expired", "expiring soon"]
+        if any(p in q for p in expiry_patterns):
+            return self._check_expiring()
+
+        # ── General inventory overview ──────────────────────────────────────────
+        overview_patterns = [
+            "pharmacy status", "pharmacy overview", "inventory overview",
+            "pharmacy summary", "drug inventory",
+        ]
+        if any(p in q for p in overview_patterns):
+            return self._get_general_status()
+
+        # Everything else (drug availability, dosage, brand names, stock counts
+        # for specific drugs, controlled substance check) → DeepSeek R1
+        return None
+
+    def _check_drug_availability(self, drug_name: str) -> dict:
+        """Check availability of a specific drug by name."""
+        try:
+            sb = self._db()
+            res = (
+                sb.table(PHARMACY_TABLE)
+                .select("drug_name, quantity_in_stock, unit, is_available, requires_prescription")
+                .ilike("drug_name", f"%{drug_name}%")
+                .limit(10)
+                .execute()
+            )
+            rows = res.data or []
+            if not rows:
+                return self._success(
+                    {"drug": drug_name, "found": False},
+                    f"No entries found for '{drug_name}' in pharmacy inventory.",
+                )
+            available = [r for r in rows if r.get("is_available")]
+            total_stock = sum(r.get("quantity_in_stock", 0) for r in rows)
+            msg = (
+                f"{drug_name}: {len(available)}/{len(rows)} entries in stock | "
+                f"total qty: {total_stock} | "
+                f"prescription required: {rows[0].get('requires_prescription', 'N/A')}"
+            )
+            return self._success(
+                {"drug": drug_name, "entries": rows, "total_stock": total_stock,
+                 "available_count": len(available)},
+                msg,
+            )
+        except Exception as e:
+            logger.error(f"Pharmacy drug check failed: {e}")
+            return self._error(f"Failed to check {drug_name}: {str(e)}")
+
+    def _check_reorder(self) -> dict:
+        """Find all drugs that need reordering (stock <= reorder level)."""
+        try:
+            sb = self._db()
+            res = (
+                sb.table(PHARMACY_TABLE)
+                .select("drug_name, quantity_in_stock, reorder_level, unit, supplier")
+                .execute()
+            )
+            rows = res.data or []
+            need_reorder = [
+                r for r in rows
+                if (r.get("quantity_in_stock", 0) or 0) <= (r.get("reorder_level", 0) or 0)
+            ]
+            msg = f"{len(need_reorder)} drug(s) need reordering out of {len(rows)} total."
+            return self._success(
+                {"drugs_needing_reorder": need_reorder, "count": len(need_reorder)},
+                msg,
+            )
+        except Exception as e:
+            logger.error(f"Pharmacy reorder check failed: {e}")
+            return self._error(f"Failed to check reorder list: {str(e)}")
+
+    def _check_expiring(self) -> dict:
+        """Find drugs expiring within 30 days."""
+        try:
+            from datetime import datetime, timedelta
+            sb = self._db()
+            res = sb.table(PHARMACY_TABLE).select("drug_name, expiry_date, quantity_in_stock").execute()
+            rows = res.data or []
+            cutoff = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
+            expiring = [
+                r for r in rows
+                if r.get("expiry_date") and str(r["expiry_date"]) <= cutoff
+            ]
+            msg = f"{len(expiring)} drug(s) expiring within 30 days."
+            return self._success(
+                {"expiring_drugs": expiring, "count": len(expiring)},
+                msg,
+            )
+        except Exception as e:
+            logger.error(f"Pharmacy expiry check failed: {e}")
+            return self._error(f"Failed to check expiring drugs: {str(e)}")
 
     # ── Intent classifier ─────────────────────────────────────────────────────
 
@@ -107,7 +231,16 @@ class PharmacyAgent(SqlAgentBase):
                 max_tokens=80,
                 temperature=0.0,
             )
-            raw = resp.choices[0].message.content.strip()
+            content = resp.choices[0].message.content
+            if not content:
+                logger.warning("Pharmacy intent classification failed: LLM returned None")
+                q = query.lower()
+                if any(k in q for k in ["reorder", "low stock", "need to order"]):
+                    return {"intent": "reorder_check"}
+                if any(k in q for k in ["available", "in stock", "do we have"]):
+                    return {"intent": "availability", "drug_name": None}
+                return {"intent": "sql_query"}
+            raw = content.strip()
             raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
             raw = re.sub(r"```(?:json)?", "", raw, flags=re.IGNORECASE).replace("```", "").strip()
             return json.loads(re.search(r"\{.*\}", raw, re.DOTALL).group())

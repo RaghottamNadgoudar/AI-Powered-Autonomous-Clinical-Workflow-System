@@ -82,7 +82,7 @@ class SurgeryAgent(SqlAgentBase):
         if intent == "get_or_status":
             return self._get_or_status()
         if self.tables:
-            return self._answer_with_sql(action)
+            return self._answer_with_sql(action, context)
         # Fallback: generic OR status if no DB
         return self._get_or_status()
 
@@ -127,7 +127,14 @@ class SurgeryAgent(SqlAgentBase):
                 ],
                 max_tokens=80, temperature=0.0,
             )
-            raw = resp.choices[0].message.content.strip()
+            content = resp.choices[0].message.content
+            if not content:
+                logger.warning("Surgery intent classification failed: LLM returned None")
+                q = query.lower()
+                if any(k in q for k in ["schedule", "book", "request surgery"]):
+                    return "schedule_surgery"
+                return "get_or_status"
+            raw = content.strip()
             raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
             raw = re.sub(r"```(?:json)?", "", raw, flags=re.IGNORECASE).replace("```", "").strip()
             data = json.loads(re.search(r"\{.*\}", raw, re.DOTALL).group())

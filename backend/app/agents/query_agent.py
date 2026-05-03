@@ -357,7 +357,10 @@ class QueryAgent(BaseAgent):
                 temperature=0.1,
             )
 
-            raw = response.choices[0].message.content.strip()
+            content = response.choices[0].message.content
+            if not content:
+                raise ValueError("LLM returned None content")
+            raw = content.strip()
 
             # Strip DeepSeek reasoning tags
             raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()

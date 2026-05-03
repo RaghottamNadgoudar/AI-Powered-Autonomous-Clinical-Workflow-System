@@ -212,7 +212,10 @@ class AccessControlEngine:
         # Each agent enforces its own internal table-level RBAC.
         # Blocking here causes false denials (e.g. doctor denied pharmacy query
         # because the routing label is "query", not "pharmacy").
-        AGENT_META_DEPARTMENTS = {"query", "icu", "hr", "config", "db", "patient"}
+        AGENT_META_DEPARTMENTS = {
+            "query", "icu", "er", "hr", "config", "db", "patient",
+            "pharmacy", "surgery", "finance",
+        }
         if target_dept in AGENT_META_DEPARTMENTS:
             # Allow any authenticated user; the agent will enforce its own RBAC
             return True
@@ -322,23 +325,31 @@ class AccessControlEngine:
     
     def _evaluate_finance_access(self, user_role: str, action: str, rules: AccessRules) -> Dict[str, Any]:
         """Evaluate Finance department access"""
+        FINANCE_WRITE_ACTIONS = {"approve", "write", "modify", "update", "delete", "create"}
+        is_write = action.lower().strip() in FINANCE_WRITE_ACTIONS
+
         if user_role == "board":
             return {"granted": True, "access_level": AccessLevel.ADMIN, "reason": "Board has full Finance access"}
         
         if user_role == "cmo":
-            if action in ["view", "read"]:
+            if not is_write:
                 return {"granted": True, "access_level": AccessLevel.READ, "reason": "CMO can view budgets"}
             return {"granted": False, "access_level": AccessLevel.NONE, "reason": "CMO cannot approve payments"}
         
         if user_role == "dept_head":
-            if action in ["view", "read"]:
+            if not is_write:
                 return {"granted": True, "access_level": AccessLevel.READ, "reason": "Dept Head can view own department budget"}
             return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Dept Head cannot approve budgets"}
         
+        if user_role in ["doctor", "nurse"]:
+            if not is_write:
+                return {"granted": True, "access_level": AccessLevel.READ, "reason": f"{user_role} can view billing info"}
+            return {"granted": False, "access_level": AccessLevel.NONE, "reason": f"{user_role} cannot modify financial data"}
+
         if user_role == "admin":
-            if action in ["view", "read"]:
+            if not is_write:
                 return {"granted": True, "access_level": AccessLevel.READ, "reason": "Admin can view reports"}
-            if action in ["data_entry"]:
+            if action.lower().strip() == "data_entry":
                 return {"granted": True, "access_level": AccessLevel.WRITE, "reason": "Admin can enter data"}
             return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Admin cannot approve payments"}
         
@@ -346,8 +357,12 @@ class AccessControlEngine:
     
     def _evaluate_pharmacy_access(self, user_role: str, action: str, rules: AccessRules) -> Dict[str, Any]:
         """Evaluate Pharmacy department access"""
+        # Normalize action: if it's a raw query string (not a known verb), treat as "view"
+        WRITE_ACTIONS = {"prescribe", "write", "dispense", "update", "modify", "mark_administered"}
+        is_write = action.lower().strip() in WRITE_ACTIONS
+
         if user_role == "board":
-            if action in ["view", "read"]:
+            if not is_write:
                 return {"granted": True, "access_level": AccessLevel.READ, "reason": "Board can view pharmacy inventory"}
             return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Board cannot prescribe medications"}
         
@@ -355,32 +370,35 @@ class AccessControlEngine:
             return {"granted": True, "access_level": AccessLevel.ADMIN, "reason": "CMO has full Pharmacy access"}
         
         if user_role == "doctor":
-            if action in ["prescribe", "write"]:
+            # Doctors can always view pharmacy data (drug availability, interactions, etc.)
+            # and can prescribe
+            if is_write:
                 return {"granted": True, "access_level": AccessLevel.WRITE, "reason": "Doctor can prescribe medications"}
-            if action in ["view", "read"]:
-                return {"granted": True, "access_level": AccessLevel.READ, "reason": "Doctor can view drug interactions"}
-            return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Doctor cannot manage inventory"}
+            return {"granted": True, "access_level": AccessLevel.READ, "reason": "Doctor can view drug availability and interactions"}
         
         if user_role == "nurse":
-            if action in ["view", "read"]:
+            if not is_write:
                 return {"granted": True, "access_level": AccessLevel.READ, "reason": "Nurse can view medication orders"}
-            if action in ["mark_administered"]:
+            if action.lower().strip() == "mark_administered":
                 return {"granted": True, "access_level": AccessLevel.WRITE, "reason": "Nurse can mark medications administered"}
             return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Nurse cannot prescribe medications"}
         
-        if user_role == "admin":
-            if action in ["view", "read"]:
-                return {"granted": True, "access_level": AccessLevel.READ, "reason": "Admin can view inventory reports"}
-            return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Admin cannot prescribe or dispense"}
+        if user_role in ["dept_head", "admin"]:
+            if not is_write:
+                return {"granted": True, "access_level": AccessLevel.READ, "reason": f"{user_role} can view inventory reports"}
+            return {"granted": False, "access_level": AccessLevel.NONE, "reason": f"{user_role} cannot prescribe or dispense"}
         
         return {"granted": False, "access_level": AccessLevel.NONE, "reason": "No Pharmacy access for this role"}
     
     def _evaluate_clinical_access(self, user_role: str, action: str, rules: AccessRules) -> Dict[str, Any]:
         """Evaluate clinical department access (ICU, ER, Surgery)"""
+        # Normalize: treat raw query text as a read/view operation
+        CLINICAL_WRITE_ACTIONS = {"modify", "delete", "write", "update", "transfer", "discharge", "admit"}
+        is_write = action.lower().strip() in CLINICAL_WRITE_ACTIONS
+
         if user_role == "board":
-            # Board can view all clinical data including bed availability, metrics, and high-level patient info
-            # Board cannot perform clinical actions like prescribing or modifying patient records
-            if action in ["view", "read", "query", "status", "metrics", "availability"]:
+            # Board can view all clinical data; cannot perform clinical actions
+            if not is_write:
                 return {"granted": True, "access_level": AccessLevel.READ, "reason": "Board can view clinical metrics and status"}
             return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Board cannot perform clinical actions"}
         
@@ -391,7 +409,7 @@ class AccessControlEngine:
             return {"granted": True, "access_level": AccessLevel.WRITE, "reason": f"{user_role} has clinical access"}
         
         if user_role == "admin":
-            if action in ["view", "read"]:
+            if not is_write:
                 return {"granted": True, "access_level": AccessLevel.READ, "reason": "Admin can view schedules and capacity"}
             return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Admin cannot access patient records"}
         
