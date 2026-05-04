@@ -292,6 +292,7 @@ class ClinicalOrchestrator:
         user: TokenPayload,
         force_complex: bool = False,
         first_session: bool = False,
+        conversation_history: Optional[list[dict]] = None,
     ) -> dict:
         """
         Main entry point — process a clinical workflow request.
@@ -301,6 +302,7 @@ class ClinicalOrchestrator:
             user: JWT payload with role and department context.
             force_complex: Force DeepSeek-R1 path even for simple queries.
             first_session: If True, prepend a personalized greeting.
+            conversation_history: Previous messages for conversation context.
         """
         # Personalized greeting on first session init
         greeting = None
@@ -316,10 +318,10 @@ class ClinicalOrchestrator:
 
         # OPTIMIZATION: Check for obvious HR/DB patterns BEFORE calling DeepSeek-R1
         # This skips the expensive LLM call for common staff creation queries
-        early_route = self._check_early_routing(query)
+        early_route = self._check_early_routing(query, conversation_history)
         if early_route:
             logger.info(f"Early routing: detected {early_route} pattern, skipping LLM classification")
-            return await self._dispatch_direct(early_route, query, user, greeting)
+            return await self._dispatch_direct(early_route, query, user, greeting, conversation_history)
 
         # Step 1: Classify complexity using Gemini Flash-Lite
         classification = self.router.classify_intent(query)
@@ -459,16 +461,39 @@ class ClinicalOrchestrator:
             result["greeting"] = greeting
         return result
 
-    def _check_early_routing(self, query: str) -> Optional[str]:
+    def _check_early_routing(self, query: str, conversation_history: Optional[list[dict]] = None) -> Optional[str]:
         """
         Check if the query matches obvious patterns that don't need LLM classification.
         Returns department name if matched, None otherwise.
+        
+        Also checks conversation context for follow-up queries.
         
         NOTE: Only route to system agents (hr, db, config) or query agent.
         Never route directly to department agents - let query agent handle RBAC.
         """
         import re
         query_lower = query.lower()
+
+        # ── Check for follow-up queries ───────────────────────────────────────
+        if conversation_history:
+            logger.info(f"[Orchestrator] Checking follow-up with {len(conversation_history)} history items")
+            
+            if self._is_followup_query(query, conversation_history):
+                # If previous message was routed to query agent, this might be too
+                last_msg = conversation_history[-1] if conversation_history else None
+                if last_msg:
+                    routed_to = last_msg.get("routed_to", "unknown")
+                    logger.info(f"[Orchestrator] Detected follow-up query. Last message routed_to: {routed_to}")
+                    
+                    if routed_to == "query":
+                        # Check if this is a follow-up like "yes", "show me all", "tell me more"
+                        followup_phrases = ["yes", "yeah", "sure", "ok", "okay", "show me", 
+                                          "tell me more", "all visits", "full details", "more info"]
+                        if any(p in query_lower for p in followup_phrases) and len(query.split()) <= 5:
+                            logger.info(f"[Orchestrator] Routing follow-up '{query}' to query agent")
+                            return "query"
+        else:
+            logger.info(f"[Orchestrator] No conversation history provided for query: '{query}'")
 
         # ── Specific record ID lookup → query agent ──────────────────────────
         # Matches: ER-00001, ICU-BED-001, P-0446, MRN-123, etc.
@@ -503,7 +528,7 @@ class ClinicalOrchestrator:
         hr_create_patterns = [
             ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
             ("add",    "doctor"), ("add",    "nurse"), ("add",    "staff"),
-            ("hire",   "doctor"), ("hire",   "nurse"), ("hire",   "staff"),
+            ("hire",   "doctor"), ("hire",   "nurse"), ("hire",    "staff"),
             ("onboard","doctor"),("onboard", "nurse"), ("onboard","staff"),
             ("register","doctor"),("register","nurse"),("register","staff"),
         ]
@@ -536,8 +561,23 @@ class ClinicalOrchestrator:
 
         return None
 
+    def _is_followup_query(self, message: str, conversation_history: list[dict]) -> bool:
+        """Check if this message is a follow-up to a previous query."""
+        if not conversation_history:
+            return False
+        
+        q = message.lower().strip()
+        
+        # Very short responses are likely follow-ups
+        if len(q.split()) <= 3:
+            followup_words = ["yes", "yeah", "yep", "sure", "ok", "okay", "no", "nope"]
+            if any(q.startswith(w) for w in followup_words):
+                return True
+        
+        return False
+
     async def _dispatch_direct(
-        self, department: str, query: str, user: TokenPayload, greeting: Optional[str]
+        self, department: str, query: str, user: TokenPayload, greeting: Optional[str], conversation_history: Optional[list[dict]] = None
     ) -> dict:
         """
         Dispatch directly to an agent without LLM classification.
@@ -577,7 +617,9 @@ class ClinicalOrchestrator:
         task_payload = {
             "action": query,
             "priority": "medium",
-            "context": {},
+            "context": {
+                "conversation_history": conversation_history,  # Pass conversation context
+            },
             "user_role": user.role.value,
             "user_id": user.sub,
             "user_department": user.department.value,

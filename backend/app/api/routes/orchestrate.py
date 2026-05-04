@@ -11,6 +11,7 @@ Flow:
   5. Follow-up messages with session_id → routed directly to active agent
 """
 
+import logging
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 from typing import Optional
@@ -23,6 +24,7 @@ from app.models.user import TokenPayload
 from app.services.audit_logger import audit_logger
 from app.models.audit import AuditLogCreate, EventType
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -37,6 +39,11 @@ class OrchestrateRequest(BaseModel):
     session_id: Optional[str] = Field(
         default=None,
         description="Conversation session ID for multi-turn HR or DB agent flows",
+    )
+    # For conversation context (follow-up queries)
+    conversation_history: Optional[list[dict]] = Field(
+        default=None,
+        description="Previous messages in conversation for context-aware routing",
     )
 
 
@@ -92,11 +99,20 @@ async def orchestrate_endpoint(
         # Let the orchestrator's LLM classify intent and route to the right agent
         # The orchestrator already uses DeepSeek-R1 to decompose queries and
         # identify which department should handle them
+        
+        # Debug logging
+        if request.conversation_history:
+            logger.info(f"[Orchestrate] Received conversation_history with {len(request.conversation_history)} exchanges")
+            logger.info(f"[Orchestrate] Last exchange: {request.conversation_history[-1] if request.conversation_history else 'None'}")
+        else:
+            logger.info(f"[Orchestrate] No conversation_history provided")
+        
         result = await orchestrator.process(
             query=request.query,
             user=current_user,
             force_complex=request.force_complex,
             first_session=request.first_session,
+            conversation_history=request.conversation_history,  # Pass conversation context
         )
 
         await audit_logger.log(AuditLogCreate(
