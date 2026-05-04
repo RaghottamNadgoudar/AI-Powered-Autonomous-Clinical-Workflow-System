@@ -1,8 +1,12 @@
 """
-Intent Router - The core cost optimization engine.
-Classifies incoming queries by complexity and routes them
-to the appropriate model tier (high or low reasoning).
-This ensures expensive models are only used when necessary.
+LLM Client Manager — manages the Gemini Flash-Lite and DeepSeek R1 clients.
+
+Routing is now handled by SemanticRouter (app/core/llm/semantic_router.py).
+This module is responsible only for initializing and providing the model
+clients used throughout the system.
+
+  - Gemini Flash-Lite  : conversational responses, routing (via SemanticRouter)
+  - DeepSeek R1        : SQL generation inside department agents
 """
 
 import json
@@ -13,36 +17,12 @@ from app.core.llm.gemini_client import GeminiClient
 from app.config import settings
 
 
-# Keywords that signal high-complexity tasks
-HIGH_COMPLEXITY_KEYWORDS = [
-    "diagnos", "risk", "critical", "emergency", "escalat",
-    "anomaly", "predict", "complex", "multi-department",
-    "coordinate", "analyze", "assessment", "deteriorat",
-    "sepsis", "ventilator", "icu", "surgery", "medication",
-    "interaction", "contraindic", "adverse", "mortality",
-    # Administrative/agent actions that need orchestrator routing
-    "create", "add", "hire", "onboard", "register", "new staff",
-    "new doctor", "new nurse", "new employee", "staff member",
-    "database", "agent", "billing", "budget", "finance",
-]
-
-# Keywords that signal simple/routine tasks
-LOW_COMPLEXITY_KEYWORDS = [
-    "status", "schedule", "list", "show", "count",
-    "hello", "help", "what is", "how many", "when",
-    "where", "who", "lookup", "find", "display",
-    "summary", "format", "time", "date", "available",
-]
-
-
 class IntentRouter:
     """
-    Routes clinical queries to the right model based on complexity.
-    
-    This is the central cost-control mechanism. Most hospital queries
-    are simple lookups or status checks that don't need expensive
-    reasoning models. The router scores each query and sends it
-    to the cheapest model that can handle it.
+    LLM client manager for the clinical workflow system.
+
+    Provides initialized Gemini Flash-Lite and DeepSeek R1 clients.
+    Query routing decisions are made by SemanticRouter, not here.
     """
 
     def __init__(self):
@@ -72,69 +52,6 @@ class IntentRouter:
             )
 
         self._initialized = True
-
-    def score_complexity(self, query: str) -> float:
-        """
-        Score query complexity from 0.0 (simple) to 1.0 (complex).
-        
-        Uses keyword matching as a fast first pass. In production,
-        this would be replaced with a fine-tuned classifier.
-        
-        Args:
-            query: The user's input text.
-        
-        Returns:
-            Float between 0.0 and 1.0 indicating complexity.
-        """
-        query_lower = query.lower()
-        
-        # Force high complexity for staff/personnel queries to route to HR Agent
-        # so it can query the database instead of hallucinating.
-        personnel_keywords = ["doctor", "nurse", "staff", "personnel", "employee", "dept_head", "head", "specialist", "cmo", "board", "admin", "user", "member"]
-        count_keywords = ["how many", "number of", "count", "available"]
-        if any(p in query_lower for p in personnel_keywords) and any(c in query_lower for c in count_keywords):
-            return 1.0
-        
-        high_score = sum(
-            1 for kw in HIGH_COMPLEXITY_KEYWORDS if kw in query_lower
-        )
-        low_score = sum(
-            1 for kw in LOW_COMPLEXITY_KEYWORDS if kw in query_lower
-        )
-
-        total = high_score + low_score
-        if total == 0:
-            # Default to low complexity for unknown queries
-            return 0.3
-
-        complexity = high_score / total
-        return round(complexity, 3)
-
-    def classify_intent(self, query: str) -> dict:
-        """
-        Classify a query and determine which model should handle it.
-        
-        Returns:
-            Dict with tier, complexity score, and reasoning.
-        """
-        score = self.score_complexity(query)
-        threshold = settings.complexity_threshold
-
-        if score >= threshold:
-            tier = "high_reasoning"
-            model = settings.high_reasoning_model
-            reason = f"Complexity {score} >= threshold {threshold}"
-        else:
-            tier = "low_reasoning"
-            model = settings.low_reasoning_model
-            reason = f"Complexity {score} < threshold {threshold}"
-
-        return {
-            "tier": tier,
-            "model": model,
-            "complexity_score": score,
-            "reason": reason,
-        }
 
     async def route_query(
         self,
