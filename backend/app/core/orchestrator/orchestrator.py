@@ -35,7 +35,32 @@ from app.services.access_audit_logger import get_audit_logger
 logger = logging.getLogger(__name__)
 
 # System prompt for DeepSeek-R1 as the orchestrator brain
-ORCHESTRATOR_SYSTEM_PROMPT = """You are the central AI orchestrator for a hospital clinical workflow system.
+def _build_orchestrator_system_prompt() -> str:
+    """
+    Build dynamic orchestrator system prompt that loads departments from database.
+    This ensures the system is fully dynamic and not hardcoded.
+    """
+    # Get available departments from database
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        depts_result = sb.table("departments").select("slug, display_name, description").eq("is_active", True).execute()
+        departments = depts_result.data or []
+    except Exception as e:
+        logger.warning(f"Could not load departments from DB: {e}")
+        departments = []
+    
+    # Build department routing rules dynamically
+    dept_rules = []
+    for dept in departments:
+        slug = dept.get("slug", "")
+        display = dept.get("display_name", slug)
+        desc = dept.get("description", f"{display} department")
+        dept_rules.append(f"**{display} ({slug})** - {desc}")
+    
+    dept_rules_text = "\n".join(dept_rules) if dept_rules else "No departments configured yet."
+    
+    return f"""You are the central AI orchestrator for a hospital clinical workflow system.
 
 Your job is to:
 1. Decompose the user's clinical query into a clear plan
@@ -44,59 +69,49 @@ Your job is to:
 4. Determine if escalation to a senior role is needed
 
 Respond ONLY in this exact JSON format:
-{
-  "department": "<department name>",
+{{
+  "department": "<department slug>",
   "action": "<specific action to take>",
   "priority": "<low|medium|high|critical>",
   "requires_escalation": <true|false>,
   "escalation_reason": "<reason if escalation needed, else null>",
-  "context": {
+  "context": {{
     "<key>": "<value>"
-  },
+  }},
   "plan_summary": "<one sentence describing what will happen>"
-}
+}}
 
 Department routing rules (CRITICAL - follow exactly):
 
-**Query Department** - Use "query" for:
+**SYSTEM DEPARTMENTS (Always available):**
+
+**Query Department (query)** - Use "query" for ALL data retrieval:
 - Looking up specific records, visits, patients by ID
 - Finding who is attending/treating/assigned to a specific patient or visit
-- Retrieving data from ER, ICU, pharmacy, radiology, lab tables
+- Retrieving data from ANY department table (ICU, ER, pharmacy, radiology, lab, etc.)
+- Counting, listing, showing, getting any data
 - Keywords: "who is", "who was", "find", "get", "retrieve", "show me", "look up",
-  "attending physician", "visit_id", "patient_id", "ER-", "P-", "ICU-"
+  "how many", "count", "list", "status", "available", "attending physician"
 - Examples: "who is attending physician for ER-00001", "show me patients with sepsis",
-  "find all ER visits today", "what is the diagnosis for patient P-1234"
+  "find all ER visits today", "how many ICU beds available", "list pharmacy drugs"
 
-**Config Department** - Use "config" for:
+**Config Department (config)** - Use "config" for:
 - Creating custom roles, defining new role types
+- System configuration and setup
 - Keywords: "create role", "custom role", "new role", "define role", "add role"
-- Examples: "create a physician assistant role", "define a new custom role"
 
-**HR Department** - Use "hr" for:
-- Creating, adding, hiring, onboarding, registering ANY staff member
-- Querying, listing, counting, or checking availability of doctors, nurses, or staff
-- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard",
-  "how many doctors", "list staff", "available nurses", "number of staff"
+**HR Department (hr)** - Use "hr" for:
+- Creating, adding, hiring, onboarding, registering ANY staff member (conversational wizard)
+- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard"
+- NOTE: For querying staff data (how many, list, available), use "query" department
 
-**ICU Department** - Use "icu" for:
-- ICU bed management, availability, capacity, occupancy
-- Ventilator allocation and monitoring
-- Keywords: "icu bed", "bed available", "bed capacity", "ventilator", "critical care", "icu status"
-
-**DB Department** - Use "db" for:
+**DB Department (db)** - Use "db" for:
 - Creating new database agents, connecting to external databases
 - Keywords: "create agent", "new database", "connect to database", "spawn agent"
 
-**Finance Department** - Use "finance" for:
-- Billing, budget, insurance claims, financial reports
-- Keywords: "billing", "budget", "finance", "insurance", "claim", "cost"
+**HOSPITAL DEPARTMENTS (Configured by hospital):**
 
-**ER Department** - Use "er" for:
-- ER operational management (NOT data lookup — use 'query' for data lookup)
-- Triage workflows, bed assignments, patient flow management
-
-**Admin Department** - Use "admin" ONLY for:
-- General administrative tasks that don't fit other categories
+{dept_rules_text}
 
 Priority rules:
 - critical: life-threatening, immediate action needed
@@ -104,23 +119,26 @@ Priority rules:
 - medium: scheduled clinical task or administrative action
 - low: routine administrative task
 
-IMPORTANT ROUTING RULES:
-- ANY query asking WHO IS, FIND, GET, SHOW, RETRIEVE specific data → "query"
-- Any query with a specific record ID (ER-XXXXX, P-XXXXX, ICU-XX) → "query"
-- "attending physician" queries ALWAYS → "query"
-- Creating/adding/hiring staff → "hr"
-- Bed availability/ICU status → "icu"
+CRITICAL ROUTING RULES:
+1. **ALL data queries → "query" department** (who is, find, get, show, retrieve, how many, count, list, status, available)
+2. **Creating/hiring staff → "hr" department** (conversational wizard)
+3. **System config → "config" department**
+4. **Database agents → "db" department**
+5. **Any query with record ID (ER-XXXXX, P-XXXXX, ICU-XX) → "query" department**
 
 Examples:
 - "Who is attending physician for ER-00001" → department: "query"
 - "Find all patients with sepsis" → department: "query"
+- "How many ICU beds available" → department: "query"
+- "Show me pharmacy inventory" → department: "query"
+- "List all staff on duty" → department: "query"
 - "Create doctor Saif" → department: "hr"
-- "How many nurses available" → department: "hr"
-- "Number of beds available" → department: "icu"
-- "Check drug interactions" → department: "pharmacy"
 - "Create a new database agent" → department: "db"
-- "Show me the budget" → department: "finance"
+- "Create custom role" → department: "config"
 """
+
+
+
 
 
 class ClinicalOrchestrator:
@@ -215,11 +233,14 @@ class ClinicalOrchestrator:
             "Decompose this clinical query into a structured action plan."
         )
 
+        # Build dynamic system prompt with current departments
+        dynamic_prompt = _build_orchestrator_system_prompt()
+
         response = await self.router.route_query(
             query=context_prompt,
             messages=[{"role": "user", "content": context_prompt}],
             force_tier="high_reasoning",  # Always use DeepSeek-R1 for orchestration
-            system_prompt=ORCHESTRATOR_SYSTEM_PROMPT,
+            system_prompt=dynamic_prompt,
         )
 
         # Parse the JSON response from DeepSeek-R1
@@ -315,19 +336,29 @@ class ClinicalOrchestrator:
                 query=personalized_query,
                 force_tier="low_reasoning",
             )
-            result = {
-                "path": "simple",
-                "model_used": llm_response.model,
-                "tier": "low_reasoning",
-                "complexity_score": classification["complexity_score"],
-                "response": llm_response.content,
-                "latency_ms": llm_response.latency_ms,
-                "department_dispatched": None,
-                "agent_result": None,
-            }
-            if greeting:
-                result["greeting"] = greeting
-            return result
+            
+            # Check if Gemini Flash requests escalation to high reasoning
+            response_content = llm_response.content.strip()
+            if "ESCALATE_TO_HIGH_REASONING" in response_content or \
+               "route this to our clinical decision support" in response_content.lower():
+                # Re-route to complex path with DeepSeek R1
+                logger.info(f"Gemini Flash requested escalation, re-routing to DeepSeek R1")
+                is_complex = True
+            else:
+                # Return simple response
+                result = {
+                    "path": "simple",
+                    "model_used": llm_response.model,
+                    "tier": "low_reasoning",
+                    "complexity_score": classification["complexity_score"],
+                    "response": response_content,
+                    "latency_ms": llm_response.latency_ms,
+                    "department_dispatched": None,
+                    "agent_result": None,
+                }
+                if greeting:
+                    result["greeting"] = greeting
+                return result
 
         # Step 3: Complex path — DeepSeek-R1 decomposes the task
         plan = await self._decompose_with_deepseek(query, user)
@@ -433,15 +464,14 @@ class ClinicalOrchestrator:
         Check if the query matches obvious patterns that don't need LLM classification.
         Returns department name if matched, None otherwise.
         
-        NOTE: All data queries route to 'query' agent which handles RBAC and table access.
-        Only system agents (hr, db, config) and conversational flows are routed directly.
+        NOTE: Only route to system agents (hr, db, config) or query agent.
+        Never route directly to department agents - let query agent handle RBAC.
         """
         import re
         query_lower = query.lower()
 
         # ── Specific record ID lookup → query agent ──────────────────────────
         # Matches: ER-00001, ICU-BED-001, P-0446, MRN-123, etc.
-        # Allows compound IDs like ICU-BED-001, ER-VISIT-123
         if re.search(r'\b(er|icu|mrn|visit|patient|p)[-\s]?[a-z]*[-\s]?\d+', query_lower):
             return "query"
 
@@ -454,16 +484,10 @@ class ClinicalOrchestrator:
         if any(p in query_lower for p in attending_phrases):
             return "query"
 
-        # ── ER data retrieval queries → query agent ───────────────────────────
-        er_data_keywords = ["diagnosis", "chief complaint", "triage", "disposition",
-                            "discharged", "admitted", "arrival"]
-        if "er" in query_lower.split() and any(k in query_lower for k in er_data_keywords):
-            return "query"
-
         # ── Generic data retrieval phrases → query agent ──────────────────────
         retrieval_phrases = [
-            "show me", "find all", "get all", "retrieve", "look up", "look up",
-            "list all patients", "all er visits", "all icu",
+            "show me", "find all", "get all", "retrieve", "look up",
+            "list all", "how many", "count", "total", "number of",
         ]
         if any(p in query_lower for p in retrieval_phrases):
             return "query"
@@ -474,24 +498,8 @@ class ClinicalOrchestrator:
         if any(p in query_lower for p in config_patterns):
             return "config"
 
-        # ── Department data queries → query agent ─────────────────────────────
-        # Any query about department data (beds, patients, drugs, etc.) goes to query agent
-        # Query agent handles RBAC and table access dynamically
-        dept_data_keywords = [
-            "bed", "beds", "patient", "patients", "ventilator", "capacity", "occupancy",
-            "drug", "medication", "prescription", "inventory", "pharmacy",
-            "surgery", "operation", "procedure", "operating room",
-            "budget", "billing", "revenue", "cost", "finance",
-            "lab", "test", "result", "radiology", "xray", "scan",
-        ]
-        data_qualifiers = ["available", "how many", "number of", "status", "capacity", 
-                          "count", "total", "show", "list", "get"]
-        
-        if (any(kw in query_lower for kw in dept_data_keywords) and 
-            any(q in query_lower for q in data_qualifiers)):
-            return "query"
-
         # ── HR patterns: creating/adding/hiring staff ─────────────────────────
+        # Only route to HR for conversational staff creation wizard
         hr_create_patterns = [
             ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
             ("add",    "doctor"), ("add",    "nurse"), ("add",    "staff"),
@@ -503,19 +511,28 @@ class ClinicalOrchestrator:
             if word1 in query_lower and word2 in query_lower:
                 return "hr"
 
-        # ── HR patterns: staff availability queries → query agent ─────────────
-        # Staff data queries go to query agent, not HR agent
-        # HR agent is only for conversational staff creation wizard
-        hr_qualifiers = ["how many", "available", "number of", "count"]
-        if (any(s in query_lower for s in ["nurse", "doctor", "staff"])
-                and any(q in query_lower for q in hr_qualifiers)):
-            return "query"
-
         # ── DB patterns: creating database agents ─────────────────────────────
         db_patterns = ["create agent", "new agent", "spawn agent",
                        "create db", "new database"]
         if any(p in query_lower for p in db_patterns):
             return "db"
+
+        # ── All other data queries → query agent ──────────────────────────────
+        # Any query with data-related keywords goes to query agent
+        # Query agent handles RBAC and table access dynamically
+        data_keywords = [
+            "bed", "beds", "patient", "patients", "ventilator", "capacity", "occupancy",
+            "drug", "medication", "prescription", "inventory", "pharmacy",
+            "surgery", "operation", "procedure", "operating room",
+            "budget", "billing", "revenue", "cost", "finance",
+            "lab", "test", "result", "radiology", "xray", "scan",
+            "nurse", "doctor", "staff", "employee", "salary", "payroll",
+            "audit", "compliance", "report", "log",
+            "available", "status", "schedule", "admission", "discharge",
+        ]
+        
+        if any(kw in query_lower for kw in data_keywords):
+            return "query"
 
         return None
 

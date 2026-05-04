@@ -41,8 +41,40 @@ ROLE_DEPT_ACCESS: dict[str, str | list[str]] = {
     HospitalRole.ADMIN.value:     "admin",
 }
 
-CLINICAL_DEPT_KEYWORDS = ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "patient"]
-ADMIN_DEPT_KEYWORDS    = ["billing", "finance", "admin", "hr", "compliance"]
+# Dynamic department classification - loaded from database
+def _get_clinical_departments() -> list[str]:
+    """Get list of clinical department slugs from database."""
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        result = sb.table("departments").select("slug").eq("is_active", True).execute()
+        # Filter for clinical departments (exclude admin, finance, hr)
+        admin_keywords = ["admin", "finance", "billing", "hr", "compliance"]
+        clinical_depts = [
+            d["slug"] for d in (result.data or [])
+            if not any(kw in d["slug"].lower() for kw in admin_keywords)
+        ]
+        return clinical_depts
+    except Exception:
+        # Fallback to common clinical departments
+        return ["icu", "er", "surgery", "pharmacy", "radiology", "lab"]
+
+def _get_admin_departments() -> list[str]:
+    """Get list of administrative department slugs from database."""
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        result = sb.table("departments").select("slug").eq("is_active", True).execute()
+        # Filter for admin departments
+        admin_keywords = ["admin", "finance", "billing", "hr", "compliance"]
+        admin_depts = [
+            d["slug"] for d in (result.data or [])
+            if any(kw in d["slug"].lower() for kw in admin_keywords)
+        ]
+        return admin_depts
+    except Exception:
+        # Fallback to common admin departments
+        return ["billing", "finance", "admin", "hr", "compliance"]
 
 SQL_GENERATION_SYSTEM_PROMPT = """You are a hospital database query specialist.
 Convert natural language questions into safe PostgreSQL SELECT queries.
@@ -381,12 +413,15 @@ class QueryAgent(BaseAgent):
             if access_rule == "own":
                 return [t for t in all_tables if t["department_slug"] == user_dept]
             if access_rule == "clinical":
+                clinical_depts = _get_clinical_departments()
                 return [t for t in all_tables
-                        if any(kw in t["department_slug"].lower() for kw in CLINICAL_DEPT_KEYWORDS)]
+                        if any(kw in t["department_slug"].lower() for kw in clinical_depts)]
             if access_rule == "admin":
+                clinical_depts = _get_clinical_departments()
+                admin_depts = _get_admin_departments()
                 return [t for t in all_tables
-                        if any(kw in t["department_slug"].lower() for kw in ADMIN_DEPT_KEYWORDS)
-                        or not any(kw in t["department_slug"].lower() for kw in CLINICAL_DEPT_KEYWORDS)]
+                        if any(kw in t["department_slug"].lower() for kw in admin_depts)
+                        or not any(kw in t["department_slug"].lower() for kw in clinical_depts)]
             return []
         except Exception as e:
             logger.warning("Could not discover accessible tables: %s", e)
@@ -445,9 +480,10 @@ class QueryAgent(BaseAgent):
         patient_keywords = ["patient", "medical record", "diagnosis", "treatment", "clinical"]
         if any(kw in query_lower for kw in patient_keywords):
             # Check if user has access to clinical tables
+            clinical_depts = _get_clinical_departments()
             has_clinical_access = any(
                 t and isinstance(t, dict) and "department_slug" in t and
-                any(kw in t["department_slug"].lower() for kw in CLINICAL_DEPT_KEYWORDS)
+                any(kw in t["department_slug"].lower() for kw in clinical_depts)
                 for t in accessible_tables
             )
             if not has_clinical_access and user_role == "admin":
