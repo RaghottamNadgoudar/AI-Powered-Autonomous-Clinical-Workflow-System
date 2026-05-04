@@ -25,6 +25,7 @@ import logging
 from typing import Optional
 
 from app.core.llm.router import intent_router, IntentRouter
+from app.core.llm.semantic_router import semantic_router, SemanticRouter, RouteDecision
 from app.core.orchestrator.dispatcher import dispatch, list_registered_agents
 from app.core.auth.rbac import HospitalRole, has_permission
 from app.models.user import TokenPayload
@@ -156,6 +157,7 @@ class ClinicalOrchestrator:
 
     def __init__(self):
         self.router: IntentRouter = intent_router
+        self.semantic_router: SemanticRouter = semantic_router
         self.access_engine = get_access_engine()
         self.audit_logger = get_audit_logger()
 
@@ -351,20 +353,22 @@ class ClinicalOrchestrator:
                 + "How can I assist you today?"
             )
 
-        # OPTIMIZATION: Check for obvious patterns BEFORE calling DeepSeek-R1
-        early_route = self._check_early_routing(query)
-        if early_route:
-            logger.info(f"Early routing: detected {early_route} pattern, skipping LLM classification")
-            return await self._dispatch_direct(early_route, query, user, greeting)
-
-        # Step 1: Classify complexity using Gemini Flash-Lite
-        classification = self.router.classify_intent(query)
-        is_complex = force_complex or (
-            classification["tier"] == "high_reasoning"
+        # ── STEP 1: Semantic routing — ONE fast Gemini call ──────────────────
+        # Replaces: _check_early_routing() (keywords) + classify_intent() (scoring)
+        #           + _decompose_with_deepseek() (routing decomposition)
+        # Now a single ~500ms Gemini Flash-Lite call handles all three.
+        route = await self.semantic_router.route(
+            query=query,
+            fallback_department=user.department.value,
+        )
+        logger.info(
+            f"Semantic route: dept={route.department} complexity={route.complexity} "
+            f"action='{route.action}' fallback={route.fallback_used}"
         )
 
-        # Step 2: Simple path — direct Gemini Flash-Lite response with persona
-        if not is_complex:
+        # ── STEP 2: Conversational path ───────────────────────────────────────
+        # No DB needed — let Gemini respond directly (greetings, help, etc.)
+        if route.complexity == "conversational" or route.department == "none":
             constraints = self._get_persona_constraints(user)
             persona_header = self._build_persona_header(user, constraints)
             personalized_query = f"{persona_header}\n\nUser query: {query}"
@@ -372,63 +376,55 @@ class ClinicalOrchestrator:
                 query=personalized_query,
                 force_tier="low_reasoning",
             )
-
-            # ── Escalation gate ────────────────────────────────────────────────
-            # If Gemini signals it cannot answer (needs DB access or deep reasoning),
-            # fall through to the complex path instead of returning its literal text.
             gemini_content = llm_response.content or ""
+            # If Gemini thinks this actually needs DB access, escalate
             if "ESCALATE_TO_HIGH_REASONING" in gemini_content:
-                logger.info("Gemini requested escalation → routing to DeepSeek-R1")
-                is_complex = True  # fall through to Step 3 below
+                logger.info("Gemini requested escalation → routing to data_lookup path")
+                route.complexity = "data_lookup"
+                # Fall through to Step 3
             else:
                 result = {
-                    "path": "simple",
+                    "path": "conversational",
                     "model_used": llm_response.model,
                     "tier": "low_reasoning",
-                    "complexity_score": classification["complexity_score"],
                     "response": gemini_content,
                     "latency_ms": llm_response.latency_ms,
                     "department_dispatched": None,
                     "agent_result": None,
+                    "semantic_route": {
+                        "department": route.department,
+                        "complexity": route.complexity,
+                        "action": route.action,
+                    },
                 }
                 if greeting:
                     result["greeting"] = greeting
                 return result
 
-        # Step 3: Complex path — single DeepSeek-R1 call (fast, reliable)
-        # NOTE: use_iterative_routing is disabled by default because it makes up to 5
-        # sequential LLM calls (classify + 3 self-consistency samples + validate),
-        # which causes 120s+ response times. The early_routing pattern matcher already
-        # handles 70%+ of queries without LLM; the remaining queries use one DeepSeek call.
-        if use_iterative_routing:
-            plan = await self._decompose_with_iterative_routing(query, user)
-        else:
-            plan = await self._decompose_with_deepseek(query, user)
-
-        target_dept = plan.get("department", user.department.value)
-        action = plan.get("action", query)
-        priority = plan.get("priority", "medium")
-
-        # Step 4: RBAC check before dispatching using Access Control Engine
-        # Normalize action: map DeepSeek's natural-language action to a clean verb.
-        _write_verbs = {"prescribe", "write", "update", "delete", "modify", "create",
-                        "dispense", "admit", "discharge", "transfer", "approve"}
+        # ── STEP 3: Data / write path — dispatch to agent ─────────────────────
+        # RBAC check
+        _write_verbs = {"prescribe", "write", "update", "delete", "modify",
+                         "create", "dispense", "admit", "discharge", "transfer",
+                         "approve", "allocate", "schedule"}
         _access_verb = "view"
-        for _wv in _write_verbs:
-            if _wv in action.lower():
-                _access_verb = _wv
-                break
+        if route.complexity == "write_action":
+            for _wv in _write_verbs:
+                if _wv in route.action.lower():
+                    _access_verb = _wv
+                    break
+
+        target_dept = route.department
+        if target_dept == "none":
+            target_dept = user.department.value
+
         access_check = self._check_access(user, target_dept, _access_verb)
-        
         if not access_check["granted"]:
-            # Log access denial
             self.audit_logger.log_access_denied_sync(
                 user=user,
                 target_department=target_dept,
                 resource_type="department_data",
                 denial_reason=access_check["reason"]
             )
-            
             return {
                 "path": "blocked",
                 "status": "access_denied",
@@ -436,35 +432,71 @@ class ClinicalOrchestrator:
                 "your_role": user.role.value,
                 "your_department": user.department.value,
                 "requested_department": target_dept,
-                "requested_action": action,
+                "requested_action": route.action,
                 "help": "Contact your department head or CMO if you need access to this information",
             }
-        
+
+        return await self._dispatch_semantic(
+            route=route,
+            target_dept=target_dept,
+            query=query,
+            user=user,
+            greeting=greeting,
+            access_check=access_check,
+            force_complex=force_complex,
+            use_iterative_routing=use_iterative_routing,
+        )
+
+    async def _dispatch_semantic(
+        self,
+        route: "RouteDecision",
+        target_dept: str,
+        query: str,
+        user: "TokenPayload",
+        greeting: Optional[str],
+        access_check: dict,
+        force_complex: bool = False,
+        use_iterative_routing: bool = False,
+    ) -> dict:
+        """
+        Dispatch to an agent using the SemanticRouter's RouteDecision.
+
+        The RouteDecision already contains:
+          - department  : which agent to call
+          - complexity  : "data_lookup" or "write_action"
+          - action      : plain-english description of the task
+          - context     : extracted entities (bed_id, drug_name, etc.)
+
+        This means we no longer need DeepSeek-R1 for routing decomposition.
+        DeepSeek R1 is now used ONLY inside agents for SQL generation.
+        """
         # Log access granted
         self.audit_logger.log_access_granted_sync(
             user=user,
             target_department=target_dept,
             resource_type="department_data",
-            access_level=access_check["decision"].access_level
+            access_level=access_check["decision"].access_level,
         )
 
-        # Step 5: Dispatch to the appropriate departmental agent
+        # Build task payload — context from SemanticRouter is passed through
         task_payload = {
-            "action": action,
-            "priority": priority,
-            "context": plan.get("context", {}),
+            "action": route.action,
+            "priority": "high" if route.complexity == "write_action" else "medium",
+            "context": route.context,          # ← extracted entities (bed_id, drug_name, etc.)
+            "complexity": route.complexity,    # ← agents can use this to skip their own classifier
             "user_role": user.role.value,
             "user_id": user.sub,
             "user_department": user.department.value,
-            "requires_escalation": plan.get("requires_escalation", False),
+            "requires_escalation": False,
+            "original_query": query,           # ← full original query for DeepSeek SQL prompt
         }
 
         agent_result = dispatch(target_dept, task_payload)
 
-        # If the agent returned a conversation status, bubble it up to the frontend
+        # Bubble up conversation status (HR agent multi-turn)
         if isinstance(agent_result, dict):
             if agent_result.get("status") == "conversation":
-                return {
+                result = {
                     "status": "conversation",
                     "session_id": agent_result.get("session_id"),
                     "stage": agent_result.get("stage"),
@@ -472,8 +504,11 @@ class ClinicalOrchestrator:
                     "department": target_dept,
                     "agent_result": agent_result,
                 }
+                if greeting:
+                    result["greeting"] = greeting
+                return result
             elif agent_result.get("result", {}).get("session_id"):
-                return {
+                result = {
                     "status": "conversation",
                     "session_id": agent_result["result"]["session_id"],
                     "stage": agent_result["result"].get("stage"),
@@ -481,21 +516,28 @@ class ClinicalOrchestrator:
                     "department": target_dept,
                     "agent_result": agent_result,
                 }
+                if greeting:
+                    result["greeting"] = greeting
+                return result
 
         result = {
-            "path": "complex",
-            "model_used": settings.high_reasoning_model,
-            "tier": "high_reasoning",
-            "complexity_score": classification["complexity_score"],
-            "plan": plan,
+            "path": "semantic_route",
+            "model_used": "semantic_router+deepseek-r1",
+            "tier": route.complexity,
             "department_dispatched": target_dept,
             "agent_result": agent_result,
-            "escalated": plan.get("requires_escalation", False),
-            "escalation_reason": plan.get("escalation_reason"),
+            "semantic_route": {
+                "department": route.department,
+                "complexity": route.complexity,
+                "action": route.action,
+                "context": route.context,
+                "fallback_used": route.fallback_used,
+            },
         }
         if greeting:
             result["greeting"] = greeting
         return result
+
 
     def _check_early_routing(self, query: str) -> Optional[str]:
         """
