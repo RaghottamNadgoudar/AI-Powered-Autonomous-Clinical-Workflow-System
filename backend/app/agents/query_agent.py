@@ -93,8 +93,7 @@ class QueryAgent(BaseAgent):
         super().__init__(department="query", name="SQL Query Agent")
 
     def handle(self, task: dict) -> dict:
-        import asyncio
-        action   = task.get("action", "")
+        action    = task.get("action", "")
         user_role = task.get("user_role", "")
         user_dept = task.get("user_department", "")
         user_id   = task.get("user_id", "unknown")
@@ -106,30 +105,11 @@ class QueryAgent(BaseAgent):
         if not user_role:
             return self._error("No user role provided.")
 
-        # handle() is called synchronously from the dispatcher, so we need
-        # to run the async MCP path in a new event loop if one isn't running.
-        try:
-            loop = asyncio.get_event_loop()
-            if loop.is_running():
-                # We're inside an async context (FastAPI) — schedule as a task
-                import concurrent.futures
-                with concurrent.futures.ThreadPoolExecutor() as pool:
-                    future = pool.submit(
-                        asyncio.run,
-                        self._execute_with_mcp_fallback(nl_query, user_role, user_dept, user_id)
-                    )
-                    return future.result(timeout=60)
-            else:
-                return loop.run_until_complete(
-                    self._execute_with_mcp_fallback(nl_query, user_role, user_dept, user_id)
-                )
-        except Exception as e:
-            logger.warning("Async execution failed (%s), using sync SQL path", e)
-            return self._execute_nl_query(nl_query, user_role, user_dept, user_id)
+        return self._execute_fast_pipeline(nl_query, user_role, user_dept, user_id)
 
-    # ── MCP-first pipeline ────────────────────────────────────────────────────
+    # ── Fast 2-tier pipeline: Gemini Flash SQL → DeepSeek-R1 SQL → Supabase ───
 
-    async def _execute_with_mcp_fallback(
+    def _execute_fast_pipeline(
         self,
         nl_query: str,
         user_role: str,
@@ -137,10 +117,29 @@ class QueryAgent(BaseAgent):
         user_id: str,
     ) -> dict:
         """
-        Try MCP first. If it fails for any reason, fall back to SQL.
+        Primary pipeline — no subprocess, no MCP server startup delay:
+
+          Tier 1 — Gemini Flash generates SQL → execute via Supabase SDK
+                    (~3-5 seconds total)
+          Tier 2 — DeepSeek-R1 generates SQL → execute via Supabase SDK
+                    (used when Gemini Flash fails)
+
+        After getting rows, one final Gemini Flash call converts the raw rows
+        into a human-friendly natural language answer.
         """
-        # Always discover accessible tables (needed by both paths)
+        from app.config import settings
+
+        # Discover accessible tables for this user
         accessible_tables = self._get_accessible_tables(user_role, user_dept)
+        
+        # Check for explicit access denial reasons BEFORE checking if tables are empty
+        denial_reason = self._check_access_denial_reason(nl_query, user_role, accessible_tables)
+        if denial_reason:
+            return self._error(
+                denial_reason,
+                {"your_role": user_role, "your_department": user_dept, "status": "access_denied"},
+            )
+        
         if not accessible_tables:
             return self._error(
                 f"No data tables accessible for role '{user_role}' in '{user_dept}'. "
@@ -148,56 +147,136 @@ class QueryAgent(BaseAgent):
                 {"your_role": user_role, "your_department": user_dept},
             )
 
-        table_names   = [t["table_name"] for t in accessible_tables]
-        schema        = self._introspect_table_schema(table_names)
+        table_names    = [t["table_name"] for t in accessible_tables]
+        schema         = self._introspect_table_schema(table_names)
         schema_context = self._build_schema_context(accessible_tables, schema)
 
-        # ── PRIMARY: MCP path ─────────────────────────────────────────────────
-        try:
-            from app.services.supabase_mcp_client import get_mcp_client
-            mcp = get_mcp_client()
-
-            mcp_result = await mcp.natural_language_query(
-                nl_query=nl_query,
-                accessible_tables=table_names,
-                schema_context=schema_context,
-                user_role=user_role,
-            )
-
-            if mcp_result is not None:
-                logger.info("MCP path succeeded for query: %s", nl_query[:60])
-                results     = mcp_result.get("results", [])
-                row_count   = mcp_result.get("row_count", len(results))
-                explanation = mcp_result.get("explanation", "")
-
-                # If MCP returned a direct text answer (no rows), surface it
-                if not results and explanation:
-                    return self._success(
-                        {"query": nl_query, "explanation": explanation, "path": "mcp"},
-                        explanation,
-                    )
-
-                response_text = self._format_response(nl_query, results, row_count, explanation)
-                return self._success(
-                    {
-                        "query": nl_query,
-                        "explanation": explanation,
-                        "row_count": row_count,
-                        "results": results[:20],
-                        "path": "mcp",
-                    },
-                    response_text,
-                )
-
-        except Exception as e:
-            logger.warning("MCP path failed (%s) — falling back to SQL", e)
-
-        # ── FALLBACK: SQL path ────────────────────────────────────────────────
-        logger.info("Using SQL fallback for query: %s", nl_query[:60])
-        return self._execute_nl_query_with_schema(
-            nl_query, user_role, user_dept, user_id,
-            accessible_tables, table_names, schema, schema_context
+        # ── Tier 1: Gemini Flash SQL generation ──────────────────────────────
+        logger.info("[QueryAgent] Tier 1 — Gemini Flash SQL for: %s", nl_query[:60])
+        sql, explanation = self._generate_sql_with_model(
+            nl_query, user_role, schema_context,
+            api_key=settings.low_reasoning_api_key,
+            model=settings.low_reasoning_model,
         )
+
+        if sql:
+            result = self._try_execute_and_format(
+                nl_query, sql, explanation, table_names, user_id,
+                path="gemini_flash",
+            )
+            if result is not None:
+                return result
+            logger.warning("[QueryAgent] Gemini Flash SQL executed but failed — escalating")
+        else:
+            logger.warning("[QueryAgent] Gemini Flash SQL generation failed — escalating")
+
+        # ── Tier 2: DeepSeek-R1 SQL generation ───────────────────────────────
+        logger.info("[QueryAgent] Tier 2 — DeepSeek-R1 SQL for: %s", nl_query[:60])
+        sql, explanation = self._generate_sql_with_model(
+            nl_query, user_role, schema_context,
+            api_key=settings.high_reasoning_api_key,
+            model=settings.high_reasoning_model,
+        )
+
+        if sql:
+            result = self._try_execute_and_format(
+                nl_query, sql, explanation, table_names, user_id,
+                path="deepseek_r1",
+            )
+            if result is not None:
+                return result
+
+        return self._error(
+            "I was unable to answer that question after two attempts. "
+            "Please rephrase or try a more specific query.",
+            {"query": nl_query, "accessible_tables": table_names},
+        )
+
+    def _try_execute_and_format(
+        self,
+        nl_query: str,
+        sql: str,
+        explanation: str,
+        table_names: list[str],
+        user_id: str,
+        path: str,
+    ) -> Optional[dict]:
+        """Validate → execute SQL → format into prose. Returns None on failure."""
+        is_safe, reason = validate_sql(sql)
+        if not is_safe:
+            logger.warning("Unsafe SQL blocked for %s: %s", user_id, reason)
+            return None
+
+        referenced   = self._extract_table_names_from_sql(sql)
+        unauthorized = [t for t in referenced if t not in table_names]
+        if unauthorized:
+            logger.warning("Unauthorized tables in SQL: %s", unauthorized)
+            return None
+
+        try:
+            results, row_count = self._execute_query(sql)
+        except Exception as e:
+            logger.warning("SQL execution failed (%s): %s", path, e)
+            return None
+
+        # Format results into human-friendly prose
+        prose = self._format_response_humanly(nl_query, results, row_count, explanation)
+        return self._success(
+            {
+                "query":        nl_query,
+                "sql_executed": sql,
+                "explanation":  explanation,
+                "row_count":    row_count,
+                "results":      results[:20],
+                "path":         path,
+            },
+            prose,
+        )
+
+    def _format_response_humanly(
+        self,
+        nl_query: str,
+        results: list[dict],
+        row_count: int,
+        explanation: str,
+    ) -> str:
+        """Use Gemini Flash to convert raw DB rows into natural language prose."""
+        if row_count == 0:
+            return f"No results found for: {nl_query}"
+
+        # For single-row lookup queries, ask LLM for prose
+        if row_count <= 5:
+            try:
+                from app.config import settings
+                import httpx, openai, json as _json
+                http_client = httpx.Client(timeout=20.0)
+                client = openai.OpenAI(
+                    api_key=settings.low_reasoning_api_key,
+                    base_url=settings.openrouter_base_url,
+                    http_client=http_client,
+                )
+                rows_text = _json.dumps(results, indent=2)
+                prompt = (
+                    f"The user asked: \"{nl_query}\"\n\n"
+                    f"The database returned {row_count} result(s):\n{rows_text}\n\n"
+                    "Write a concise, friendly, natural language answer in 1-3 sentences. "
+                    "Include all key facts from the data. Do NOT use JSON or bullet points."
+                )
+                resp = client.chat.completions.create(
+                    model=settings.low_reasoning_model,
+                    messages=[{"role": "user", "content": prompt}],
+                    max_tokens=256,
+                    temperature=0.3,
+                )
+                prose = resp.choices[0].message.content.strip()
+                if prose:
+                    return prose
+            except Exception as e:
+                logger.warning("Prose formatting failed: %s", e)
+
+        # Fallback: structured text
+        return self._format_response(nl_query, results, row_count, explanation)
+
 
     # ── SQL fallback pipeline (original logic, unchanged) ─────────────────────
 
@@ -210,6 +289,15 @@ class QueryAgent(BaseAgent):
     ) -> dict:
         """Entry point for the pure-SQL path (used when async isn't available)."""
         accessible_tables = self._get_accessible_tables(user_role, user_dept)
+        
+        # Check for explicit access denial reasons
+        denial_reason = self._check_access_denial_reason(nl_query, user_role, accessible_tables)
+        if denial_reason:
+            return self._error(
+                denial_reason,
+                {"your_role": user_role, "your_department": user_dept, "status": "access_denied"},
+            )
+        
         if not accessible_tables:
             return self._error(
                 f"No data tables accessible for role '{user_role}' in '{user_dept}'.",
@@ -303,6 +391,69 @@ class QueryAgent(BaseAgent):
         except Exception as e:
             logger.warning("Could not discover accessible tables: %s", e)
             return []
+    
+    def _check_access_denial_reason(self, nl_query: str, user_role: str, accessible_tables: list[dict]) -> Optional[str]:
+        """
+        Determine if query is trying to access restricted data and return explicit denial reason.
+        Returns None if access should be allowed, or a denial message if access should be blocked.
+        """
+        if not nl_query or not user_role:
+            return None
+        
+        query_lower = nl_query.lower()
+        
+        # Ensure accessible_tables is a list
+        if accessible_tables is None:
+            accessible_tables = []
+        
+        # Check for HR/staff salary access attempts (check this FIRST before general finance)
+        hr_sensitive_keywords = ["staff salary", "staff salaries", "employee salary", "employee salaries", "staff compensation", "employee compensation"]
+        if any(kw in query_lower for kw in hr_sensitive_keywords):
+            if user_role not in ["board"]:
+                return f"Access denied: {user_role} role cannot access staff salary or compensation information. Only Board members have access to employee compensation data."
+        
+        # Check for general salary queries (not staff-specific)
+        if any(kw in query_lower for kw in ["salary", "salaries", "compensation"]) and not any(kw in query_lower for kw in ["staff", "employee"]):
+            # Check if user has access to finance tables
+            has_finance_access = any(
+                t and isinstance(t, dict) and "department_slug" in t and 
+                any(kw in t["department_slug"].lower() for kw in ["finance", "billing"])
+                for t in accessible_tables
+            )
+            if not has_finance_access and user_role not in ["board", "cmo"]:
+                return f"Access denied: {user_role} role cannot access salary or compensation data. Only Board and CMO have access to financial information."
+        
+        # Check for finance/billing access attempts
+        finance_keywords = ["budget", "payroll", "billing", "finance", "payment", "cost"]
+        if any(kw in query_lower for kw in finance_keywords):
+            # Check if user has access to finance tables
+            has_finance_access = any(
+                t and isinstance(t, dict) and "department_slug" in t and
+                any(kw in t["department_slug"].lower() for kw in ["finance", "billing"])
+                for t in accessible_tables
+            )
+            if not has_finance_access and user_role not in ["board", "cmo"]:
+                return f"Access denied: {user_role} role cannot access financial data including budgets, payroll, and billing information. Contact your department head or Board if you need this information."
+        
+        # Check for audit/compliance access attempts
+        audit_keywords = ["audit", "compliance", "audit log", "compliance report", "incident report"]
+        if any(kw in query_lower for kw in audit_keywords):
+            if user_role not in ["board", "cmo"]:
+                return f"Access denied: {user_role} role cannot access audit logs or compliance reports. Only Board and CMO have access to compliance data."
+        
+        # Check for patient clinical data access attempts by non-clinical roles
+        patient_keywords = ["patient", "medical record", "diagnosis", "treatment", "clinical"]
+        if any(kw in query_lower for kw in patient_keywords):
+            # Check if user has access to clinical tables
+            has_clinical_access = any(
+                t and isinstance(t, dict) and "department_slug" in t and
+                any(kw in t["department_slug"].lower() for kw in CLINICAL_DEPT_KEYWORDS)
+                for t in accessible_tables
+            )
+            if not has_clinical_access and user_role == "admin":
+                return f"Access denied: {user_role} role cannot access patient medical records or clinical data. Only clinical staff (doctors, nurses) and medical leadership (CMO) can access patient information."
+        
+        return None
 
     def _introspect_table_schema(self, table_names: list[str]) -> dict[str, list[str]]:
         if not table_names:
@@ -357,27 +508,33 @@ class QueryAgent(BaseAgent):
 
     # ── SQL Generation ────────────────────────────────────────────────────────
 
-    def _generate_sql(self, nl_query: str, user_role: str, schema_context: str) -> tuple[Optional[str], str]:
+    def _generate_sql_with_model(
+        self,
+        nl_query: str,
+        user_role: str,
+        schema_context: str,
+        api_key: str,
+        model: str,
+    ) -> tuple[Optional[str], str]:
+        """Generate SQL using any specified model. Returns (sql, explanation)."""
         try:
-            from app.config import settings
             import httpx
             import openai
 
-            # Create a clean httpx client without proxies to avoid version conflicts
-            http_client = httpx.Client()
+            http_client = httpx.Client(timeout=30.0)
             client = openai.OpenAI(
-                api_key=settings.high_reasoning_api_key,
-                base_url=settings.openrouter_base_url,
+                api_key=api_key,
+                base_url=__import__("app.config", fromlist=["settings"]).settings.openrouter_base_url,
                 http_client=http_client,
             )
             system_prompt = SQL_GENERATION_SYSTEM_PROMPT + f"\n\nLIVE DATABASE SCHEMA:\n{schema_context}"
             response = client.chat.completions.create(
-                model=settings.high_reasoning_model,
+                model=model,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": f"User role: {user_role}\nQuestion: {nl_query}"},
                 ],
-                max_tokens=512,
+                max_tokens=200,
                 temperature=0.1,
             )
             raw = response.choices[0].message.content.strip()
@@ -389,10 +546,16 @@ class QueryAgent(BaseAgent):
             m = re.search(r"\{.*\}", raw, re.DOTALL)
             if m:
                 parsed = json.loads(m.group())
-                return parsed.get("sql"), parsed.get("explanation", "")
+                sql = parsed.get("sql")
+                expl = parsed.get("explanation", "")
+                if sql:
+                    logger.info("[QueryAgent] %s generated SQL: %s", model.split("/")[-1], sql[:120])
+                return sql, expl
         except Exception as e:
-            logger.warning("SQL generation failed: %s", e)
-        return None, "Could not generate SQL. Please try rephrasing your question."
+            logger.warning("SQL generation failed with %s: %s", model, e)
+        return None, "Could not generate SQL."
+
+
 
     def _extract_table_names_from_sql(self, sql: str) -> list[str]:
         pattern = r"\b(?:FROM|JOIN)\s+[\"']?(\w+)[\"']?"
@@ -436,7 +599,7 @@ class QueryAgent(BaseAgent):
             if cols != "*" and "(" not in cols:
                 columns = cols
 
-        query = sb.table(table).select(columns)
+        query = sb2.table(table).select(columns)
 
         wm = re.search(r"\bWHERE\s+(.*?)(?:\bORDER\b|\bLIMIT\b|$)", sql_clean, re.IGNORECASE | re.DOTALL)
         if wm:
@@ -466,81 +629,4 @@ class QueryAgent(BaseAgent):
 
 # Singleton
 query_agent = QueryAgent()
-
-import json
-import logging
-import re
-from typing import Optional
-
-from app.agents.base_agent import BaseAgent
-from app.core.auth.rbac import HospitalRole
-
-logger = logging.getLogger(__name__)
-
-# ── SQL Safety ────────────────────────────────────────────────────────────────
-FORBIDDEN_SQL_KEYWORDS = [
-    "INSERT", "UPDATE", "DELETE", "DROP", "TRUNCATE",
-    "ALTER", "CREATE", "GRANT", "REVOKE", "EXEC",
-    "EXECUTE", "CALL", "MERGE", "REPLACE", "--", ";--",
-    "/*", "*/", "XP_", "SP_",
-]
-
-# ── RBAC: which departments each role can access ──────────────────────────────
-# This controls which department_tables entries are visible to the user.
-# "all" means the role can query any registered table.
-# A list means only tables belonging to those departments.
-ROLE_DEPT_ACCESS: dict[str, str | list[str]] = {
-    HospitalRole.BOARD.value:     "all",
-    HospitalRole.CMO.value:       "all",
-    HospitalRole.DEPT_HEAD.value: "own",        # own department only
-    HospitalRole.DOCTOR.value:    "clinical",   # clinical departments
-    HospitalRole.NURSE.value:     "clinical",
-    HospitalRole.ADMIN.value:     "admin",      # non-clinical only
-}
-
-# Clinical departments (used for doctor/nurse access filtering)
-CLINICAL_DEPT_KEYWORDS = ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "patient"]
-
-# Non-clinical departments (admin access)
-ADMIN_DEPT_KEYWORDS = ["billing", "finance", "admin", "hr", "compliance"]
-
-SQL_GENERATION_SYSTEM_PROMPT = """You are a hospital database query specialist.
-Convert natural language questions into safe PostgreSQL SELECT queries.
-
-You will be given the ACTUAL live schema of the hospital's database — the exact
-table names and column names that exist. Use ONLY those tables and columns.
-
-STRICT RULES:
-1. ONLY generate SELECT queries — NEVER INSERT, UPDATE, DELETE, DROP, ALTER, CREATE
-2. Always add LIMIT 50 unless the user asks for counts, averages, or aggregates
-3. Use ILIKE for case-insensitive text searches
-4. For availability checks: look for columns like quantity_in_stock, status, is_available
-5. For bed availability: look for status = 'available' in bed-related tables
-6. Return ONLY valid JSON in this exact format:
-   {"sql": "SELECT ...", "explanation": "one sentence describing what this query does"}
-7. If the question cannot be answered, return:
-   {"sql": null, "explanation": "reason why query cannot be generated"}
-8. Do NOT include markdown, code fences, or any text outside the JSON
-9. Use the exact table and column names from the schema provided — do not guess
-"""
-
-
-def validate_sql(sql: str) -> tuple[bool, str]:
-    """Validate SQL is safe. Returns (is_safe, reason)."""
-    if not sql or not sql.strip():
-        return False, "Empty SQL"
-
-    upper = sql.upper().strip()
-
-    if not upper.startswith("SELECT"):
-        return False, "Only SELECT queries are allowed"
-
-    for keyword in FORBIDDEN_SQL_KEYWORDS:
-        if keyword in upper:
-            return False, f"Forbidden keyword detected: {keyword}"
-
-    if ";" in sql.rstrip(";"):
-        return False, "Multiple SQL statements not allowed"
-
-    return True, "OK"
 

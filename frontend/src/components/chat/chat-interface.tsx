@@ -5,10 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { chatService } from "@/services/chat.service";
 import { orchestratorService } from "@/services/orchestrator.service";
 import { cn } from "@/lib/utils";
-import { Bot, User, Send, Loader2, X, MessageSquare, Zap, Brain, Clock, Sparkles, MessageCircle } from "lucide-react";
+import { Bot, User, Send, Loader2, X, MessageSquare, Clock, Sparkles, MessageCircle } from "lucide-react";
 
 interface Message {
   id: string;
@@ -19,25 +18,11 @@ interface Message {
   isConversation?: boolean;
 }
 
-// Keywords that should always go through the agent orchestrator, never the plain chat LLM
-const AGENT_TRIGGERS = [
-  "add", "create", "hire", "onboard", "register", "new doctor", "new nurse",
-  "new staff", "new employee", "icu", "bed", "beds", "surgery", "pharmacy", "drug",
-  "patient", "schedule", "billing", "finance", "escalat", "available", "capacity",
-  "ventilator", "staff", "nurse", "doctor", "how many",
-];
-
-function isAgentQuery(text: string): boolean {
-  const lower = text.toLowerCase();
-  return AGENT_TRIGGERS.some((t) => lower.includes(t));
-}
-
 export function ChatInterface() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<"chat" | "orchestrate">("chat");
   const [sessionId, setSessionId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -69,55 +54,42 @@ export function ChatInterface() {
     setInput("");
     setLoading(true);
 
-    // Always use orchestrate path when:
-    // 1. An active HR/DB session is running, OR
-    // 2. The message looks like an agent task
-    const useOrchestrate = sessionId !== null || mode === "orchestrate" || isAgentQuery(text);
-
     try {
-      if (!useOrchestrate) {
-        const res = await chatService.sendMessage({ message: text });
-        addAssistantMessage(
-          res.response,
-          { model: res.model_used, tier: res.tier, latency: res.latency_ms, complexity: res.complexity_score },
-        );
-      } else {
-        const res = await orchestratorService.process({
-          query: text,
-          session_id: sessionId ?? undefined,
-        });
+      // All queries go through the orchestrator — it uses LLM-based
+      // dynamic classification to route to the right agent/department.
+      // No frontend keyword matching needed.
+      const res = await orchestratorService.process({
+        query: text,
+        session_id: sessionId ?? undefined,
+      });
 
-        // Track or clear conversation session
-        if (res.status === "conversation" && res.session_id) {
-          setSessionId(res.session_id);
-          // Auto-switch UI to orchestrate mode so user sees the right context
-          setMode("orchestrate");
-        } else if ((res.status === "success" || res.status === "error") && sessionId) {
-          setSessionId(null);
-        }
-
-        // Format content based on response type
-        let content: string;
-
-        if (res.status === "access_denied") {
-          // Format access denial as user-friendly message
-          content = `🚫 Access Denied\n\n${res.error || "You don't have permission to access this resource."}\n\n${res.help || "Contact your department head if you need access."}`;
-        } else {
-          // Standard content extraction
-          content =
-            res.message ||
-            res.response ||
-            (res.agent_result?.message ? String(res.agent_result.message) : null) ||
-            res.plan?.plan_summary ||
-            JSON.stringify(res.agent_result || res, null, 2);
-        }
-
-        addAssistantMessage(
-          content,
-          { model: res.model_used, tier: res.tier, latency: res.latency_ms, complexity: res.complexity_score, path: res.path },
-          res.status === "conversation",
-        );
+      // Track or clear conversation session (HR/DB multi-turn flows)
+      if (res.status === "conversation" && res.session_id) {
+        setSessionId(res.session_id);
+      } else if ((res.status === "success" || res.status === "error") && sessionId) {
+        setSessionId(null);
       }
+
+      // Format content based on response type
+      let content: string;
+
+      if (res.status === "access_denied") {
+        content = `🚫 Access Denied\n\n${res.error || "You don't have permission to access this resource."}\n\n${res.help || "Contact your department head if you need access."}`;
+      } else {
+        // Standard content extraction — try multiple fields
+        content =
+          res.message ||
+          res.response ||
+          (res.agent_result?.message ? String(res.agent_result.message) : null) ||
+          res.plan?.plan_summary ||
+          JSON.stringify(res.agent_result || res, null, 2);
+      }
+
+      addAssistantMessage(
+        content,
+        { model: res.model_used, tier: res.tier, latency: res.latency_ms, complexity: res.complexity_score, path: res.path },
+        res.status === "conversation",
+      );
     } catch (error: any) {
       const errorMsg = error?.response?.data?.detail || error?.message || "Unknown error";
       console.error("Chat error:", error);
@@ -152,21 +124,13 @@ export function ChatInterface() {
           <div>
             <p className="text-sm font-semibold">Clinical AI Assistant</p>
             <p className="text-[10px] text-muted-foreground">
-              {sessionId ? "🟢 Active conversation session" : "Dual-model routing active"}
+              {sessionId ? "🟢 Active conversation session" : "AI-powered routing active"}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          <Button variant={mode === "chat" ? "default" : "ghost"} size="sm" className="h-7 text-[10px] px-2" onClick={() => setMode("chat")}>
-            <Zap className="h-3 w-3 mr-1" />Chat
-          </Button>
-          <Button variant={mode === "orchestrate" ? "default" : "ghost"} size="sm" className="h-7 text-[10px] px-2" onClick={() => setMode("orchestrate")}>
-            <Brain className="h-3 w-3 mr-1" />Agent
-          </Button>
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setOpen(false)}>
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
+        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setOpen(false)}>
+          <X className="h-4 w-4" />
+        </Button>
       </div>
 
       {/* Messages */}
@@ -176,10 +140,10 @@ export function ChatInterface() {
             <Sparkles className="h-10 w-10 text-primary/40" />
             <p className="text-sm text-muted-foreground">Ask me anything about clinical operations</p>
             <div className="flex flex-wrap gap-1.5 justify-center">
-              {["ICU bed status", "Add new doctor", "Drug interactions"].map((s) => (
+              {["Who is the physician for ER-00001?", "ICU bed status", "Add new doctor"].map((s) => (
                 <button
                   key={s}
-                  onClick={() => { setInput(s); setMode("orchestrate"); }}
+                  onClick={() => setInput(s)}
                   className="text-[11px] px-2.5 py-1 rounded-full border border-border hover:bg-accent transition-colors"
                 >
                   {s}
@@ -209,7 +173,8 @@ export function ChatInterface() {
                     {msg.meta.model && <Badge variant="outline" className="text-[9px] h-4 bg-background/50">{msg.meta.model.split("/").pop()}</Badge>}
                     {msg.meta.tier && <Badge variant="outline" className="text-[9px] h-4 bg-background/50">{msg.meta.tier}</Badge>}
                     {msg.meta.latency && <Badge variant="outline" className="text-[9px] h-4 bg-background/50 gap-0.5"><Clock className="h-2.5 w-2.5" />{Math.round(msg.meta.latency)}ms</Badge>}
-                    {msg.meta.path === "mcp" && <Badge variant="outline" className="text-[9px] h-4 bg-emerald-500/10 text-emerald-600 border-emerald-500/30">⚡ MCP</Badge>}
+                    {msg.meta.path === "gemini_flash" && <Badge variant="outline" className="text-[9px] h-4 bg-emerald-500/10 text-emerald-600 border-emerald-500/30">⚡ Flash</Badge>}
+                    {msg.meta.path === "deepseek_r1" && <Badge variant="outline" className="text-[9px] h-4 bg-blue-500/10 text-blue-600 border-blue-500/30">🧠 R1</Badge>}
                     {msg.meta.path === "sql_fallback" && <Badge variant="outline" className="text-[9px] h-4 bg-amber-500/10 text-amber-600 border-amber-500/30">SQL</Badge>}
                     {msg.meta.path === "early_route" && <Badge variant="outline" className="text-[9px] h-4 bg-background/50">direct</Badge>}
                     {msg.isConversation && <Badge variant="outline" className="text-[9px] h-4 bg-chart-3/10 text-chart-3 border-chart-3/30">conversation</Badge>}
@@ -241,7 +206,7 @@ export function ChatInterface() {
       <div className="p-3 border-t border-border">
         <div className="flex items-end gap-2">
           <Textarea
-            placeholder={sessionId ? "Reply to continue the conversation..." : mode === "chat" ? "Ask a clinical question..." : "Describe a workflow task..."}
+            placeholder={sessionId ? "Reply to continue the conversation..." : "Ask a clinical question..."}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
@@ -254,8 +219,8 @@ export function ChatInterface() {
         </div>
         <p className="text-[10px] text-muted-foreground mt-1.5 text-center">
           {sessionId
-            ? <span className="text-chart-3 font-medium">HR session active — answer each question</span>
-            : <>Mode: <span className="font-medium">{mode === "chat" ? "Direct Chat" : "Agent Orchestration"}</span>{mode === "orchestrate" && " · Requires auth"}</>
+            ? <span className="text-chart-3 font-medium">Active session — answer each question</span>
+            : <>AI routes your query to the right department automatically</>
           }
         </p>
       </div>

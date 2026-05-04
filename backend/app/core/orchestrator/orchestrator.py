@@ -58,23 +58,30 @@ Respond ONLY in this exact JSON format:
 
 Department routing rules (CRITICAL - follow exactly):
 
+**Query Department** - Use "query" for:
+- Looking up specific records, visits, patients by ID
+- Finding who is attending/treating/assigned to a specific patient or visit
+- Retrieving data from ER, ICU, pharmacy, radiology, lab tables
+- Keywords: "who is", "who was", "find", "get", "retrieve", "show me", "look up",
+  "attending physician", "visit_id", "patient_id", "ER-", "P-", "ICU-"
+- Examples: "who is attending physician for ER-00001", "show me patients with sepsis",
+  "find all ER visits today", "what is the diagnosis for patient P-1234"
+
 **Config Department** - Use "config" for:
 - Creating custom roles, defining new role types
 - Keywords: "create role", "custom role", "new role", "define role", "add role"
-- Examples: "create a physician assistant role", "define a new custom role", "add a medical technician role"
+- Examples: "create a physician assistant role", "define a new custom role"
 
 **HR Department** - Use "hr" for:
 - Creating, adding, hiring, onboarding, registering ANY staff member
 - Querying, listing, counting, or checking availability of doctors, nurses, or staff
-- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard", "register staff", "how many doctors", "list staff", "available nurses", "number of staff"
-- Examples: "create doctor Saif", "add a new nurse", "hire Dr. Smith", "onboard staff member", "how many doctors are there", "list all staff", "how many nurses available"
+- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard",
+  "how many doctors", "list staff", "available nurses", "number of staff"
 
 **ICU Department** - Use "icu" for:
 - ICU bed management, availability, capacity, occupancy
 - Ventilator allocation and monitoring
-- Patient acuity and critical care
-- Keywords: "icu bed", "bed available", "bed capacity", "ventilator", "critical care", "icu status", "how many beds"
-- Examples: "how many beds available", "icu bed status", "allocate icu bed", "ventilator availability"
+- Keywords: "icu bed", "bed available", "bed capacity", "ventilator", "critical care", "icu status"
 
 **DB Department** - Use "db" for:
 - Creating new database agents, connecting to external databases
@@ -84,17 +91,12 @@ Department routing rules (CRITICAL - follow exactly):
 - Billing, budget, insurance claims, financial reports
 - Keywords: "billing", "budget", "finance", "insurance", "claim", "cost"
 
-**Clinical Departments** - Use these for medical operations:
-- icu: ICU bed management, ventilators, critical care
-- er: Emergency triage, admissions
-- surgery: OR scheduling, surgical prep
-- pharmacy: Medication orders, drug interactions, inventory
-- radiology: Imaging, DICOM, scans
-- lab: Lab results, tests
+**ER Department** - Use "er" for:
+- ER operational management (NOT data lookup — use 'query' for data lookup)
+- Triage workflows, bed assignments, patient flow management
 
 **Admin Department** - Use "admin" ONLY for:
 - General administrative tasks that don't fit other categories
-- Scheduling, reporting (non-clinical)
 
 Priority rules:
 - critical: life-threatening, immediate action needed
@@ -102,17 +104,19 @@ Priority rules:
 - medium: scheduled clinical task or administrative action
 - low: routine administrative task
 
-IMPORTANT: 
-- If the query mentions creating/adding/hiring/onboarding staff, doctors, nurses, or employees, you MUST set department to "hr".
-- If the query asks about bed availability, capacity, or ICU status, you MUST set department to "icu".
-- If the query asks about staff availability or counting staff, you MUST set department to "hr".
+IMPORTANT ROUTING RULES:
+- ANY query asking WHO IS, FIND, GET, SHOW, RETRIEVE specific data → "query"
+- Any query with a specific record ID (ER-XXXXX, P-XXXXX, ICU-XX) → "query"
+- "attending physician" queries ALWAYS → "query"
+- Creating/adding/hiring staff → "hr"
+- Bed availability/ICU status → "icu"
 
 Examples:
+- "Who is attending physician for ER-00001" → department: "query"
+- "Find all patients with sepsis" → department: "query"
 - "Create doctor Saif" → department: "hr"
-- "Add a new nurse" → department: "hr"
 - "How many nurses available" → department: "hr"
 - "Number of beds available" → department: "icu"
-- "ICU bed status" → department: "icu"
 - "Check drug interactions" → department: "pharmacy"
 - "Create a new database agent" → department: "db"
 - "Show me the budget" → department: "finance"
@@ -411,55 +415,108 @@ class ClinicalOrchestrator:
             "escalated": plan.get("requires_escalation", False),
             "escalation_reason": plan.get("escalation_reason"),
         }
+        # Bubble up agent message/status/path so frontend finds them directly
+        if isinstance(agent_result, dict):
+            if agent_result.get("message"):
+                result["message"] = agent_result["message"]
+            if agent_result.get("status"):
+                result["status"] = agent_result["status"]
+            inner_path = agent_result.get("result", {}).get("path")
+            if inner_path:
+                result["path"] = inner_path
         if greeting:
             result["greeting"] = greeting
         return result
 
     def _check_early_routing(self, query: str) -> Optional[str]:
         """
-        Check if the query matches obvious HR/DB/ICU/Config patterns that don't need LLM classification.
+        Check if the query matches obvious patterns that don't need LLM classification.
         Returns department name if matched, None otherwise.
-        """
-        query_lower = query.lower()
         
-        # Config patterns: custom role creation
-        config_patterns = ["create role", "custom role", "new role", "define role", "add role", "create custom"]
+        NOTE: All data queries route to 'query' agent which handles RBAC and table access.
+        Only system agents (hr, db, config) and conversational flows are routed directly.
+        """
+        import re
+        query_lower = query.lower()
+
+        # ── Specific record ID lookup → query agent ──────────────────────────
+        # Matches: ER-00001, ICU-BED-001, P-0446, MRN-123, etc.
+        # Allows compound IDs like ICU-BED-001, ER-VISIT-123
+        if re.search(r'\b(er|icu|mrn|visit|patient|p)[-\s]?[a-z]*[-\s]?\d+', query_lower):
+            return "query"
+
+        # ── Attending physician / nurse assignment queries → query agent ──────
+        attending_phrases = [
+            "attending physician", "attending doctor", "who is attending",
+            "who is the doctor", "who is the physician", "who treated",
+            "visit_id", "visit id",
+        ]
+        if any(p in query_lower for p in attending_phrases):
+            return "query"
+
+        # ── ER data retrieval queries → query agent ───────────────────────────
+        er_data_keywords = ["diagnosis", "chief complaint", "triage", "disposition",
+                            "discharged", "admitted", "arrival"]
+        if "er" in query_lower.split() and any(k in query_lower for k in er_data_keywords):
+            return "query"
+
+        # ── Generic data retrieval phrases → query agent ──────────────────────
+        retrieval_phrases = [
+            "show me", "find all", "get all", "retrieve", "look up", "look up",
+            "list all patients", "all er visits", "all icu",
+        ]
+        if any(p in query_lower for p in retrieval_phrases):
+            return "query"
+
+        # ── Config patterns: custom role creation ─────────────────────────────
+        config_patterns = ["create role", "custom role", "new role", "define role",
+                           "add role", "create custom"]
         if any(p in query_lower for p in config_patterns):
             return "config"
-        
-        # ICU patterns: bed availability, capacity queries
-        icu_patterns = [
-            "bed", "beds", "icu", "ventilator", "capacity", "occupancy"
+
+        # ── Department data queries → query agent ─────────────────────────────
+        # Any query about department data (beds, patients, drugs, etc.) goes to query agent
+        # Query agent handles RBAC and table access dynamically
+        dept_data_keywords = [
+            "bed", "beds", "patient", "patients", "ventilator", "capacity", "occupancy",
+            "drug", "medication", "prescription", "inventory", "pharmacy",
+            "surgery", "operation", "procedure", "operating room",
+            "budget", "billing", "revenue", "cost", "finance",
+            "lab", "test", "result", "radiology", "xray", "scan",
         ]
-        if any(p in query_lower for p in icu_patterns) and any(q in query_lower for q in ["available", "how many", "number of", "status", "capacity"]):
-            return "icu"
+        data_qualifiers = ["available", "how many", "number of", "status", "capacity", 
+                          "count", "total", "show", "list", "get"]
         
-        # HR patterns: creating/adding/hiring staff
-        hr_patterns = [
+        if (any(kw in query_lower for kw in dept_data_keywords) and 
+            any(q in query_lower for q in data_qualifiers)):
+            return "query"
+
+        # ── HR patterns: creating/adding/hiring staff ─────────────────────────
+        hr_create_patterns = [
             ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
-            ("add", "doctor"), ("add", "nurse"), ("add", "staff"),
-            ("hire", "doctor"), ("hire", "nurse"), ("hire", "staff"),
-            ("onboard", "doctor"), ("onboard", "nurse"), ("onboard", "staff"),
-            ("register", "doctor"), ("register", "nurse"), ("register", "staff"),
+            ("add",    "doctor"), ("add",    "nurse"), ("add",    "staff"),
+            ("hire",   "doctor"), ("hire",   "nurse"), ("hire",   "staff"),
+            ("onboard","doctor"),("onboard", "nurse"), ("onboard","staff"),
+            ("register","doctor"),("register","nurse"),("register","staff"),
         ]
-        for word1, word2 in hr_patterns:
+        for word1, word2 in hr_create_patterns:
             if word1 in query_lower and word2 in query_lower:
                 return "hr"
-        
-        # HR patterns: staff availability queries
-        if any(staff in query_lower for staff in ["nurse", "doctor", "staff"]) and any(q in query_lower for q in ["how many", "available", "number of", "count"]):
-            return "hr"
-        
-        # ICU patterns: bed availability, ventilators, ICU status
-        icu_keywords = ["bed", "beds", "icu", "ventilator", "intensive care", "critical care", "occupancy"]
-        if any(kw in query_lower for kw in icu_keywords):
-            return "icu"
-        
-        # DB patterns: creating database agents
-        db_patterns = ["create agent", "new agent", "spawn agent", "create db", "new database"]
+
+        # ── HR patterns: staff availability queries → query agent ─────────────
+        # Staff data queries go to query agent, not HR agent
+        # HR agent is only for conversational staff creation wizard
+        hr_qualifiers = ["how many", "available", "number of", "count"]
+        if (any(s in query_lower for s in ["nurse", "doctor", "staff"])
+                and any(q in query_lower for q in hr_qualifiers)):
+            return "query"
+
+        # ── DB patterns: creating database agents ─────────────────────────────
+        db_patterns = ["create agent", "new agent", "spawn agent",
+                       "create db", "new database"]
         if any(p in query_lower for p in db_patterns):
             return "db"
-        
+
         return None
 
     async def _dispatch_direct(
@@ -526,15 +583,25 @@ class ClinicalOrchestrator:
                 result["greeting"] = greeting
             return result
 
-        # Standard response
+        # Standard response — bubble up agent message/status for direct access
         result = {
-            "path": "early_route",
+            "path": agent_result.get("result", {}).get("path") or "early_route" if isinstance(agent_result, dict) else "early_route",
             "model_used": "pattern_match",
             "tier": "direct",
             "complexity_score": 1.0,
             "department_dispatched": department,
             "agent_result": agent_result,
         }
+        # Bubble up key fields so frontend doesn't have to dig into agent_result
+        if isinstance(agent_result, dict):
+            if agent_result.get("message"):
+                result["message"] = agent_result["message"]
+            if agent_result.get("status"):
+                result["status"] = agent_result["status"]
+            # Bubble up the data path (gemini_flash / deepseek_r1)
+            inner_path = agent_result.get("result", {}).get("path")
+            if inner_path:
+                result["path"] = inner_path
         if greeting:
             result["greeting"] = greeting
         return result

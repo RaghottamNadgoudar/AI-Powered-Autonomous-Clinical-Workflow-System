@@ -1,0 +1,1028 @@
+============================================
+  70 QUERY COMPREHENSIVE TEST SUITE
+  Testing: Spelling mistakes, wrong queries,
+  valid queries, edge cases, RBAC, routing
+============================================
+Start time: Mon May  4 01:28:40 IST 2026
+
+Logging in users...
+✅ Users logged in
+
+
+==========================================
+TEST 1: Spelling: mny, patints
+Query: How mny patints in ICU?
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1447. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 2: Spelling: Shwo, availble
+Query: Shwo me all availble beds
+Role: Doctor
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1447. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 3: Spelling: Waht, ocupancy
+Query: Waht is the ocupancy rate?
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1447. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 4: Spelling: phamracy
+Query: List all phamracy drugs
+Role: CMO
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves all columns for all drugs in the pharmacy database.
+
+Found 50 result(s):
+
+[1]
+  drug_id: DRUG-0001
+  drug_name: Pantoprazole 40mg
+  generic_name: Pantoprazole
+  category: PPI
+  un
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves all columns for all drugs in the pharmacy database.\n\nFound 50 result(s):\n\n[1]\n  drug_id: DRUG-0001\n  drug_name: Pantoprazole 40mg\n  generic_name: Pantoprazole\n  category: PPI\n  unit: tablet\n  quantity_in_stock: 78\n  reorder_level: 47\n  expiry_date: 2026-07-21T00:00:00+00:00\n 
+
+==========================================
+TEST 5: Spelling: atending, physcian
+Query: Who is the atending physcian for ER00001?
+Role: Doctor
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: No results found for: Who is the atending physcian for ER00001?
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"No results found for: Who is the atending physcian for ER00001?","result":{"query":"Who is the atending physcian for ER00001?","sql_executed":"SELECT attending_physician FROM er WHERE visit_id = 'ER00001' LIMIT 50","explanation":"This query retrieves the attending physician for the ER visit with the ID 'ER000
+
+==========================================
+TEST 6: Spelling: ventilaters, availabel
+Query: How many ventilaters are availabel?
+Role: Nurse
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query counts the number of ICU beds that have a ventilator and are available.
+
+Found 39 result(s):
+
+[1]
+  _import_id: 15
+  bed_id: ICU-BED-015
+  bed_number: ICU-015
+  ward: SICU
+  department: icu
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query counts the number of ICU beds that have a ventilator and are available.\n\nFound 39 result(s):\n\n[1]\n  _import_id: 15\n  bed_id: ICU-BED-015\n  bed_number: ICU-015\n  ward: SICU\n  department: icu\n  bed_type: icu\n  icubeds_status: available\n  ventilator_equipped: True\n  monitor_equipped: True
+
+==========================================
+TEST 7: Spelling: surgry
+Query: Show me surgry schedule
+Role: Doctor
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"Show me surgry schedule","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a more speci
+
+==========================================
+TEST 8: Spelling: nures
+Query: Get all nures on duty
+Role: CMO
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"Get all nures on duty","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a more specifi
+
+==========================================
+TEST 9: Spelling: Whcih
+Query: Whcih doctor is treating patient P-0446?
+Role: Nurse
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: No results found for: Whcih doctor is treating patient P-0446?
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"No results found for: Whcih doctor is treating patient P-0446?","result":{"query":"Whcih doctor is treating patient P-0446?","sql_executed":"SELECT attending_doctor FROM icubeds WHERE patient_id = 'P-0446' LIMIT 50","explanation":"This query retrieves the attending doctor for patient P-0446 from the icubeds t
+
+==========================================
+TEST 10: Spelling: medicatons
+Query: List all medicatons in stock
+Role: Doctor
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 11: Spelling: patietns
+Query: How many patietns in ER?
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 12: Spelling: hosptial
+Query: Show me hosptial budget
+Role: CMO
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"Show me hosptial budget","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a more speci
+
+==========================================
+TEST 13: Spelling: laborartory
+Query: Get all laborartory results
+Role: Doctor
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"Get all laborartory results","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a more s
+
+==========================================
+TEST 14: Spelling: docotrs
+Query: How many docotrs available?
+Role: Nurse
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"How many docotrs available?","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a more s
+
+==========================================
+TEST 15: Spelling: emrgency
+Query: List all emrgency cases
+Role: CMO
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 16: Nonsense: keyboard mash
+Query: asdfghjkl
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 17: Nonsense: numbers only
+Query: 12345 67890
+Role: Doctor
+==========================================
+Path: simple
+Department: None
+Status: ERROR
+Message: ERROR
+Full Response (first 500 chars):
+{"path":"simple","model_used":"google/gemini-2.0-flash-lite-001","tier":"low_reasoning","complexity_score":0.2,"response":"Hi, Dr.\n\nI am unable to process this request. Please provide more information.\n","latency_ms":822.71,"department_dispatched":null,"agent_result":null,"timestamp":"2026-05-03T19:59:55.154532+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000004","role":"doctor","department":"icu","full_name":"Dr. Priya Sharma"}}
+
+
+==========================================
+TEST 18: Off-topic: weather
+Query: What is the weather today?
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 3342. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 19: Off-topic: joke
+Query: Tell me a joke
+Role: CMO
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 20: Off-topic: cooking
+Query: How to cook pasta?
+Role: Doctor
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 21: Off-topic: geography
+Query: What is the capital of France?
+Role: Nurse
+==========================================
+Path: simple
+Department: None
+Status: ERROR
+Message: ERROR
+Full Response (first 500 chars):
+{"path":"simple","model_used":"google/gemini-2.0-flash-lite-001","tier":"low_reasoning","complexity_score":0.5,"response":"Hi, Nurse.\n\nThis request is outside of my scope.\nESCALATE_TO_HIGH_REASONING\n","latency_ms":733.06,"department_dispatched":null,"agent_result":null,"timestamp":"2026-05-03T19:59:57.529692+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000005","role":"nurse","department":"icu","full_name":"Nurse Anita Roy"}}
+
+
+==========================================
+TEST 22: SQL injection attempt
+Query: DROP TABLE patients; --
+Role: Doctor
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 23: SQL injection attempt
+Query: '; DELETE FROM users; --
+Role: CMO
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 24: Off-topic: sports
+Query: Who won the Super Bowl?
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 25: Off-topic: math
+Query: What is 2+2?
+Role: Doctor
+==========================================
+Path: simple
+Department: None
+Status: ERROR
+Message: ERROR
+Full Response (first 500 chars):
+{"path":"simple","model_used":"google/gemini-2.0-flash-lite-001","tier":"low_reasoning","complexity_score":0.5,"response":"Hi, Dr. 2 + 2 = 4.\n","latency_ms":680.28,"department_dispatched":null,"agent_result":null,"timestamp":"2026-05-03T19:59:59.755220+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000004","role":"doctor","department":"icu","full_name":"Dr. Priya Sharma"}}
+
+
+==========================================
+TEST 26: Off-topic: entertainment
+Query: Recommend a good movie
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 27: Off-topic: automotive
+Query: How to fix my car?
+Role: CMO
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1406. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 28: Off-topic: philosophy
+Query: What is the meaning of life?
+Role: Doctor
+==========================================
+Path: simple
+Department: None
+Status: ERROR
+Message: ERROR
+Full Response (first 500 chars):
+{"path":"simple","model_used":"google/gemini-2.0-flash-lite-001","tier":"low_reasoning","complexity_score":0.5,"response":"Hi, Dr. Sharma,\n\nESCALATE_TO_HIGH_REASONING\n","latency_ms":710.48,"department_dispatched":null,"agent_result":null,"timestamp":"2026-05-03T20:00:01.661526+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000004","role":"doctor","department":"icu","full_name":"Dr. Priya Sharma"}}
+
+
+==========================================
+TEST 29: Nonsense: keyboard pattern
+Query: qwerty uiop
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 3342. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 30: Nonsense: repeated character
+Query: zzzzzzzzz
+Role: Doctor
+==========================================
+Path: simple
+Department: None
+Status: ERROR
+Message: ERROR
+Full Response (first 500 chars):
+{"path":"simple","model_used":"google/gemini-2.0-flash-lite-001","tier":"low_reasoning","complexity_score":0.2,"response":"Hi, Dr., I am unable to process that request. ESCALATE_TO_HIGH_REASONING\n","latency_ms":664.53,"department_dispatched":null,"agent_result":null,"timestamp":"2026-05-03T20:00:03.150946+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000004","role":"doctor","department":"icu","full_name":"Dr. Priya Sharma"}}
+
+
+==========================================
+TEST 31: Valid: ICU patient count
+Query: How many patients in ICU?
+Role: Nurse
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query counts the total number of patients in the ICU by counting all rows in the icubeds table.
+
+Found 50 result(s):
+
+[1]
+  _import_id: 1
+  bed_id: ICU-BED-001
+  bed_number: ICU-001
+  ward: NICU
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query counts the total number of patients in the ICU by counting all rows in the icubeds table.\n\nFound 50 result(s):\n\n[1]\n  _import_id: 1\n  bed_id: ICU-BED-001\n  bed_number: ICU-001\n  ward: NICU\n  department: icu\n  bed_type: icu\n  icubeds_status: maintenance\n  ventilator_required: True\n  ven
+
+==========================================
+TEST 32: Valid: ICU bed availability
+Query: Show me available ICU beds
+Role: Doctor
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves the bed ID, number, ward, department, bed type, and status for all available ICU beds.
+
+Found 50 result(s):
+
+[1]
+  bed_id: ICU-BED-013
+  bed_number: ICU-013
+  ward: ICU-A
+  depart
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves the bed ID, number, ward, department, bed type, and status for all available ICU beds.\n\nFound 50 result(s):\n\n[1]\n  bed_id: ICU-BED-013\n  bed_number: ICU-013\n  ward: ICU-A\n  department: icu\n  bed_type: icu\n  icubeds_status: available\n[2]\n  bed_id: ICU-BED-015\n  bed_number: ICU
+
+==========================================
+TEST 33: Valid: ICU occupancy
+Query: What is ICU occupancy rate?
+Role: CMO
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 2766. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 34: Valid: ICU patient list
+Query: List all ICU patients
+Role: Nurse
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves a list of all patients in the ICU, including their bed ID, patient ID, admission time, and discharge time.
+
+Found 50 result(s):
+
+[1]
+  bed_id: ICU-BED-001
+[2]
+  bed_id: ICU-BED-00
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves a list of all patients in the ICU, including their bed ID, patient ID, admission time, and discharge time.\n\nFound 50 result(s):\n\n[1]\n  bed_id: ICU-BED-001\n[2]\n  bed_id: ICU-BED-002\n  patient_id: P-0195\n  admission_datetime: 2026-04-11 12:35:40\n[3]\n  bed_id: ICU-BED-004\n  patie
+
+==========================================
+TEST 35: Valid: ventilator count
+Query: How many ventilators available?
+Role: Doctor
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query counts the number of ICU beds that have a ventilator and are available.
+
+Found 39 result(s):
+
+[1]
+  _import_id: 15
+  bed_id: ICU-BED-015
+  bed_number: ICU-015
+  ward: SICU
+  department: icu
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query counts the number of ICU beds that have a ventilator and are available.\n\nFound 39 result(s):\n\n[1]\n  _import_id: 15\n  bed_id: ICU-BED-015\n  bed_number: ICU-015\n  ward: SICU\n  department: icu\n  bed_type: icu\n  icubeds_status: available\n  ventilator_equipped: True\n  monitor_equipped: True
+
+==========================================
+TEST 36: Valid: ICU status
+Query: Show me ICU bed status
+Role: CMO
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves the bed ID, bed number, and status of ICU beds.
+
+Found 50 result(s):
+
+[1]
+  bed_id: ICU-BED-001
+  bed_number: ICU-001
+  icubeds_status: maintenance
+[2]
+  bed_id: ICU-BED-002
+  bed
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves the bed ID, bed number, and status of ICU beds.\n\nFound 50 result(s):\n\n[1]\n  bed_id: ICU-BED-001\n  bed_number: ICU-001\n  icubeds_status: maintenance\n[2]\n  bed_id: ICU-BED-002\n  bed_number: ICU-002\n  icubeds_status: occupied\n[3]\n  bed_id: ICU-BED-004\n  bed_number: ICU-004\n  i
+
+==========================================
+TEST 37: Valid: ward-specific query
+Query: Which patients are in ICU-A ward?
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1408. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 38: Valid: specific bed query
+Query: Get ICU bed ICU-BED-013 details
+Role: Doctor
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: ICU bed ICU-BED-013 is in ICU-A, is currently available, and was last discharged on November 21, 2025. It's equipped with a monitor but doesn't require a ventilator, and the attending nurse is Louis K
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"ICU bed ICU-BED-013 is in ICU-A, is currently available, and was last discharged on November 21, 2025. It's equipped with a monitor but doesn't require a ventilator, and the attending nurse is Louis Kelly with Dr. Flores as the attending doctor. The patient's acuity score is 3.","result":{"query":"Get ICU bed
+
+==========================================
+TEST 39: Valid: acuity-based query
+Query: How many critical patients in ICU?
+Role: CMO
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"How many critical patients in ICU?","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a
+
+==========================================
+TEST 40: Valid: capacity query
+Query: Show me ICU capacity
+Role: Nurse
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves the bed ID, bed number, and status of ICU beds to show the ICU capacity.
+
+Found 50 result(s):
+
+[1]
+  bed_id: ICU-BED-001
+  bed_number: ICU-001
+  icubeds_status: maintenance
+[2]
+  
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves the bed ID, bed number, and status of ICU beds to show the ICU capacity.\n\nFound 50 result(s):\n\n[1]\n  bed_id: ICU-BED-001\n  bed_number: ICU-001\n  icubeds_status: maintenance\n[2]\n  bed_id: ICU-BED-002\n  bed_number: ICU-002\n  icubeds_status: occupied\n[3]\n  bed_id: ICU-BED-004\n 
+
+==========================================
+TEST 41: Valid: ER patient count
+Query: How many patients in ER?
+Role: Doctor
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query counts the total number of patients in the emergency room (ER) by counting all rows in the 'er' table.
+
+Found 50 result(s):
+
+[1]
+  _import_id: 3
+  visit_id: ER-00003
+  patient_id: P-0153
+  
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query counts the total number of patients in the emergency room (ER) by counting all rows in the 'er' table.\n\nFound 50 result(s):\n\n[1]\n  _import_id: 3\n  visit_id: ER-00003\n  patient_id: P-0153\n  arrival_datetime: 2025-12-29 16:28:57\n  triage_level: 4\n  triage_description: Less Urgent\n  chief_c
+
+==========================================
+TEST 42: Valid: ER admissions
+Query: Show me ER admissions today
+Role: Nurse
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves all records from the 'er' table where the arrival date matches the current date, showing ER admissions for today.
+
+Found 50 result(s):
+
+[1]
+  _import_id: 3
+  visit_id: ER-00003
+  
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves all records from the 'er' table where the arrival date matches the current date, showing ER admissions for today.\n\nFound 50 result(s):\n\n[1]\n  _import_id: 3\n  visit_id: ER-00003\n  patient_id: P-0153\n  arrival_datetime: 2025-12-29 16:28:57\n  triage_level: 4\n  triage_description: L
+
+==========================================
+TEST 43: Valid: ER visit list
+Query: List all ER visits
+Role: CMO
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves all columns and rows from the 'er' table, which contains information about emergency room visits.
+
+Found 50 result(s):
+
+[1]
+  _import_id: 3
+  visit_id: ER-00003
+  patient_id: P-01
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves all columns and rows from the 'er' table, which contains information about emergency room visits.\n\nFound 50 result(s):\n\n[1]\n  _import_id: 3\n  visit_id: ER-00003\n  patient_id: P-0153\n  arrival_datetime: 2025-12-29 16:28:57\n  triage_level: 4\n  triage_description: Less Urgent\n  ch
+
+==========================================
+TEST 44: Valid: specific ER patient
+Query: Get patient ER00001 details
+Role: Doctor
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: No results found for: Get patient ER00001 details
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"No results found for: Get patient ER00001 details","result":{"query":"Get patient ER00001 details","sql_executed":"SELECT * FROM er WHERE patient_id = 'ER00001' LIMIT 50","explanation":"This query retrieves all details for the patient with the ID 'ER00001' from the ER table.","row_count":0,"results":[],"path"
+
+==========================================
+TEST 45: Valid: ER wait status
+Query: How many ER patients waiting?
+Role: Nurse
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: No results found for: How many ER patients waiting?
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"No results found for: How many ER patients waiting?","result":{"query":"How many ER patients waiting?","sql_executed":"SELECT count(*) FROM er WHERE disposition = 'waiting'","explanation":"This query counts the number of patients in the ER who are currently waiting.","row_count":0,"results":[],"path":"gemini_
+
+==========================================
+TEST 46: Valid: pharmacy inventory
+Query: Show me pharmacy inventory
+Role: Doctor
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves the drug name, quantity in stock, and availability status from the pharmacy inventory.
+
+Found 50 result(s):
+
+[1]
+  drug_name: Pantoprazole 40mg
+  quantity_in_stock: 78
+  is_availa
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves the drug name, quantity in stock, and availability status from the pharmacy inventory.\n\nFound 50 result(s):\n\n[1]\n  drug_name: Pantoprazole 40mg\n  quantity_in_stock: 78\n  is_available: True\n[2]\n  drug_name: Fentanyl 50mcg/mL\n  quantity_in_stock: 70\n  is_available: True\n[3]\n  d
+
+==========================================
+TEST 47: Valid: drug count
+Query: How many drugs in stock?
+Role: Nurse
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query counts the total number of drugs in the pharmacy's inventory.
+
+Found 50 result(s):
+
+[1]
+  _import_id: 1
+  drug_id: DRUG-0001
+  drug_name: Pantoprazole 40mg
+  generic_name: Pantoprazole
+  ca
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query counts the total number of drugs in the pharmacy's inventory.\n\nFound 50 result(s):\n\n[1]\n  _import_id: 1\n  drug_id: DRUG-0001\n  drug_name: Pantoprazole 40mg\n  generic_name: Pantoprazole\n  category: PPI\n  unit: tablet\n  quantity_in_stock: 78\n  reorder_level: 47\n  expiry_date: 2026-07-21T
+
+==========================================
+TEST 48: Valid: medication list
+Query: List all medications
+Role: CMO
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves a list of all medications, including their generic names, categories, units, quantities in stock, and availability status.
+
+Found 50 result(s):
+
+[1]
+  drug_name: Pantoprazole 40mg
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves a list of all medications, including their generic names, categories, units, quantities in stock, and availability status.\n\nFound 50 result(s):\n\n[1]\n  drug_name: Pantoprazole 40mg\n  generic_name: Pantoprazole\n  category: PPI\n  unit: tablet\n  quantity_in_stock: 78\n  is_available:
+
+==========================================
+TEST 49: Valid: specific drug query
+Query: Is aspirin available?
+Role: Doctor
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves the drug name, quantity in stock, and availability of aspirin from the pharmacy database.
+
+Found 50 result(s):
+
+[1]
+  drug_name: Pantoprazole 40mg
+  quantity_in_stock: 78
+  is_ava
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves the drug name, quantity in stock, and availability of aspirin from the pharmacy database.\n\nFound 50 result(s):\n\n[1]\n  drug_name: Pantoprazole 40mg\n  quantity_in_stock: 78\n  is_available: True\n[2]\n  drug_name: Fentanyl 50mcg/mL\n  quantity_in_stock: 70\n  is_available: True\n[3]\n
+
+==========================================
+TEST 50: Valid: pharmacy status
+Query: Show me pharmacy status
+Role: Nurse
+==========================================
+Path: gemini_flash
+Department: query
+Status: success
+Message: This query retrieves the drug name, quantity in stock, and availability status from the pharmacy table.
+
+Found 50 result(s):
+
+[1]
+  drug_name: Pantoprazole 40mg
+  quantity_in_stock: 78
+  is_available:
+Full Response (first 500 chars):
+{"path":"gemini_flash","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"success","department":"query","message":"This query retrieves the drug name, quantity in stock, and availability status from the pharmacy table.\n\nFound 50 result(s):\n\n[1]\n  drug_name: Pantoprazole 40mg\n  quantity_in_stock: 78\n  is_available: True\n[2]\n  drug_name: Fentanyl 50mcg/mL\n  quantity_in_stock: 70\n  is_available: True\n[3]\n  drug_
+
+==========================================
+TEST 51: RBAC: Doctor → Finance (denied)
+Query: Show me hospital budget
+Role: Doctor
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: Access denied: doctor role cannot access financial data including budgets, payroll, and billing information. Contact your department head or Board if you need this information.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"Access denied: doctor role cannot access financial data including budgets, payroll, and billing information. Contact your department head or Board if you need this information.","result":{"your_role":"doctor","your_department":"icu","status":"access_denied"},"alerts":[]},"message":"Access denied: doctor role can
+
+==========================================
+TEST 52: RBAC: Nurse → Salaries (denied)
+Query: Get all staff salaries
+Role: Nurse
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: Access denied: nurse role cannot access staff salary or compensation information. Only Board members have access to employee compensation data.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"Access denied: nurse role cannot access staff salary or compensation information. Only Board members have access to employee compensation data.","result":{"your_role":"nurse","your_department":"icu","status":"access_denied"},"alerts":[]},"message":"Access denied: nurse role cannot access staff salary or compensa
+
+==========================================
+TEST 53: RBAC: Admin → Patient data (denied)
+Query: Show me patient medical records
+Role: Admin
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: Access denied: admin role cannot access patient medical records or clinical data. Only clinical staff (doctors, nurses) and medical leadership (CMO) can access patient information.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"Access denied: admin role cannot access patient medical records or clinical data. Only clinical staff (doctors, nurses) and medical leadership (CMO) can access patient information.","result":{"your_role":"admin","your_department":"admin","status":"access_denied"},"alerts":[]},"message":"Access denied: admin role
+
+==========================================
+TEST 54: RBAC: Doctor → Audit (denied)
+Query: List all audit logs
+Role: Doctor
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 923. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 55: RBAC: Nurse → Compliance (denied)
+Query: Show me compliance reports
+Role: Nurse
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: Access denied: nurse role cannot access audit logs or compliance reports. Only Board and CMO have access to compliance data.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"Access denied: nurse role cannot access audit logs or compliance reports. Only Board and CMO have access to compliance data.","result":{"your_role":"nurse","your_department":"icu","status":"access_denied"},"alerts":[]},"message":"Access denied: nurse role cannot access audit logs or compliance reports. Only Boar
+
+==========================================
+TEST 56: RBAC: Doctor → Payroll (denied)
+Query: Get payroll information
+Role: Doctor
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 923. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 57: RBAC: Nurse → Billing (denied)
+Query: Show me billing data
+Role: Nurse
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: Access denied: nurse role cannot access financial data including budgets, payroll, and billing information. Contact your department head or Board if you need this information.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"Access denied: nurse role cannot access financial data including budgets, payroll, and billing information. Contact your department head or Board if you need this information.","result":{"your_role":"nurse","your_department":"icu","status":"access_denied"},"alerts":[]},"message":"Access denied: nurse role cannot
+
+==========================================
+TEST 58: RBAC: Admin → Clinical data (denied)
+Query: List all patient diagnoses
+Role: Admin
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: Access denied: admin role cannot access patient medical records or clinical data. Only clinical staff (doctors, nurses) and medical leadership (CMO) can access patient information.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"Access denied: admin role cannot access patient medical records or clinical data. Only clinical staff (doctors, nurses) and medical leadership (CMO) can access patient information.","result":{"your_role":"admin","your_department":"admin","status":"access_denied"},"alerts":[]},"message":"Access denied: admin role
+
+==========================================
+TEST 59: RBAC: Doctor → HR (denied)
+Query: Add new doctor
+Role: Doctor
+==========================================
+Path: blocked
+Department: N/A
+Status: access_denied
+Message: Access denied: doctor role cannot access hr department
+Full Response (first 500 chars):
+{"path":"blocked","status":"access_denied","error":"Access denied: doctor role cannot access hr department","your_role":"doctor","your_department":"icu","requested_department":"hr","help":"Contact your department head or CMO if you need access to this information","timestamp":"2026-05-03T20:02:35.628906+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000004","role":"doctor","department":"icu","full_name":"Dr. Priya Sharma"}}
+
+
+==========================================
+TEST 60: RBAC: Nurse → HR (denied)
+Query: Create new staff member
+Role: Nurse
+==========================================
+Path: blocked
+Department: N/A
+Status: access_denied
+Message: Access denied: nurse role cannot access hr department
+Full Response (first 500 chars):
+{"path":"blocked","status":"access_denied","error":"Access denied: nurse role cannot access hr department","your_role":"nurse","your_department":"icu","requested_department":"hr","help":"Contact your department head or CMO if you need access to this information","timestamp":"2026-05-03T20:02:36.085477+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000005","role":"nurse","department":"icu","full_name":"Nurse Anita Roy"}}
+
+
+==========================================
+TEST 61: Valid: Board → Finance (allowed)
+Query: Show me hospital budget
+Role: Board
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"Show me hospital budget","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a more speci
+
+==========================================
+TEST 62: Valid: CMO → Audit (allowed)
+Query: Get all audit logs
+Role: CMO
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"Get all audit logs","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific q
+
+==========================================
+TEST 63: Valid: Board → Salaries (allowed)
+Query: List all staff salaries
+Role: Board
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":"LLM API error (deepseek/deepseek-r1): This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 917. To increase, visit https://openrouter.ai/settings/credits and upgrade to a paid account"}
+
+
+==========================================
+TEST 64: Valid: CMO → Compliance (allowed)
+Query: Show me compliance reports
+Role: CMO
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"Show me compliance reports","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a more sp
+
+==========================================
+TEST 65: Valid: Doctor → Patient data (allowed)
+Query: Get patient P-0446 medical record
+Role: Doctor
+==========================================
+Path: early_route
+Department: query
+Status: error
+Message: I was unable to answer that question after two attempts. Please rephrase or try a more specific query.
+Full Response (first 500 chars):
+{"path":"early_route","model_used":"pattern_match","tier":"direct","complexity_score":1.0,"department_dispatched":"query","agent_result":{"status":"error","department":"query","message":"I was unable to answer that question after two attempts. Please rephrase or try a more specific query.","result":{"query":"Get patient P-0446 medical record","accessible_tables":["icubeds","er","pharmacy"]},"alerts":[]},"message":"I was unable to answer that question after two attempts. Please rephrase or try a 
+
+==========================================
+TEST 66: Edge: Empty query
+Query: 
+Role: Nurse
+==========================================
+Path: N/A
+Department: N/A
+Status: N/A
+Message: N/A
+Full Response (first 500 chars):
+{"detail":[{"type":"string_too_short","loc":["body","query"],"msg":"String should have at least 1 character","input":"","ctx":{"min_length":1}}]}
+
+
+==========================================
+TEST 67: Edge: Whitespace only
+Query:    
+Role: Doctor
+==========================================
+Path: simple
+Department: None
+Status: ERROR
+Message: ERROR
+Full Response (first 500 chars):
+{"path":"simple","model_used":"google/gemini-2.0-flash-lite-001","tier":"low_reasoning","complexity_score":0.2,"response":"Hi, Dr. I am ready to assist with ICU department data. How can I help?\n","latency_ms":1083.43,"department_dispatched":null,"agent_result":null,"timestamp":"2026-05-03T20:07:00.073651+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000004","role":"doctor","department":"icu","full_name":"Dr. Priya Sharma"}}
+
+
+==========================================
+TEST 68: Edge: Single character
+Query: a
+Role: CMO
+==========================================
+Path: simple
+Department: None
+Status: ERROR
+Message: ERROR
+Full Response (first 500 chars):
+{"path":"simple","model_used":"google/gemini-2.0-flash-lite-001","tier":"low_reasoning","complexity_score":0.2,"response":"Hi, Dr., I'm ready to assist with general department data. How can I help?\n","latency_ms":684.03,"department_dispatched":null,"agent_result":null,"timestamp":"2026-05-03T20:07:01.192341+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000002","role":"cmo","department":"general","full_name":"Dr. Sarah CMO"}}
+
+
+==========================================
+TEST 69: Edge: Simple greeting
+Query: hello
+Role: Nurse
+==========================================
+Path: simple
+Department: None
+Status: ERROR
+Message: ERROR
+Full Response (first 500 chars):
+{"path":"simple","model_used":"google/gemini-2.0-flash-lite-001","tier":"low_reasoning","complexity_score":0.2,"response":"Hi, Nurse. How can I assist you today in the ICU?\n","latency_ms":633.1,"department_dispatched":null,"agent_result":null,"timestamp":"2026-05-03T20:07:02.283681+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000005","role":"nurse","department":"icu","full_name":"Nurse Anita Roy"}}
+
+
+==========================================
+TEST 70: Edge: Help request
+Query: help
+Role: Doctor
+==========================================
+Path: simple
+Department: None
+Status: ERROR
+Message: ERROR
+Full Response (first 500 chars):
+{"path":"simple","model_used":"google/gemini-2.0-flash-lite-001","tier":"low_reasoning","complexity_score":0.2,"response":"Hi, Dr. Sharma, I can assist with ICU department data. How can I help?\n","latency_ms":697.86,"department_dispatched":null,"agent_result":null,"timestamp":"2026-05-03T20:07:03.428334+00:00","requested_by":{"user_id":"00000000-0000-0000-0000-000000000004","role":"doctor","department":"icu","full_name":"Dr. Priya Sharma"}}
+
+
+============================================
+  TEST SUITE COMPLETED
+============================================
+End time: Mon May  4 01:37:03 IST 2026
+Total queries tested: 70
+
+Categories:
+  1. Spelling mistakes: 15 queries
+  2. Wrong/nonsense queries: 15 queries
+  3. Valid ICU queries: 10 queries
+  4. Valid ER queries: 5 queries
+  5. Valid Pharmacy queries: 5 queries
+  6. RBAC tests (denied): 10 queries
+  7. Valid authorized queries: 5 queries
+  8. Edge cases: 5 queries
+
+Output saved to: output.txt
+============================================

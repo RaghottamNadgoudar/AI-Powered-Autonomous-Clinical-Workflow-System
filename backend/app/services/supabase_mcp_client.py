@@ -226,10 +226,11 @@ class SupabaseMCPClient:
         user_role: str,
     ) -> Optional[dict]:
         """
-        Use the LLM + MCP tools to answer a natural language query.
-
-        On timeout: MCP server is restarted and the query is retried once.
-        Returns None only if MCP is completely unavailable.
+        MCP query with 3-attempt strategy before SQL fallback:
+          Attempt 1 — Gemini Flash  (fast, cheap)
+          Attempt 2 — Gemini Flash  (after MCP server restart)
+          Attempt 3 — DeepSeek-R1  (high-reasoning escalation)
+          → returns None → QueryAgent falls back to SQL pipeline
         """
         if not await self._ensure_started():
             return None
@@ -238,31 +239,71 @@ class SupabaseMCPClient:
         if not tools:
             return None
 
+        # ── Attempt 1: Gemini Flash ───────────────────────────────────────
+        result = await self._try_mcp_attempt(
+            nl_query, accessible_tables, schema_context, user_role,
+            tools, use_high_reasoning=False, attempt_num=1,
+        )
+        if result is not None:
+            return result
+
+        # ── Restart MCP server before retries ────────────────────────────
+        logger.warning("MCP attempt 1 failed — restarting server for retry")
+        restarted = await self._restart()
+        if not restarted:
+            logger.error("MCP server could not restart — skipping to SQL")
+            return None
+
+        tools = await self.list_tools()
+        if not tools:
+            return None
+
+        # ── Attempt 2: Gemini Flash (after restart) ───────────────────────
+        result = await self._try_mcp_attempt(
+            nl_query, accessible_tables, schema_context, user_role,
+            tools, use_high_reasoning=False, attempt_num=2,
+        )
+        if result is not None:
+            return result
+
+        # ── Attempt 3: DeepSeek-R1 (high-reasoning escalation) ───────────
+        logger.warning("MCP attempt 2 failed — escalating to DeepSeek-R1")
+        result = await self._try_mcp_attempt(
+            nl_query, accessible_tables, schema_context, user_role,
+            tools, use_high_reasoning=True, attempt_num=3,
+        )
+        if result is not None:
+            return result
+
+        logger.error("All 3 MCP attempts failed — SQL fallback will be used")
+        return None
+
+    async def _try_mcp_attempt(
+        self,
+        nl_query: str,
+        accessible_tables: list[str],
+        schema_context: str,
+        user_role: str,
+        tools: list[dict],
+        use_high_reasoning: bool,
+        attempt_num: int,
+    ) -> Optional[dict]:
+        """Run one agentic loop attempt. Returns result dict or None on failure."""
+        model_label = "DeepSeek-R1" if use_high_reasoning else "Gemini Flash"
+        logger.info("MCP attempt %d using %s", attempt_num, model_label)
         try:
             return await asyncio.wait_for(
-                self._run_agentic_loop(nl_query, accessible_tables, schema_context, user_role, tools),
+                self._run_agentic_loop(
+                    nl_query, accessible_tables, schema_context,
+                    user_role, tools, use_high_reasoning=use_high_reasoning,
+                ),
                 timeout=MCP_QUERY_TIMEOUT,
             )
         except asyncio.TimeoutError:
-            logger.warning("MCP agentic loop timed out — restarting and retrying once")
-            restarted = await self._restart()
-            if not restarted:
-                logger.error("MCP server failed to restart — giving up")
-                return None
-            # Refresh tools after restart
-            tools = await self.list_tools()
-            if not tools:
-                return None
-            try:
-                return await asyncio.wait_for(
-                    self._run_agentic_loop(nl_query, accessible_tables, schema_context, user_role, tools),
-                    timeout=MCP_QUERY_TIMEOUT,
-                )
-            except Exception as e:
-                logger.error("MCP retry also failed: %s", e)
-                return None
+            logger.warning("MCP attempt %d (%s) timed out", attempt_num, model_label)
+            return None
         except Exception as e:
-            logger.warning("MCP agentic loop failed: %s", e)
+            logger.warning("MCP attempt %d (%s) failed: %s", attempt_num, model_label, e)
             return None
 
     async def _run_agentic_loop(
@@ -272,85 +313,103 @@ class SupabaseMCPClient:
         schema_context: str,
         user_role: str,
         tools: list[dict],
+        use_high_reasoning: bool = False,
     ) -> Optional[dict]:
         """
-        Core agentic loop: LLM picks MCP tools until it has an answer.
-        Uses Gemini Flash (fast + cheap) for tool-calling decisions.
+        Core agentic loop: LLM picks MCP tools until it has a final answer.
+
+        use_high_reasoning=False → Gemini Flash (fast, cheap, default)
+        use_high_reasoning=True  → DeepSeek-R1 (escalation, better reasoning)
         """
         from app.config import settings
         import httpx
         import openai
 
+        if use_high_reasoning:
+            api_key = settings.high_reasoning_api_key
+            model   = settings.high_reasoning_model
+        else:
+            api_key = settings.low_reasoning_api_key
+            model   = settings.low_reasoning_model
+
         http_client = httpx.AsyncClient(timeout=55.0)
         client = openai.AsyncOpenAI(
-            api_key=settings.low_reasoning_api_key,
+            api_key=api_key,
             base_url=settings.openrouter_base_url,
             http_client=http_client,
         )
-        model = settings.low_reasoning_model
 
         openai_tools = _mcp_tools_to_openai(tools, accessible_tables)
 
         system_prompt = (
-            "You are a hospital database assistant. "
-            "Use the provided tools to answer the user's question. "
-            "Only query tables the user has access to. "
-            f"Accessible tables: {', '.join(accessible_tables)}.\n\n"
+            "You are a hospital AI assistant helping clinical staff access patient and "
+            "operational data. Use the provided database tools to look up information "
+            "and answer the user's question accurately.\n\n"
+            f"Accessible tables: {', '.join(accessible_tables)}\n\n"
             f"Database schema:\n{schema_context}\n\n"
-            "WORKFLOW:\n"
-            "1. Use execute_sql to run a SELECT query against the database.\n"
-            "2. The execute_sql tool accepts a 'query' parameter with a SQL string.\n"
-            "3. Only use SELECT queries — never INSERT, UPDATE, DELETE, DROP.\n"
-            "4. Always add LIMIT 50 to SELECT queries unless doing COUNT/aggregation.\n"
-            "5. Use the exact table names from the schema above.\n\n"
-            "IMPORTANT: Only use SELECT operations. Never modify data."
+            "RULES:\n"
+            "1. Use execute_sql with SELECT queries ONLY — never INSERT/UPDATE/DELETE/DROP.\n"
+            "2. Always add LIMIT 50 unless doing COUNT/aggregation.\n"
+            "3. Use exact column and table names from the schema above.\n"
+            "4. After getting database results, respond in clear, friendly PROSE — "
+            "NOT raw JSON or SQL.\n\n"
+            "RESPONSE FORMAT EXAMPLE:\n"
+            "'The attending physician for ER visit ER-00001 is Dr. Johnson. "
+            "Patient P-0446 arrived on 2025-08-24 with a chief complaint of Dizziness, "
+            "diagnosed with Sepsis unspecified and was subsequently discharged.'\n\n"
+            "Always include all relevant fields from the result. Be concise and professional."
         )
 
         messages = [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": nl_query},
+            {"role": "user",   "content": nl_query},
         ]
 
-        max_iterations = 5
-        for _ in range(max_iterations):
+        max_iterations = 6
+        last_tool_data: list[dict] = []
+        last_tool_text: str = ""
+
+        for iteration in range(max_iterations):
             response = await client.chat.completions.create(
                 model=model,
                 messages=messages,
                 tools=openai_tools if openai_tools else None,
                 tool_choice="auto" if openai_tools else None,
-                max_tokens=512,
+                max_tokens=1024,
                 temperature=0.1,
             )
 
             msg = response.choices[0].message
 
             if not msg.tool_calls:
-                # LLM has a final answer — extract data from last tool response
-                last_tool_data = []
-                last_tool_text = ""
-                for m in reversed(messages):
-                    if m.get("role") == "tool":
-                        last_tool_text = m.get("content", "")
-                        last_tool_data = _parse_tool_result_to_rows(last_tool_text)
-                        break
+                # LLM has synthesised a final answer — use it directly
+                final_text = (msg.content or "").strip()
+
+                # If the LLM gave a human-friendly answer, surface it
+                # as the explanation; otherwise fall back to raw tool result
+                explanation = final_text or last_tool_text[:300] or "Query completed."
 
                 return {
-                    "results": last_tool_data,
-                    "row_count": len(last_tool_data),
-                    "explanation": msg.content or last_tool_text[:200] or "Query completed.",
-                    "path": "mcp",
-                    "raw_tool_result": last_tool_text[:500],
+                    "results":          last_tool_data,
+                    "row_count":        len(last_tool_data),
+                    "explanation":      explanation,
+                    "path":             "mcp",
+                    "model_used":       model,
+                    "raw_tool_result":  last_tool_text[:500],
                 }
 
-            # Execute tool calls
+            # ── Execute tool calls ────────────────────────────────────────
             messages.append({
                 "role": "assistant",
                 "content": msg.content,
                 "tool_calls": [
                     {
-                        "id": tc.id,
+                        "id":   tc.id,
                         "type": "function",
-                        "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+                        "function": {
+                            "name":      tc.function.name,
+                            "arguments": tc.function.arguments,
+                        },
                     }
                     for tc in msg.tool_calls
                 ],
@@ -363,7 +422,8 @@ class SupabaseMCPClient:
                 except json.JSONDecodeError:
                     args = {}
 
-                logger.info("MCP tool call: %s(%s)", tool_name, str(args)[:100])
+                logger.info("MCP tool call [iter %d]: %s(%s)",
+                            iteration + 1, tool_name, str(args)[:120])
 
                 try:
                     tool_result = await self._call_tool_once(tool_name, args)
@@ -372,17 +432,29 @@ class SupabaseMCPClient:
                         if not isinstance(tool_result, str)
                         else tool_result
                     )
+                    # Cache the latest successful tool result
+                    last_tool_text = result_text
+                    last_tool_data = _parse_tool_result_to_rows(result_text)
                 except Exception as e:
                     result_text = f"Tool error: {e}"
                     logger.warning("MCP tool %s failed: %s", tool_name, e)
 
                 messages.append({
-                    "role": "tool",
+                    "role":         "tool",
                     "tool_call_id": tool_call.id,
-                    "content": result_text,
+                    "content":      result_text,
                 })
 
         logger.warning("MCP agentic loop hit max iterations for: %s", nl_query[:60])
+        # Return whatever we gathered even at max iterations
+        if last_tool_data or last_tool_text:
+            return {
+                "results":     last_tool_data,
+                "row_count":   len(last_tool_data),
+                "explanation": last_tool_text[:400] or "Query completed (max iterations reached).",
+                "path":        "mcp",
+                "model_used":  model,
+            }
         return None
 
 

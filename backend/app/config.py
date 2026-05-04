@@ -56,7 +56,10 @@ class Settings(BaseSettings):
     max_tokens_routing: int = 200
     max_tokens_reasoning: int = 4096
     max_tokens_simple: int = 1024
-    llm_timeout_seconds: int = 30
+    # DeepSeek-R1 regularly takes 35–45 s on complex clinical queries.
+    # Set well above that to avoid premature httpx cancellations.
+    # Frontend axios timeout (api-client.ts) should be set higher still (90 s).
+    llm_timeout_seconds: int = 75
     complexity_threshold: float = 0.6
 
     class Config:

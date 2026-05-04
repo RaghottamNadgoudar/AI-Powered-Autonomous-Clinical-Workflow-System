@@ -9,16 +9,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.api.routes import health, chat, audit, auth, orchestrate
+from app.api.routes import health, chat, audit, auth, orchestrate, dashboard
 from app.api.middleware.audit_middleware import AuditMiddleware
 from app.core.orchestrator.dispatcher import register_agent
-from app.agents.icu_agent import icu_agent
-from app.agents.hr_agent import hr_agent
-from app.agents.pharmacy_agent import pharmacy_agent
-from app.agents.surgery_agent import surgery_agent
-from app.agents.finance_agent import finance_agent
+# System agents only - all departments are dynamic
 from app.agents.db_agent import db_agent
 from app.agents.config_agent import config_agent
+from app.agents.query_agent import query_agent
+from app.agents.hr_agent import hr_agent  # Keep for conversational staff creation wizard
 from app.agents.dynamic_dept_agent import load_dynamic_dept_agents
 from app.api.routes import hr as hr_routes
 from app.api.routes import config as config_routes
@@ -92,25 +90,24 @@ def _check_and_bootstrap() -> bool:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Handle application startup and shutdown events."""
-    # Register core departmental agents
-    register_agent("icu",      icu_agent)
-    register_agent("hr",       hr_agent)
-    register_agent("pharmacy", pharmacy_agent)
-    register_agent("surgery",  surgery_agent)
-    register_agent("finance",  finance_agent)
+    # Register system agents only (db, config, query, hr)
+    # All departments (ICU, Pharmacy, Surgery, Finance, etc.) are loaded dynamically
     register_agent("db",       db_agent)
     register_agent("config",   config_agent)
+    register_agent("query",    query_agent)
+    register_agent("hr",       hr_agent)  # Conversational staff creation wizard
 
     # Restore Admin-created dynamic DB agents from Supabase
     _load_dynamic_agents()
 
-    # Load hospital-defined department agents from departments table
+    # Load ALL hospital-defined departments from departments table
+    # This includes ICU, ER, Pharmacy, Surgery, Finance, and any custom departments
     dynamic_dept_slugs = load_dynamic_dept_agents()
 
     # Check system config and auto-bootstrap if first run
     is_configured = _check_and_bootstrap()
 
-    registered = ["icu", "hr", "pharmacy", "surgery", "finance", "db", "config"] + dynamic_dept_slugs
+    registered = ["db", "config", "query", "hr"] + dynamic_dept_slugs
     print(f"Starting {settings.app_name} v{settings.app_version}")
     print(f"Environment:          {settings.app_env}")
     print(f"High reasoning model: {settings.high_reasoning_model}")
@@ -157,6 +154,7 @@ app.include_router(auth.router,                      prefix="/api", tags=["Auth"
 app.include_router(chat.router,                      prefix="/api", tags=["Chat"])
 app.include_router(orchestrate.router,               prefix="/api", tags=["Orchestrate"])
 app.include_router(audit.router,                     prefix="/api", tags=["Audit"])
+app.include_router(dashboard.router,                 prefix="/api", tags=["Dashboard"])
 app.include_router(hr_routes.router,                 prefix="/api", tags=["HR"])
 app.include_router(config_routes.router,             prefix="/api", tags=["Setup"])
 app.include_router(emergency_overrides.router,       tags=["Emergency Overrides"])

@@ -62,16 +62,17 @@ class ICUAgent(BaseAgent):
         action = task.get("action", "").lower()
         context = task.get("context", {})
         priority = task.get("priority", "medium")
+        user_role = task.get("user_role", "").lower()  # Get user role for role-aware messaging
 
         # Action routing
         if any(kw in action for kw in ["bed", "admit", "allocate", "available"]):
-            return self._handle_bed_management(context, priority)
+            return self._handle_bed_management(context, priority, user_role)
 
         elif any(kw in action for kw in ["ventilator", "vent", "breathing", "intubat"]):
-            return self._handle_ventilator(context, priority)
+            return self._handle_ventilator(context, priority, user_role)
 
-        elif any(kw in action for kw in ["status", "capacity", "occupancy", "overview"]):
-            return self._get_icu_status()
+        elif any(kw in action for kw in ["status", "capacity", "occupancy", "overview", "how many", "count", "patients"]):
+            return self._get_icu_status(user_role)
 
         elif any(kw in action for kw in ["escalat", "critical", "alert", "transfer"]):
             return self._handle_escalation(context, priority)
@@ -82,12 +83,12 @@ class ICUAgent(BaseAgent):
 
         else:
             # Default: return full ICU status
-            return self._get_icu_status()
+            return self._get_icu_status(user_role)
 
     # ── ICU Operations ────────────────────────────────────────────────────────
 
-    def _get_icu_status(self) -> dict:
-        """Return current ICU bed and ventilator utilization metrics."""
+    def _get_icu_status(self, user_role: str = None) -> dict:
+        """Return current ICU bed and ventilator utilization metrics with role-aware messaging."""
         occupied = sum(1 for b in ICU_BEDS if b["status"] == "occupied")
         available = sum(1 for b in ICU_BEDS if b["status"] == "available")
         maintenance = sum(1 for b in ICU_BEDS if b["status"] == "maintenance")
@@ -125,11 +126,20 @@ class ICUAgent(BaseAgent):
         if vents_available == 0:
             alerts.append("WARNING: All ventilators are in use. Emergency procurement may be needed.")
 
+        # Role-aware messaging
         if alerts:
-            return self._alert(result, alerts, "ICU status retrieved — action required")
-        return self._success(result, "ICU status retrieved")
+            # Management roles get alert language with action items
+            if user_role in ["cmo", "board", "dept_head"]:
+                message = "ICU status retrieved — action required"
+            else:
+                # Clinical staff get simple, clear status
+                message = f"ICU currently has {occupied} patients in {total} beds ({round(utilization * 100, 1)}% occupancy). {available} beds available."
+            return self._alert(result, alerts, message)
+        
+        # No alerts - simple status message for everyone
+        return self._success(result, f"ICU currently has {occupied} patients in {total} beds. {available} beds available.")
 
-    def _handle_bed_management(self, context: dict, priority: str) -> dict:
+    def _handle_bed_management(self, context: dict, priority: str, user_role: str = None) -> dict:
         """Allocate or query ICU beds."""
         available_beds = [b for b in ICU_BEDS if b["status"] == "available"]
 
@@ -165,7 +175,7 @@ class ICUAgent(BaseAgent):
             message=f"Bed {bed['id']} allocated to patient {patient_id}",
         )
 
-    def _handle_ventilator(self, context: dict, priority: str) -> dict:
+    def _handle_ventilator(self, context: dict, priority: str, user_role: str = None) -> dict:
         """Allocate or check ventilators."""
         available_vents = [v for v in VENTILATORS if v["status"] == "available"]
 

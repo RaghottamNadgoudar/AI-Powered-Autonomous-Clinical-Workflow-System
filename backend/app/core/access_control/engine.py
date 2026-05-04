@@ -224,16 +224,17 @@ class AccessControlEngine:
         # Check standard role cross-department permissions
         if user_role == "dept_head":
             # Dept heads can view limited data from other clinical departments
-            clinical_depts = ["icu", "er", "surgery", "pharmacy", "radiology", "lab"]
+            clinical_depts = ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "query"]
             return target_dept in clinical_depts
         
         if user_role == "doctor":
-            # Doctors can view bed availability and staff in other departments
-            return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab"]
+            # Doctors can view clinical data from other clinical departments
+            # "query" is a virtual routing dept — real RBAC is inside QueryAgent
+            return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "query"]
         
         if user_role == "nurse":
-            # Nurses can view bed availability for transfers and access pharmacy for medication admin
-            return target_dept in ["icu", "er", "surgery", "pharmacy"]
+            # Nurses can access pharmacy and clinical transfers, plus data queries
+            return target_dept in ["icu", "er", "surgery", "pharmacy", "query"]
         
         if user_role == "admin":
             # Admins have read access to all departments
@@ -277,6 +278,13 @@ class AccessControlEngine:
         # Clinical departments (ICU, ER, Surgery, etc.)
         if target_dept in ["icu", "er", "surgery"]:
             return self._evaluate_clinical_access(user_role, action, access_rules)
+        
+        # Check for custom/dynamic departments
+        custom_dept_access = self._evaluate_custom_department_access(
+            user_role, target_dept, action, access_rules
+        )
+        if custom_dept_access:
+            return custom_dept_access
         
         # Default: grant read access
         return {
@@ -444,6 +452,82 @@ class AccessControlEngine:
             data_sensitivity_max=default_rules["data_sensitivity_max"],
             audit_requirements=default_rules["audit_requirements"]
         )
+    
+    def _evaluate_custom_department_access(
+        self,
+        user_role: str,
+        target_dept: str,
+        action: str,
+        access_rules: AccessRules
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Evaluate access for custom/dynamic departments.
+        
+        This method loads department-specific RBAC rules from the database
+        and evaluates access based on those rules.
+        
+        Args:
+            user_role: User's role
+            target_dept: Target department (custom/dynamic)
+            action: Action being performed
+            access_rules: User's access rules
+            
+        Returns:
+            Dict with access decision, or None if department not found
+        """
+        try:
+            # Check if this is a registered custom department
+            dept_info = self._sb.table("departments").select(
+                "slug, rbac_rules"
+            ).eq("slug", target_dept).eq("is_active", True).single().execute()
+            
+            if not dept_info.data:
+                return None
+            
+            rbac_rules = dept_info.data.get("rbac_rules", {})
+            
+            # If no RBAC rules defined, use default clinical access pattern
+            if not rbac_rules:
+                return self._evaluate_clinical_access(user_role, action, access_rules)
+            
+            # Check if user's role is in the allowed roles for this department
+            allowed_roles = rbac_rules.get("allowed_roles", [])
+            if user_role in allowed_roles:
+                access_level_str = rbac_rules.get("access_level", {}).get(user_role, "read")
+                access_level = AccessLevel.READ
+                if access_level_str == "write":
+                    access_level = AccessLevel.WRITE
+                elif access_level_str == "admin":
+                    access_level = AccessLevel.ADMIN
+                
+                return {
+                    "granted": True,
+                    "access_level": access_level,
+                    "reason": f"{user_role} has {access_level_str} access to {target_dept} department"
+                }
+            
+            # Check if role has conditional access
+            conditional_access = rbac_rules.get("conditional_access", {})
+            if user_role in conditional_access:
+                conditions = conditional_access[user_role]
+                # For now, grant read access if any conditions exist
+                # Future: implement condition evaluation (time-based, location-based, etc.)
+                return {
+                    "granted": True,
+                    "access_level": AccessLevel.READ,
+                    "reason": f"{user_role} has conditional access to {target_dept} department"
+                }
+            
+            # No access defined for this role
+            return {
+                "granted": False,
+                "access_level": AccessLevel.NONE,
+                "reason": f"{user_role} role does not have access to {target_dept} department"
+            }
+            
+        except Exception as e:
+            logger.debug(f"Custom department access check failed for {target_dept}: {e}")
+            return None
 
 
 # Global instance
