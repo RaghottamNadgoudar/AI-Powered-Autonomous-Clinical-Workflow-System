@@ -94,6 +94,17 @@ STRICT RULES:
    {"sql": null, "explanation": "reason why query cannot be generated"}
 8. Do NOT include markdown, code fences, or any text outside the JSON
 9. Use the exact table and column names from the schema provided — do not guess
+
+SPECIAL RULE FOR "ATTENDING PHYSICIAN" QUERIES:
+- When the query asks "who is the attending physician/doctor for patient X", return ALL visits
+- Add ORDER BY with the datetime column (admission_datetime, admitted_at, etc.) DESC to show most recent first
+- Do NOT add LIMIT 1 - the system will handle multiple visits conversationally
+- Example: SELECT * FROM er WHERE patient_id = 'P-0381' ORDER BY admitted_at DESC LIMIT 50
+
+SPECIAL RULE FOR "ALL VISITS" OR "VISIT HISTORY" QUERIES:
+- If the query explicitly asks for "all visits" or "visit history", return ALL visits
+- Add ORDER BY datetime DESC to show most recent first
+- Example: SELECT * FROM er WHERE patient_id = 'P-0381' ORDER BY admitted_at DESC
 """
 
 
@@ -272,11 +283,36 @@ class QueryAgent(BaseAgent):
         row_count: int,
         explanation: str,
     ) -> str:
-        """Use Gemini Flash to convert raw DB rows into natural language prose."""
+        """
+        Format database results into human-friendly response.
+        
+        CRITICAL SAFETY: For medical queries (patient ID, medications, procedures, 
+        attending physicians), returns structured data WITHOUT LLM formatting to 
+        prevent hallucination.
+        
+        For non-critical queries, uses LLM with strict validation.
+        """
         if row_count == 0:
             return f"No results found for: {nl_query}"
 
-        # For single-row lookup queries, ask LLM for prose
+        # Critical medical query keywords - NEVER use LLM for these
+        critical_keywords = [
+            "attending physician", "attending doctor", "attending nurse",
+            "patient id", "patient p-", "medication", "drug", "prescription",
+            "procedure", "surgery", "diagnosis", "treatment plan",
+            "medical record", "lab result", "test result", "vital signs",
+            "allergy", "allergies", "blood type", "admission", "discharge"
+        ]
+        
+        query_lower = nl_query.lower()
+        is_critical = any(kw in query_lower for kw in critical_keywords)
+        
+        # For critical queries, return structured data (NO LLM)
+        if is_critical:
+            logger.info(f"[QueryAgent] Critical query detected - using structured response (no LLM): {nl_query[:80]}")
+            return self._format_response(nl_query, results, row_count, explanation)
+
+        # For non-critical queries with few results, use LLM with validation
         if row_count <= 5:
             try:
                 from app.config import settings
@@ -291,23 +327,103 @@ class QueryAgent(BaseAgent):
                 prompt = (
                     f"The user asked: \"{nl_query}\"\n\n"
                     f"The database returned {row_count} result(s):\n{rows_text}\n\n"
-                    "Write a concise, friendly, natural language answer in 1-3 sentences. "
-                    "Include all key facts from the data. Do NOT use JSON or bullet points."
+                    "CRITICAL INSTRUCTIONS:\n"
+                    "1. Use ONLY the data provided above - do NOT make up or infer any information\n"
+                    "2. If the data doesn't contain the answer, say 'No results found' or 'Data not available'\n"
+                    "3. Quote exact values from the database (names, IDs, numbers)\n"
+                    "4. Write a concise, friendly answer in 1-3 sentences\n"
+                    "5. Do NOT use JSON or bullet points\n"
+                    "6. If you're unsure, show the raw data instead of guessing\n\n"
+                    "Answer based ONLY on the data above:"
                 )
                 resp = client.chat.completions.create(
                     model=settings.low_reasoning_model,
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=256,
-                    temperature=0.3,
+                    temperature=0.1,  # Lower temperature to reduce hallucination
                 )
                 prose = resp.choices[0].message.content.strip()
-                if prose:
+                
+                # Validate LLM response against database data
+                if prose and self._validate_llm_response(prose, results, nl_query):
+                    logger.info(f"[QueryAgent] LLM response validated: {prose[:100]}")
                     return prose
+                else:
+                    logger.warning(f"[QueryAgent] LLM response validation FAILED - using structured format")
+                    return self._format_response(nl_query, results, row_count, explanation)
+                    
             except Exception as e:
                 logger.warning("Prose formatting failed: %s", e)
 
         # Fallback: structured text
         return self._format_response(nl_query, results, row_count, explanation)
+    
+    def _validate_llm_response(self, llm_response: str, db_results: list[dict], query: str) -> bool:
+        """
+        Validate that LLM response contains only information from database results.
+        Returns True if response is safe, False if potential hallucination detected.
+        """
+        if not llm_response or not db_results:
+            return True
+        
+        # CRITICAL: Validate patient ID match if query contains patient ID
+        patient_id_match = re.search(r'P-\d+', query, re.IGNORECASE)
+        if patient_id_match:
+            query_patient_id = patient_id_match.group().upper()
+            # Check if any result contains this patient ID
+            found_patient = False
+            for row in db_results:
+                for key, value in row.items():
+                    if value and str(value).upper() == query_patient_id:
+                        found_patient = True
+                        break
+                if found_patient:
+                    break
+            
+            if not found_patient:
+                logger.error(f"[QueryAgent] CRITICAL: Patient ID mismatch! Query asked for {query_patient_id} but results don't contain it")
+                logger.error(f"[QueryAgent] Results: {db_results}")
+                return False
+        
+        # Extract all values from database results
+        db_values = set()
+        for row in db_results:
+            for key, value in row.items():
+                if value is not None and value != "":
+                    # Convert to string and add to set
+                    str_val = str(value).strip()
+                    if str_val and len(str_val) > 2:  # Ignore very short values
+                        db_values.add(str_val.lower())
+        
+        # Check for common hallucination patterns
+        hallucination_indicators = [
+            "dr. johnson", "dr. smith", "dr. williams",  # Common fake doctor names
+            "nurse johnson", "nurse smith",  # Common fake nurse names
+            "patient john", "patient jane",  # Generic patient names
+        ]
+        
+        response_lower = llm_response.lower()
+        for indicator in hallucination_indicators:
+            if indicator in response_lower:
+                # Check if this value exists in database
+                if not any(indicator.replace("dr. ", "").replace("nurse ", "") in val for val in db_values):
+                    logger.warning(f"[QueryAgent] Potential hallucination detected: '{indicator}' not in database")
+                    return False
+        
+        # Extract quoted names/IDs from LLM response (e.g., "Dr. Nguyen", "P-0466")
+        import re
+        quoted_values = re.findall(r'\b(?:Dr\.|Nurse|Patient)?\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|P-\d+|ICU-\w+-\d+|ER-\d+)\b', llm_response)
+        
+        for quoted in quoted_values:
+            quoted_lower = quoted.lower().strip()
+            # Check if this value exists in database
+            if quoted_lower and len(quoted_lower) > 2:
+                found = any(quoted_lower in val or val in quoted_lower for val in db_values)
+                if not found:
+                    logger.warning(f"[QueryAgent] Value '{quoted}' in response not found in database")
+                    return False
+        
+        return True
 
 
     # ── SQL fallback pipeline (original logic, unchanged) ─────────────────────
@@ -653,6 +769,43 @@ class QueryAgent(BaseAgent):
     def _format_response(self, nl_query: str, results: list[dict], row_count: int, explanation: str) -> str:
         if row_count == 0:
             return f"No results found for: {nl_query}"
+        
+        # Special handling for "attending physician" queries with multiple results
+        query_lower = nl_query.lower()
+        if row_count > 1 and ("attending physician" in query_lower or "attending doctor" in query_lower):
+            # Extract patient ID if present
+            patient_id_match = re.search(r'P-\d+', nl_query, re.IGNORECASE)
+            patient_id = patient_id_match.group() if patient_id_match else "this patient"
+            
+            # Get the attending physician field name (could be attending_physician or attending_doctor)
+            physician_key = None
+            for key in results[0].keys():
+                if "attending" in key.lower() and ("physician" in key.lower() or "doctor" in key.lower()):
+                    physician_key = key
+                    break
+            
+            if physician_key:
+                # Build a conversational response showing most recent and asking about history
+                physicians = [r.get(physician_key) for r in results if r.get(physician_key)]
+                unique_physicians = list(dict.fromkeys(physicians))  # Preserve order, remove duplicates
+                
+                if len(unique_physicians) > 1:
+                    # Multiple different physicians - patient has visit history
+                    most_recent = physicians[0] if physicians else "Unknown"
+                    return (
+                        f"Patient {patient_id} has {row_count} ER visits on record.\n\n"
+                        f"📋 Most recent attending physician: {most_recent}\n"
+                        f"📚 Previous visits: {', '.join(unique_physicians[1:])}\n\n"
+                        f"Would you like to see details of all visits?"
+                    )
+                else:
+                    # Same physician for multiple visits
+                    return (
+                        f"Patient {patient_id} has {row_count} ER visits, all with {physicians[0]}.\n\n"
+                        f"Would you like to see details of all visits?"
+                    )
+        
+        # Standard formatting for other queries
         lines = [f"{explanation}\n\nFound {row_count} result(s):\n"]
         for i, row in enumerate(results[:5], 1):
             row_lines = [f"  {k}: {v}" for k, v in row.items()

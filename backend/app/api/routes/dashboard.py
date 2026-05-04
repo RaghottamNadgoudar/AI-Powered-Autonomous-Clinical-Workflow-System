@@ -338,7 +338,7 @@ async def get_dashboard_stats(current_user: TokenPayload = Depends(get_current_u
 
     else:
         # ── Department-focused view ──────────────────────────────────────
-        # Primary: user's own department (or matching department)
+        # Show ONLY user's own department data (not all departments)
         user_dept_slug = dept.lower()
         primary_slug = user_dept_slug if user_dept_slug in dept_map else None
 
@@ -356,30 +356,28 @@ async def get_dashboard_stats(current_user: TokenPayload = Depends(get_current_u
             kpis.extend(d_kpis)
             charts.update(d_charts)
             alerts.extend(d_alerts)
-
-        # Also show summary KPIs from related departments
-        for slug, data in all_dept_data.items():
-            if slug == primary_slug:
-                continue  # Already shown
-            builder = KNOWN_BUILDERS.get(slug)
-            table_name = dept_map.get(slug, slug)
-
-            if builder:
-                d_kpis, _, d_alerts = builder(data)
-            else:
-                d_kpis, _, d_alerts = _build_generic_stats(slug, table_name, data)
-
-            # Add 1 key KPI from each related department
-            if d_kpis:
-                kpis.append(d_kpis[0])
-            alerts.extend(d_alerts[:1])  # Only top alert
-
+            
+            # Add only this department to summaries
             department_summaries.append({
-                "slug": slug,
+                "slug": primary_slug,
                 "table": table_name,
                 "records": len(data),
                 "status": "warning" if d_alerts else "normal",
                 "alert_count": len(d_alerts),
+            })
+        else:
+            # User's department doesn't have data tables - show generic message
+            kpis.append({
+                "label": f"{dept.upper()} Department",
+                "value": "No data tables configured",
+                "icon": "info",
+                "status": "normal"
+            })
+            alerts.append({
+                "severity": "info",
+                "title": "No Data Available",
+                "description": f"No data tables have been configured for the {dept} department yet. "
+                               "Contact your administrator to upload department data.",
             })
 
     return {
