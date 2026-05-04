@@ -125,9 +125,9 @@ async def lifespan(app: FastAPI):
     print(f"Agents registered:    {', '.join(registered)}")
     print(f"Supabase project:     {settings.supabase_project_id}")
     if not is_configured:
-        print(f"⚠️  SETUP MODE: System not yet configured. Board must complete setup wizard.")
+        print("[WARNING] SETUP MODE: System not yet configured. Board must complete setup wizard.")
     else:
-        print(f"✅ System configured and operational.")
+        print("[OK] System configured and operational.")
     yield
     print("Shutting down Clinical Workflow System...")
 
