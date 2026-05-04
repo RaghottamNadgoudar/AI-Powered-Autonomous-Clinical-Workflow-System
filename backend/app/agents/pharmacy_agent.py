@@ -76,27 +76,34 @@ class PharmacyAgent(SqlAgentBase):
     ]
 
     def handle(self, task: dict) -> dict:
-        action  = task.get("action", "").strip()
-        context = task.get("context", {})
+        action         = task.get("action", "").strip()
+        context        = task.get("context", {})
+        complexity     = task.get("complexity", "")
+        original_query = task.get("original_query", "").strip()
+
+        sql_question = original_query if original_query else action
 
         if not action:
             return self._get_general_status()
 
         # ── Fast keyword routing — deterministic, no LLM call ─────────────────
-        shortcut = self._keyword_route(action)
+        shortcut = self._keyword_route(sql_question)
         if shortcut:
             return shortcut
 
-        intent_data = self._classify_intent(action)
-        intent    = intent_data.get("intent", "sql_query")
+        # ── Skip LLM classifier if SemanticRouter already classified ──────────
+        if complexity in ("data_lookup", "write_action"):
+            # All pharmacy data/write queries go to DeepSeek R1 for SQL
+            return self._answer_with_sql(sql_question, context)
 
+        # Fallback: use internal LLM classifier (SemanticRouter not used)
+        intent_data = self._classify_intent(sql_question)
+        intent = intent_data.get("intent", "sql_query")
         if intent == "reorder_check":
             return self._check_reorder()
         if intent == "general_status":
             return self._get_general_status()
-        # All other queries (drug availability, stock levels, specific drugs,
-        # dosage checks, etc.) → DeepSeek R1 generates precise SQL
-        return self._answer_with_sql(action, context)
+        return self._answer_with_sql(sql_question, context)
 
 
     # ── Keyword routing — deterministic (aggregates only) ─────────────────────

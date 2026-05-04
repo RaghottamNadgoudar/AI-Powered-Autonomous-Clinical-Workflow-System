@@ -73,15 +73,24 @@ class SqlAgentBase(BaseAgent):
         """
         Entry point from the orchestrator dispatcher.
 
-        Accepts `action` as the natural-language question and routes it through
-        the DeepSeek R1 SQL generation pipeline.
+        Uses `original_query` (the full user text) for SQL generation when
+        available — the SemanticRouter's `action` field is a short description
+        which loses entity details like drug names and bed IDs.
+        Falls back to `action` if original_query is not present.
         """
-        action = task.get("action", "").strip()
-        context = task.get("context", {})
-        if not action:
+        action         = task.get("action", "").strip()
+        context        = task.get("context", {})
+        original_query = task.get("original_query", "").strip()
+
+        # Prefer the full original query for SQL generation — it contains all
+        # the entity details (drug name, bed ID, patient ID) that DeepSeek needs.
+        sql_question = original_query if original_query else action
+
+        if not sql_question:
             return self._error("No query provided to the agent.")
 
-        return self._answer_with_sql(action, context)
+        return self._answer_with_sql(sql_question, context)
+
 
     # ── Core pipeline ─────────────────────────────────────────────────────────
 

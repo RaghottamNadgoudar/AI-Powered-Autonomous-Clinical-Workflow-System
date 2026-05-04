@@ -68,20 +68,22 @@ class FinanceAgent(SqlAgentBase):
                 {"your_role": user_role, "required": allowed},
             )
 
+        original_query = task.get("original_query", "").strip()
+        sql_question = original_query if original_query else action
+
         if not action:
             return self._get_general_status(user_role)
 
-        # Discover finance tables dynamically on first call
         self._discover_finance_tables()
 
         if not self.tables:
-            # No finance table in DB yet — return structured mock status
             return self._get_general_status(user_role)
 
-        intent = self._classify_intent(action)
+        intent = self._classify_intent(sql_question)
         if intent == "general_status":
             return self._get_general_status(user_role)
-        return self._answer_with_sql(action, context)
+        return self._answer_with_sql(sql_question, context)
+
 
     # ── Table discovery ───────────────────────────────────────────────────────
 

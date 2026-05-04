@@ -65,29 +65,42 @@ class ICUAgent(SqlAgentBase):
     # ── Entry point ───────────────────────────────────────────────────────────
 
     def handle(self, task: dict) -> dict:
-        action   = task.get("action", "").strip()
-        context  = task.get("context", {})
-        priority = task.get("priority", "medium")
+        action         = task.get("action", "").strip()
+        context        = task.get("context", {})
+        priority       = task.get("priority", "medium")
+        complexity     = task.get("complexity", "")           # from SemanticRouter
+        original_query = task.get("original_query", "").strip()
+
+        # The full original query is better for SQL — use it when available
+        sql_question = original_query if original_query else action
 
         if not action:
             return self._get_general_status()
 
         # ── Fast keyword routing — deterministic, no LLM call ─────────────────
-        # Covers the most common queries with hardcoded, correct SQL so the answer
-        # is always the same regardless of LLM availability or response quality.
-        shortcut = self._keyword_route(action)
+        shortcut = self._keyword_route(sql_question)
         if shortcut:
             return shortcut
 
-        # ── LLM intent classification for remaining cases ─────────────────────
-        intent = self._classify_intent(action)
-
-        if intent == "allocate_bed":
+        # ── Use complexity from SemanticRouter to skip internal classifier ─────
+        # SemanticRouter already classified the intent; no need to call
+        # DeepSeek R1 again just to classify "allocate_bed" vs "sql_query".
+        if complexity == "write_action":
             return self._allocate_bed(context, priority)
-        if intent == "general_status":
+        if complexity == "conversational":
             return self._get_general_status()
-        # Default: translate NL → SQL → execute
-        return self._answer_with_sql(action, context)
+
+        # complexity == "data_lookup" or unknown → translate NL → SQL → execute
+        # (also handles fallback if SemanticRouter wasn't used)
+        if not complexity:
+            intent = self._classify_intent(sql_question)
+            if intent == "allocate_bed":
+                return self._allocate_bed(context, priority)
+            if intent == "general_status":
+                return self._get_general_status()
+
+        return self._answer_with_sql(sql_question, context)
+
 
     # ── Intent classifier (fast, small output) ────────────────────────────────
 

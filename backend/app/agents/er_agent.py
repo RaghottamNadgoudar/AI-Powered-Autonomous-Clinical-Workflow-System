@@ -62,20 +62,33 @@ class ERAgent(SqlAgentBase):
     # ── Entry point ───────────────────────────────────────────────────────────
 
     def handle(self, task: dict) -> dict:
-        action = task.get("action", "").strip()
-        context = task.get("context", {})
+        action         = task.get("action", "").strip()
+        context        = task.get("context", {})
+        complexity     = task.get("complexity", "")
+        original_query = task.get("original_query", "").strip()
+
+        sql_question = original_query if original_query else action
+
         if not action:
             return self._get_general_status()
 
         # ── Fast keyword routing — deterministic, no LLM call ─────────────────
-        shortcut = self._keyword_route(action)
+        shortcut = self._keyword_route(sql_question)
         if shortcut:
             return shortcut
 
-        intent = self._classify_intent(action)
-        if intent == "general_status":
-            return self._get_general_status()
-        return self._answer_with_sql(action, context)
+        # ── Use SemanticRouter complexity if available ─────────────────────────
+        if complexity == "write_action":
+            # ER write actions (admit patient, etc.) fall through to SQL
+            return self._answer_with_sql(sql_question, context)
+
+        if not complexity:
+            intent = self._classify_intent(sql_question)
+            if intent == "general_status":
+                return self._get_general_status()
+
+        return self._answer_with_sql(sql_question, context)
+
 
     # ── Keyword routing — deterministic ─────────────────────────────────────────────
 

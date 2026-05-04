@@ -68,23 +68,34 @@ class SurgeryAgent(SqlAgentBase):
     # ── Entry point ───────────────────────────────────────────────────────────
 
     def handle(self, task: dict) -> dict:
-        action  = task.get("action", "").strip()
-        context = task.get("context", {})
+        action         = task.get("action", "").strip()
+        context        = task.get("context", {})
+        complexity     = task.get("complexity", "")
+        original_query = task.get("original_query", "").strip()
+
+        sql_question = original_query if original_query else action
 
         if not action:
             return self._get_or_status()
 
         self._discover_surgery_tables()
-        intent = self._classify_intent(action)
 
-        if intent == "schedule_surgery":
+        # Use SemanticRouter's complexity when available
+        if complexity == "write_action":
             return self._schedule_surgery(context)
-        if intent == "get_or_status":
-            return self._get_or_status()
+
+        if not complexity:
+            # SemanticRouter not used — fall back to internal classifier
+            intent = self._classify_intent(sql_question)
+            if intent == "schedule_surgery":
+                return self._schedule_surgery(context)
+            if intent == "get_or_status":
+                return self._get_or_status()
+
         if self.tables:
-            return self._answer_with_sql(action, context)
-        # Fallback: generic OR status if no DB
+            return self._answer_with_sql(sql_question, context)
         return self._get_or_status()
+
 
     # ── Table discovery ───────────────────────────────────────────────────────
 
