@@ -8,10 +8,12 @@ multi-turn conversation with the Board to collect:
   - Custom persona instructions
 
 Once all info is confirmed, it:
-  1. Hashes a default password (Welcome@1234)
-  2. Writes the user to Supabase users table
-  3. Writes persona_constraints to Supabase
-  4. Returns the new user profile
+  1. Generates a secure random password
+  2. Hashes the password
+  3. Writes the user to Supabase users table
+  4. Writes persona_constraints to Supabase
+  5. Sends credentials via email (does NOT show password in response)
+  6. Returns the new user profile (without password)
 
 Conversation state is tracked per session_id in memory
 (replace with Redis for production multi-instance deployments).
@@ -19,6 +21,8 @@ Conversation state is tracked per session_id in memory
 
 import uuid
 import logging
+import secrets
+import string
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -32,6 +36,7 @@ _HR_SESSIONS: dict[str, dict] = {}
 
 # Conversation stages
 STAGE_COLLECT_NAME       = "collect_name"
+STAGE_COLLECT_EMAIL      = "collect_email"
 STAGE_COLLECT_ROLE       = "collect_role"
 STAGE_COLLECT_DEPT       = "collect_dept"
 STAGE_COLLECT_ALLOW      = "collect_allowed"
@@ -42,6 +47,50 @@ STAGE_DONE               = "done"
 
 VALID_ROLES = [r.value for r in HospitalRole]
 VALID_DEPTS = [d.value for d in Department]
+
+
+def generate_secure_password(length: int = 12) -> str:
+    """
+    Generate a secure random password.
+    
+    Password requirements:
+    - At least 12 characters
+    - Contains uppercase letters
+    - Contains lowercase letters
+    - Contains digits
+    - Contains special characters
+    
+    Args:
+        length: Password length (minimum 12)
+        
+    Returns:
+        Secure random password
+    """
+    if length < 12:
+        length = 12
+    
+    # Define character sets
+    uppercase = string.ascii_uppercase
+    lowercase = string.ascii_lowercase
+    digits = string.digits
+    special = "!@#$%^&*"
+    
+    # Ensure at least one character from each set
+    password = [
+        secrets.choice(uppercase),
+        secrets.choice(lowercase),
+        secrets.choice(digits),
+        secrets.choice(special),
+    ]
+    
+    # Fill the rest with random characters from all sets
+    all_chars = uppercase + lowercase + digits + special
+    password += [secrets.choice(all_chars) for _ in range(length - 4)]
+    
+    # Shuffle to avoid predictable patterns
+    secrets.SystemRandom().shuffle(password)
+    
+    return ''.join(password)
 
 
 class HRAgent(BaseAgent):
@@ -122,6 +171,8 @@ class HRAgent(BaseAgent):
         # Route to the right stage handler
         if stage == STAGE_COLLECT_NAME:
             return self._handle_name(session_id, session, message)
+        elif stage == STAGE_COLLECT_EMAIL:
+            return self._handle_email(session_id, session, message)
         elif stage == STAGE_COLLECT_ROLE:
             return self._handle_role(session_id, session, message)
         elif stage == STAGE_COLLECT_DEPT:
@@ -147,10 +198,37 @@ class HRAgent(BaseAgent):
             return self._ask(sid, STAGE_COLLECT_NAME,
                              "Please provide a valid full name (at least 2 characters).")
         session["data"]["full_name"] = message
+        session["stage"] = STAGE_COLLECT_EMAIL
+        return self._ask(
+            sid, STAGE_COLLECT_EMAIL,
+            f"Got it — {message}. What is their email address?\n"
+            f"(This is where we'll send their login credentials)",
+        )
+    
+    def _handle_email(self, sid: str, session: dict, message: str) -> dict:
+        email = message.strip().lower()
+        
+        # Basic email validation
+        if "@" not in email or "." not in email.split("@")[1]:
+            return self._ask(sid, STAGE_COLLECT_EMAIL,
+                             "Please provide a valid email address (e.g., doctor@hospital.com)")
+        
+        # Check if email already exists
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+            existing = sb.table("users").select("email").eq("email", email).execute()
+            if existing.data:
+                return self._ask(sid, STAGE_COLLECT_EMAIL,
+                                 f"Email {email} is already registered. Please provide a different email address.")
+        except Exception as e:
+            logger.warning(f"Could not check email uniqueness: {e}")
+        
+        session["data"]["email"] = email
         session["stage"] = STAGE_COLLECT_ROLE
         return self._ask(
             sid, STAGE_COLLECT_ROLE,
-            f"Got it — {message}. What role should they have?\n"
+            f"Email set to {email}. What role should they have?\n"
             f"Options: {', '.join(VALID_ROLES)}",
         )
 
@@ -282,6 +360,7 @@ class HRAgent(BaseAgent):
         summary = (
             f"Please confirm the following:\n"
             f"  Name:        {d['full_name']}\n"
+            f"  Email:       {d['email']}\n"
             f"  Role:        {role_display}{role_type_display}\n"
             f"  Department:  {d['department']}\n"
             f"  Allowed:     {', '.join(d['allowed_departments']) or 'none'}\n"
@@ -312,7 +391,8 @@ class HRAgent(BaseAgent):
                 logger.warning(f"Could not load custom role access summary: {e}")
         
         summary += (
-            f"Default password: Welcome@1234 (must be changed on first login)\n"
+            f"🔐 A secure random password will be generated and emailed to: {d['email']}\n"
+            f"⚠️  The user must change their password on first login.\n\n"
             f"Type 'yes' to create, or 'no' to cancel."
         )
         return self._ask(sid, STAGE_CONFIRM, summary)
@@ -336,24 +416,38 @@ class HRAgent(BaseAgent):
             role_display = data.get("custom_role_name", data["role"])
             role_type_display = " (Custom Role)" if data.get("role_type") == "custom" else ""
             
-            # Format a clear success message with credentials
+            # Check if email was sent successfully
+            email_status = "✅ Credentials sent via email" if result.get("email_sent") else "⚠️ Email failed - contact IT to manually send credentials"
+            
+            # Format a clear success message WITHOUT showing the password
             success_message = (
                 f"✅ Staff member created successfully!\n\n"
                 f"📋 Account Details:\n"
                 f"  • Name: {result['full_name']}\n"
                 f"  • Email: {result['email']}\n"
-                f"  • Password: {result['default_password']}\n"
                 f"  • Role: {role_display}{role_type_display}\n"
                 f"  • Department: {result['department']}\n"
                 f"  • Employee ID: {result['employee_id']}\n\n"
-                f"⚠️ The user must change their password on first login.\n"
+                f"📧 {email_status}\n\n"
+                f"🔐 Security:\n"
+                f"  • A secure random password has been generated\n"
+                f"  • Credentials have been emailed to {result['email']}\n"
+                f"  • User must change password on first login\n\n"
                 f"🤖 Their personalized AI agent is now active with the configured constraints."
             )
             
             return self._success(
                 {
                     "session_id": sid,
-                    "user_created": result,
+                    "user_created": {
+                        "id": result["id"],
+                        "email": result["email"],
+                        "full_name": result["full_name"],
+                        "role": result["role"],
+                        "department": result["department"],
+                        "employee_id": result["employee_id"],
+                        "email_sent": result.get("email_sent", False),
+                    },
                 },
                 success_message,
             )
@@ -362,25 +456,30 @@ class HRAgent(BaseAgent):
             return self._error(f"Failed to create staff member: {str(e)}")
 
     def _create_staff_in_db(self, data: dict, created_by: str) -> dict:
-        """Write user + persona constraints to Supabase."""
+        """Write user + persona constraints to Supabase and send credentials via email."""
         from app.core.auth.jwt_handler import (
             hash_password, create_user_in_db, set_persona_constraints
         )
+        from app.services.email_service import send_new_user_credentials
 
-        # Generate email from name
-        name_slug = data["full_name"].lower().replace(" ", ".").replace("dr.", "dr")
-        email = f"{name_slug}@hospital.com"
+        # Use the email provided by HR
+        email = data["email"]
         emp_id = f"EMP-{uuid.uuid4().hex[:6].upper()}"
+        
+        # Generate secure random password
+        temp_password = generate_secure_password(12)
+        logger.info(f"Generated secure password for {email}")
 
         user_payload = {
             "email": email,
             "full_name": data["full_name"],
             "role": data["role"],
             "department": data["department"],
-            "hashed_password": hash_password("Welcome@1234"),
+            "hashed_password": hash_password(temp_password),
             "employee_id": emp_id,
             "created_by": created_by,
             "is_active": True,
+            "must_change_password": True,  # Force password change on first login
         }
         
         # Add custom role fields if applicable
@@ -400,6 +499,24 @@ class HRAgent(BaseAgent):
             "custom_instructions": data.get("custom_instructions", ""),
         }
         set_persona_constraints(new_user.id, constraints, created_by)
+        
+        # Send credentials via email
+        email_sent = False
+        try:
+            email_sent = send_new_user_credentials(
+                to_email=new_user.email,
+                full_name=new_user.full_name,
+                role=new_user.role.value,
+                department=new_user.department.value,
+                employee_id=new_user.employee_id,
+                temporary_password=temp_password,
+            )
+            if email_sent:
+                logger.info(f"Credentials emailed successfully to {new_user.email}")
+            else:
+                logger.warning(f"Failed to email credentials to {new_user.email}")
+        except Exception as e:
+            logger.error(f"Error sending credentials email: {e}")
 
         return {
             "id": new_user.id,
@@ -408,9 +525,10 @@ class HRAgent(BaseAgent):
             "role": new_user.role.value,
             "department": new_user.department.value,
             "employee_id": new_user.employee_id,
-            "default_password": "Welcome@1234",
             "custom_role_id": data.get("custom_role_id"),
             "role_type": data.get("role_type", "standard"),
+            "email_sent": email_sent,
+            # DO NOT include password in response for security
         }
 
     # ── Staff Management ──────────────────────────────────────────────────────

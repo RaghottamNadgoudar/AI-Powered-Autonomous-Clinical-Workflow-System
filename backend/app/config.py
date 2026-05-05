@@ -150,6 +150,11 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "change-this-in-production"
     jwt_algorithm: str = "HS256"
     jwt_expiry_minutes: int = 60
+    
+    # Email Service (Gmail SMTP)
+    gmail_address: str = ""
+    gmail_app_password: str = ""
+    frontend_url: str = "http://localhost:3000"
 
     # LLM Settings
     max_tokens_routing: int = 200

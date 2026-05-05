@@ -35,6 +35,7 @@ class UserInDB(UserBase):
     id: str
     hashed_password: str
     is_active: bool = True
+    must_change_password: bool = False  # Force password change on first login
     created_at: Optional[datetime] = None
     custom_role_id: Optional[str] = None
     role_type: str = "standard"
