@@ -14,7 +14,7 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   timestamp: string;
-  meta?: { model?: string; tier?: string; latency?: number; complexity?: number; path?: string };
+  meta?: { model?: string; tier?: string; latency?: number; complexity?: number; path?: string; routed_to?: string };
   isConversation?: boolean;
 }
 
@@ -23,8 +23,13 @@ export function ChatInterface() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string>("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Generate session ID on mount
+  useEffect(() => {
+    setSessionId(crypto.randomUUID());
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -39,6 +44,28 @@ export function ChatInterface() {
       meta,
       isConversation,
     }]);
+  };
+
+  // Build conversation history from messages (last 5 exchanges)
+  const buildConversationHistory = () => {
+    const history: Array<{user_message: string; assistant_message: string; routed_to?: string; timestamp: string}> = [];
+    
+    // Loop through messages in pairs (user, assistant)
+    for (let i = 0; i < messages.length - 1; i += 2) {
+      if (messages[i].role === "user" && messages[i + 1]?.role === "assistant") {
+        history.push({
+          user_message: messages[i].content,
+          assistant_message: messages[i + 1].content,
+          routed_to: messages[i + 1].meta?.routed_to || messages[i + 1].meta?.path || "unknown",
+          timestamp: messages[i + 1].timestamp,
+        });
+      }
+    }
+    
+    console.log("[ChatInterface] Built conversation history:", history);
+    
+    // Return last 5 exchanges
+    return history.slice(-5);
   };
 
   const sendMessage = async () => {
@@ -58,16 +85,24 @@ export function ChatInterface() {
       // All queries go through the orchestrator — it uses LLM-based
       // dynamic classification to route to the right agent/department.
       // No frontend keyword matching needed.
+      const conversationHistory = buildConversationHistory();
+      console.log("[ChatInterface] Sending request with history:", {
+        query: text,
+        historyLength: conversationHistory.length,
+        history: conversationHistory
+      });
+      
       const res = await orchestratorService.process({
         query: text,
         session_id: sessionId ?? undefined,
+        conversation_history: conversationHistory,  // Send conversation context
       });
 
       // Track or clear conversation session (HR/DB multi-turn flows)
       if (res.status === "conversation" && res.session_id) {
         setSessionId(res.session_id);
       } else if ((res.status === "success" || res.status === "error") && sessionId) {
-        setSessionId(null);
+        // Don't clear sessionId - keep it for conversation context
       }
 
       // Format content based on response type
@@ -87,7 +122,14 @@ export function ChatInterface() {
 
       addAssistantMessage(
         content,
-        { model: res.model_used, tier: res.tier, latency: res.latency_ms, complexity: res.complexity_score, path: res.path },
+        { 
+          model: res.model_used, 
+          tier: res.tier, 
+          latency: res.latency_ms, 
+          complexity: res.complexity_score, 
+          path: res.path,
+          routed_to: (res as any).usage?.routed_to || res.path,  // Track routing for context
+        },
         res.status === "conversation",
       );
     } catch (error: any) {

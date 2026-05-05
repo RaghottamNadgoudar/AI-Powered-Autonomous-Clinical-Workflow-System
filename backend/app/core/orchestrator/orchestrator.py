@@ -439,7 +439,7 @@ class ClinicalOrchestrator:
 
         result = {
             "path": "complex",
-            "model_used": settings.high_reasoning_model,
+            "model_used": settings.active_high_reasoning_model,
             "tier": "high_reasoning",
             "complexity_score": classification["complexity_score"],
             "plan": plan,

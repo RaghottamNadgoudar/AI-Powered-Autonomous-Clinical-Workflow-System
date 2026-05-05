@@ -198,8 +198,8 @@ class QueryAgent(BaseAgent):
         logger.info("[QueryAgent] Tier 1 — Gemini Flash SQL for: %s", nl_query[:60])
         sql, explanation = self._generate_sql_with_model(
             nl_query, user_role, schema_context,
-            api_key=settings.low_reasoning_api_key,
-            model=settings.low_reasoning_model,
+            api_key=settings.active_low_reasoning_api_key,
+            model=settings.active_low_reasoning_model,
         )
 
         if sql:
@@ -217,8 +217,8 @@ class QueryAgent(BaseAgent):
         logger.info("[QueryAgent] Tier 2 — DeepSeek-R1 SQL for: %s", nl_query[:60])
         sql, explanation = self._generate_sql_with_model(
             nl_query, user_role, schema_context,
-            api_key=settings.high_reasoning_api_key,
-            model=settings.high_reasoning_model,
+            api_key=settings.active_high_reasoning_api_key,
+            model=settings.active_high_reasoning_model,
         )
 
         if sql:
@@ -337,7 +337,7 @@ class QueryAgent(BaseAgent):
                     "Answer based ONLY on the data above:"
                 )
                 resp = client.chat.completions.create(
-                    model=settings.low_reasoning_model,
+                    model=settings.active_low_reasoning_model,
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=256,
                     temperature=0.1,  # Lower temperature to reduce hallucination

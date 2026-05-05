@@ -55,20 +55,22 @@ class IntentRouter:
         if self._initialized:
             return
 
-        if settings.high_reasoning_api_key:
+        if settings.active_high_reasoning_api_key:
             self.high_reasoning_client = DeepSeekClient(
-                api_key=settings.high_reasoning_api_key,
-                model_id=settings.high_reasoning_model,
+                api_key=settings.active_high_reasoning_api_key,
+                model_id=settings.active_high_reasoning_model,
                 max_tokens=settings.max_tokens_reasoning,
                 timeout=settings.llm_timeout_seconds,
+                base_url=settings.active_high_reasoning_base_url,
             )
 
-        if settings.low_reasoning_api_key:
+        if settings.active_low_reasoning_api_key:
             self.low_reasoning_client = GeminiClient(
-                api_key=settings.low_reasoning_api_key,
-                model_id=settings.low_reasoning_model,
+                api_key=settings.active_low_reasoning_api_key,
+                model_id=settings.active_low_reasoning_model,
                 max_tokens=settings.max_tokens_simple,
                 timeout=settings.llm_timeout_seconds,
+                base_url=settings.active_low_reasoning_base_url,
             )
 
         self._initialized = True
@@ -188,11 +190,11 @@ class IntentRouter:
 
         if score >= threshold:
             tier = "high_reasoning"
-            model = settings.high_reasoning_model
+            model = settings.active_high_reasoning_model
             reason = f"Complexity {score} >= threshold {threshold}"
         else:
             tier = "low_reasoning"
-            model = settings.low_reasoning_model
+            model = settings.active_low_reasoning_model
             reason = f"Complexity {score} < threshold {threshold}"
 
         return {

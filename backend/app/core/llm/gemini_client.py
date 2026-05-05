@@ -9,7 +9,7 @@ from app.core.llm.base_client import BaseLLMClient
 
 class GeminiClient(BaseLLMClient):
     """
-    Client for Gemini Flash-Lite model via OpenRouter.
+    Client for Gemini Flash-Lite model via OpenRouter or local LM Studio.
     Handles simple, high-throughput tasks like status queries,
     scheduling lookups, basic formatting, and intent classification.
     """
@@ -18,6 +18,7 @@ class GeminiClient(BaseLLMClient):
         super().__init__(
             api_key=api_key,
             model_id=kwargs.get("model_id", "google/gemini-2.0-flash-lite-001"),
+            base_url=kwargs.get("base_url", "https://openrouter.ai/api/v1"),
             timeout=kwargs.get("timeout", 15),  # fast responses expected
             max_tokens=kwargs.get("max_tokens", 1024),
             tier="low_reasoning",

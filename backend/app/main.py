@@ -107,12 +107,16 @@ async def lifespan(app: FastAPI):
     # Check system config and auto-bootstrap if first run
     is_configured = _check_and_bootstrap()
 
+    # Log model configuration (local vs cloud)
+    from app.config import log_model_configuration
+    log_model_configuration()
+
     registered = ["db", "config", "query", "hr"] + dynamic_dept_slugs
     print(f"Starting {settings.app_name} v{settings.app_version}")
     print(f"Environment:          {settings.app_env}")
-    print(f"High reasoning model: {settings.high_reasoning_model}")
-    print(f"Low reasoning model:  {settings.low_reasoning_model}")
-    print(f"Config model:         {settings.config_model}")
+    print(f"High reasoning model: {settings.active_high_reasoning_model}")
+    print(f"Low reasoning model:  {settings.active_low_reasoning_model}")
+    print(f"Config model:         {settings.active_config_model}")
     print(f"Agents registered:    {', '.join(registered)}")
     print(f"Supabase project:     {settings.supabase_project_id}")
     if not is_configured:

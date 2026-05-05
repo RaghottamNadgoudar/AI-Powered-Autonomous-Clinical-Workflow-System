@@ -135,9 +135,21 @@ export interface StaffMember {
 
 // ─── Chat ────────────────────────────────────────────────────────────────────
 
+export interface ConversationMessage {
+  user_message: string;
+  assistant_message: string;
+  routed_to?: string;
+  timestamp: string;
+}
+
 export interface ChatRequest {
   message: string;
   force_tier?: string;
+  session_id?: string;
+  conversation_history?: ConversationMessage[];
+  user_role?: string;
+  user_department?: string;
+  user_id?: string;
 }
 
 export interface ChatResponse {
@@ -157,6 +169,7 @@ export interface OrchestrateRequest {
   force_complex?: boolean;
   first_session?: boolean;
   session_id?: string;        // For multi-turn HR / DB agent conversations
+  conversation_history?: ConversationMessage[];  // For conversation context
 }
 
 export interface OrchestrateResponse {

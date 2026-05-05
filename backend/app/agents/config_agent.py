@@ -337,13 +337,16 @@ class ConfigAgent(BaseAgent):
             from app.config import settings
             import openai
 
-            api_key = settings.config_api_key or settings.high_reasoning_api_key
+            api_key = settings.active_config_api_key
+            base_url = settings.active_config_base_url
+            model = settings.active_config_model
+            
             if not api_key:
                 raise ValueError("No API key available for config agent")
 
             client = openai.OpenAI(
                 api_key=api_key,
-                base_url=settings.openrouter_base_url,
+                base_url=base_url,
             )
 
             known_list = ", ".join(f'"{k}" ({v})' for k, v in KNOWN_DEPARTMENTS.items())
@@ -358,7 +361,7 @@ class ConfigAgent(BaseAgent):
             )
 
             resp = client.chat.completions.create(
-                model=settings.config_model,
+                model=model,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": message},

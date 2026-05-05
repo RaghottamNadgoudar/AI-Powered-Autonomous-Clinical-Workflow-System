@@ -326,16 +326,18 @@ class SupabaseMCPClient:
         import openai
 
         if use_high_reasoning:
-            api_key = settings.high_reasoning_api_key
-            model   = settings.high_reasoning_model
+            api_key = settings.active_high_reasoning_api_key
+            model   = settings.active_high_reasoning_model
+            base_url = settings.active_high_reasoning_base_url
         else:
-            api_key = settings.low_reasoning_api_key
-            model   = settings.low_reasoning_model
+            api_key = settings.active_low_reasoning_api_key
+            model   = settings.active_low_reasoning_model
+            base_url = settings.active_low_reasoning_base_url
 
         http_client = httpx.AsyncClient(timeout=55.0)
         client = openai.AsyncOpenAI(
             api_key=api_key,
-            base_url=settings.openrouter_base_url,
+            base_url=base_url,
             http_client=http_client,
         )
 
