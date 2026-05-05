@@ -59,3 +59,4 @@ backend/output*.txt
 backend/test_*.py
 data
 supabase
+test_email.py
