@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   HeartPulse, LogIn, Eye, EyeOff, Loader2, ArrowRight,
-  CheckCircle2, Users, Database, Building2, Sparkles
+  CheckCircle2, Users, Database, Building2, Sparkles, Globe
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -104,6 +104,109 @@ function BoardLoginPanel({
   );
 }
 
+// ── Hospital Name Setup Panel ─────────────────────────────────────────────────
+function HospitalSetupPanel({
+  token,
+  onSaved,
+}: {
+  token: string;
+  onSaved: (name: string, domain: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [domain, setDomain] = useState("");
+  const [autoFilled, setAutoFilled] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  // Auto-suggest domain from name
+  const handleNameChange = (v: string) => {
+    setName(v);
+    if (!autoFilled || domain === "") {
+      const slug = v.toLowerCase().replace(/\s+/g, "").replace(/[^a-z0-9]/g, "");
+      setDomain(slug ? `${slug}.com` : "");
+      setAutoFilled(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setError("");
+    if (!name.trim()) { setError("Hospital name is required."); return; }
+    if (!domain.trim() || !domain.includes(".")) {
+      setError("Please enter a valid domain (e.g. aiims.gov.in or myhospital.com).");
+      return;
+    }
+    setLoading(true);
+    try {
+      await configService.setHospital(name.trim(), domain.trim().toLowerCase(), token);
+      onSaved(name.trim(), domain.trim().toLowerCase());
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setError(msg ?? "Failed to save hospital info. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const emailPreview = name
+    ? `${name.toLowerCase().replace(/\s+/g, "").replace(/[^a-z0-9]/g, "")}doctor@${domain || "yourdomain.com"}`
+    : "staffname@yourdomain.com";
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-1">
+        <p className="text-sm font-semibold text-primary flex items-center gap-2">
+          <Globe className="h-4 w-4" /> Hospital Identity
+        </p>
+        <p className="text-xs text-muted-foreground">
+          This sets the branded login email for all staff accounts.
+          e.g. <span className="font-mono">rajathkumar@aiims.gov.in</span>
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <div>
+          <label className="text-xs font-medium text-muted-foreground">Hospital Name</label>
+          <input
+            value={name}
+            onChange={(e) => handleNameChange(e.target.value)}
+            placeholder="e.g. AIIMS, City General Hospital"
+            className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+          />
+        </div>
+        <div>
+          <label className="text-xs font-medium text-muted-foreground">
+            Email Domain
+            <span className="ml-1 text-muted-foreground/60">(staff login emails will use this)</span>
+          </label>
+          <div className="mt-1 relative">
+            <span className="absolute left-3 top-2.5 text-xs text-muted-foreground">@</span>
+            <input
+              value={domain}
+              onChange={(e) => { setDomain(e.target.value); setAutoFilled(true); }}
+              placeholder="aiims.gov.in"
+              className="w-full rounded-lg border border-border bg-background pl-7 pr-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+        </div>
+
+        {/* Live preview */}
+        <div className="rounded-lg bg-muted/40 border border-border/60 p-3 space-y-1">
+          <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Login email preview</p>
+          <p className="text-sm font-mono text-primary">{emailPreview}</p>
+          <p className="text-[10px] text-muted-foreground">All staff login emails will follow this pattern</p>
+        </div>
+
+        {error && <p className="text-xs text-destructive">{error}</p>}
+
+        <Button className="w-full gap-2" onClick={handleSave} disabled={loading}>
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+          Save & Continue to Departments
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // ── Role-setup panel ──────────────────────────────────────────────────────────
 function RoleSetupPanel({
   token,
@@ -184,6 +287,9 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
   const [departments, setLocalDepts] = useState<Department[]>([]);
   const [boardEmail, setBoardEmail] = useState<string | null>(null);
   const [isTransitioning, setIsTransitioning] = useState(false);
+  // Whether the hospital name step has been completed this session
+  const [hospitalSaved, setHospitalSaved] = useState(false);
+  const [hospitalName, setHospitalName] = useState("");
 
   // Fetch full status on mount
   useEffect(() => {
@@ -192,6 +298,11 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
       setLocalPhase(status.phase);
       setLocalDepts(status.departments ?? []);
       setBoardEmail(status.board_email ?? null);
+      // If hospital_name already saved in DB, skip the hospital step
+      if (status.hospital_name) {
+        setHospitalSaved(true);
+        setHospitalName(status.hospital_name);
+      }
     });
   }, [setConfigStatus]);
 
@@ -203,11 +314,14 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
       setLocalPhase("dept_setup");
     }
     // Re-fetch status after login to get the latest departments from the DB.
-    // This prevents an empty dropdown if the initial mount fetch was stale.
     try {
       const fresh = await configService.getStatus();
       setLocalDepts(fresh.departments ?? []);
-      // If the DB says we're at a later phase, respect it
+      // If hospital already configured in DB, mark as saved
+      if (fresh.hospital_name) {
+        setHospitalSaved(true);
+        setHospitalName(fresh.hospital_name);
+      }
       if (phase === "bootstrap" && fresh.phase !== "bootstrap") {
         // keep dept_setup that we just set
       } else if (fresh.phase !== "bootstrap") {
@@ -216,6 +330,19 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
     } catch {
       // Ignore — proceed with whatever state we have
     }
+  };
+
+  const handleHospitalSaved = (name: string, domain: string) => {
+    setHospitalSaved(true);
+    setHospitalName(name);
+    // update store
+    setConfigStatus({
+      is_configured: false,
+      phase,
+      hospital_name: name,
+      hospital_domain: domain,
+      departments,
+    });
   };
 
   const handleFinalizeDepts = async () => {
@@ -248,7 +375,7 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
   // Phase display label
   const phaseLabel: Record<SetupPhase, string> = {
     bootstrap:   "System Initialization",
-    dept_setup:  "Department Setup",
+    dept_setup:  hospitalSaved ? "Department Setup" : "Hospital Identity",
     data_import: "Data Import",
     role_setup:  "Staff & Roles",
     complete:    "Complete",
@@ -317,8 +444,24 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
               </>
             )}
 
-            {/* PHASE: dept_setup (logged in) */}
-            {phase === "dept_setup" && token && (
+            {/* PHASE: dept_setup — hospital name step first, then department builder */}
+            {phase === "dept_setup" && token && !hospitalSaved && (
+              <>
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold flex items-center gap-2">
+                    <Globe className="h-4 w-4 text-primary" />
+                    Set Hospital Name & Email Domain
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    This branding will appear across all dashboards and be used to generate staff login emails.
+                  </p>
+                </div>
+                <HospitalSetupPanel token={token} onSaved={handleHospitalSaved} />
+              </>
+            )}
+
+            {/* PHASE: dept_setup — department builder (after hospital name is saved) */}
+            {phase === "dept_setup" && token && hospitalSaved && (
               <>
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold flex items-center gap-2">

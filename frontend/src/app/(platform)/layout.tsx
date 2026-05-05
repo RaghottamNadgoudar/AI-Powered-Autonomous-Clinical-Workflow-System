@@ -4,11 +4,12 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useAuthStore } from "@/store/auth-store";
+import { useSetupStore } from "@/store/setup-store";
+import { configService } from "@/services/config.service";
 import { AppSidebar } from "@/components/layout/sidebar";
 import { AppHeader } from "@/components/layout/header";
 
 // Dynamically import ChatInterface so it's NOT included in the initial layout chunk.
-// This is the main contributor to the 1000+ module bundle on first load.
 const ChatInterface = dynamic(
   () => import("@/components/chat/chat-interface").then((m) => m.ChatInterface),
   { ssr: false }
@@ -17,12 +18,21 @@ const ChatInterface = dynamic(
 export default function PlatformLayout({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const router = useRouter();
+  const setConfigStatus = useSetupStore((s) => s.setConfigStatus);
+  const hospitalName = useSetupStore((s) => s.hospitalName);
 
   useEffect(() => {
     if (!isAuthenticated) {
       router.replace("/login");
     }
   }, [isAuthenticated, router]);
+
+  // Hydrate hospital branding on every authenticated session
+  useEffect(() => {
+    if (isAuthenticated && !hospitalName) {
+      configService.getStatus().then(setConfigStatus).catch(() => {});
+    }
+  }, [isAuthenticated, hospitalName, setConfigStatus]);
 
   if (!isAuthenticated) return null;
 

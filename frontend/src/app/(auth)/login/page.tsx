@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/auth-store";
+import { useSetupStore } from "@/store/setup-store";
 import { authService } from "@/services/auth.service";
+import { configService } from "@/services/config.service";
 import { HeartPulse, Loader2, LogIn } from "lucide-react";
 
 export default function LoginPage() {
@@ -17,6 +19,15 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const login = useAuthStore((s) => s.login);
   const router = useRouter();
+  const setConfigStatus = useSetupStore((s) => s.setConfigStatus);
+  const hospitalName = useSetupStore((s) => s.hospitalName);
+
+  // Fetch hospital name on load to display it on the login card
+  useEffect(() => {
+    configService.getStatus().then(setConfigStatus).catch(() => {});
+  }, [setConfigStatus]);
+
+  const loginTitle = hospitalName ? `${hospitalName} Clinical OS` : "Agentic Clinical OS";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +61,7 @@ export default function LoginPage() {
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/20">
             <HeartPulse className="h-7 w-7 text-primary" />
           </div>
-          <CardTitle className="text-2xl font-bold tracking-tight">Agentic Clinical OS</CardTitle>
+          <CardTitle className="text-2xl font-bold tracking-tight">{loginTitle}</CardTitle>
           <CardDescription className="text-muted-foreground">
             AI-Orchestrated Hospital Intelligence Platform
           </CardDescription>

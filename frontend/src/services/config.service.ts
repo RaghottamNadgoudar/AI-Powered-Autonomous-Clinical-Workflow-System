@@ -4,6 +4,7 @@ export interface ConfigStatus {
   is_configured: boolean;
   phase: "bootstrap" | "dept_setup" | "data_import" | "role_setup" | "complete";
   hospital_name: string;
+  hospital_domain: string;
   departments: { slug: string; display_name: string; agent_type: string }[];
   board_email?: string;
 }
@@ -81,6 +82,20 @@ export const configService = {
     const { data } = await apiClient.post(
       "/config/finalize-setup",
       {},
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return data;
+  },
+
+  /** Set hospital name and domain — called from Setup Wizard */
+  async setHospital(
+    hospital_name: string,
+    hospital_domain: string,
+    token: string
+  ): Promise<{ status: string; hospital_name: string; hospital_domain: string; message: string }> {
+    const { data } = await apiClient.post(
+      "/config/set-hospital",
+      { hospital_name, hospital_domain },
       { headers: { Authorization: `Bearer ${token}` } }
     );
     return data;

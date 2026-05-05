@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useAuthStore } from "@/store/auth-store";
+import { useSetupStore } from "@/store/setup-store";
 import { ROLE_LABELS } from "@/lib/constants";
 import { dashboardService, DashboardStats, DashboardKPI, DashboardAlert } from "@/services/dashboard.service";
 import {
@@ -148,6 +149,7 @@ const tooltipStyle = {
 
 export default function DashboardPage() {
   const user = useAuthStore((s) => s.user);
+  const hospitalName = useSetupStore((s) => s.hospitalName);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -178,6 +180,23 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {/* Hospital branding banner */}
+      {hospitalName && (
+        <div className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/8 via-primary/5 to-transparent p-4 flex items-center gap-3">
+          <div className="h-9 w-9 rounded-xl bg-primary/15 flex items-center justify-center shrink-0">
+            <TrendingUp className="h-5 w-5 text-primary" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-foreground">{hospitalName} Clinical Intelligence Platform</p>
+            <p className="text-xs text-muted-foreground">AI-Orchestrated Autonomous Clinical Workflow System · Live</p>
+          </div>
+          <Badge variant="secondary" className="ml-auto text-[10px] gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
+            System Online
+          </Badge>
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <PageHeader
           title={`Welcome back, ${user?.full_name?.split(" ")[0] || "User"}`}

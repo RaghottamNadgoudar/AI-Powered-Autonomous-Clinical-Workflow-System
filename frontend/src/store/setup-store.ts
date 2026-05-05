@@ -16,6 +16,7 @@ interface SetupState {
   isConfigured: boolean;
   phase: SetupPhase;
   hospitalName: string;
+  hospitalDomain: string;
   boardEmail: string | null;
   departments: Department[];
   uploadedFiles: UploadedFile[];
@@ -37,6 +38,7 @@ export const useSetupStore = create<SetupState>((set) => ({
   isConfigured: false,
   phase: "bootstrap",
   hospitalName: "",
+  hospitalDomain: "",
   boardEmail: null,
   departments: [],
   uploadedFiles: [],
@@ -48,6 +50,7 @@ export const useSetupStore = create<SetupState>((set) => ({
       isConfigured: status.is_configured,
       phase: status.phase,
       hospitalName: status.hospital_name,
+      hospitalDomain: status.hospital_domain ?? "",
       boardEmail: status.board_email ?? null,
       departments: status.departments ?? [],
     }),
@@ -64,6 +67,7 @@ export const useSetupStore = create<SetupState>((set) => ({
       isConfigured: false,
       phase: "bootstrap",
       hospitalName: "",
+      hospitalDomain: "",
       boardEmail: null,
       departments: [],
       uploadedFiles: [],
