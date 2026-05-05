@@ -77,6 +77,7 @@ def send_new_user_credentials(
     department: str,
     employee_id: str,
     temporary_password: str,
+    login_email: str | None = None,  # hospital-branded login email (may differ from to_email)
 ) -> bool:
     """
     Send new user credentials via email.
@@ -96,6 +97,9 @@ def send_new_user_credentials(
     
     subject = "Welcome to Clinical Workflow System - Your Account Credentials"
     
+    # Use the provided login email, or fall back to to_email if not set
+    effective_login_email = login_email if login_email else to_email
+
     # Plain text version
     body_text = f"""
 Welcome to the Clinical Workflow System!
@@ -103,13 +107,12 @@ Welcome to the Clinical Workflow System!
 Your account has been created with the following details:
 
 Name: {full_name}
-Email: {to_email}
 Employee ID: {employee_id}
 Role: {role}
 Department: {department}
 
 LOGIN CREDENTIALS:
-Email: {to_email}
+Login Email (use this to sign in): {effective_login_email}
 Temporary Password: {temporary_password}
 
 IMPORTANT SECURITY NOTICE:
@@ -156,11 +159,11 @@ Please do not reply to this email.
             
             <div class="credentials">
                 <p><span class="label">Name:</span> {full_name}</p>
-                <p><span class="label">Email:</span> {to_email}</p>
                 <p><span class="label">Employee ID:</span> {employee_id}</p>
                 <p><span class="label">Role:</span> {role}</p>
                 <p><span class="label">Department:</span> {department}</p>
                 <hr style="margin: 15px 0; border: none; border-top: 1px solid #e5e7eb;">
+                <p><span class="label">Login Email:</span> <code style="background-color: #f3f4f6; padding: 4px 8px; border-radius: 4px; font-family: monospace;">{effective_login_email}</code></p>
                 <p><span class="label">Temporary Password:</span> <code style="background-color: #f3f4f6; padding: 4px 8px; border-radius: 4px; font-family: monospace;">{temporary_password}</code></p>
             </div>
             

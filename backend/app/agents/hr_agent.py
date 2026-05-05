@@ -35,18 +35,45 @@ logger = logging.getLogger(__name__)
 _HR_SESSIONS: dict[str, dict] = {}
 
 # Conversation stages
-STAGE_COLLECT_NAME       = "collect_name"
-STAGE_COLLECT_EMAIL      = "collect_email"
-STAGE_COLLECT_ROLE       = "collect_role"
-STAGE_COLLECT_DEPT       = "collect_dept"
-STAGE_COLLECT_ALLOW      = "collect_allowed"
-STAGE_COLLECT_RESTRICT   = "collect_restricted"
-STAGE_COLLECT_CUSTOM     = "collect_custom"
-STAGE_CONFIRM            = "confirm"
-STAGE_DONE               = "done"
+STAGE_COLLECT_NAME          = "collect_name"
+STAGE_COLLECT_CONTACT_EMAIL = "collect_contact_email"   # personal email → for credential delivery
+STAGE_COLLECT_ROLE          = "collect_role"
+STAGE_COLLECT_DEPT          = "collect_dept"
+STAGE_COLLECT_ALLOW         = "collect_allowed"
+STAGE_COLLECT_RESTRICT      = "collect_restricted"
+STAGE_COLLECT_CUSTOM        = "collect_custom"
+STAGE_CONFIRM               = "confirm"
+STAGE_DONE                  = "done"
 
 VALID_ROLES = [r.value for r in HospitalRole]
 VALID_DEPTS = [d.value for d in Department]
+
+
+def _get_hospital_domain() -> str:
+    """Fetch hospital_domain from system_config. Falls back to 'hospital.com'."""
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        row = sb.table("system_config").select("hospital_domain").execute()
+        if row.data:
+            return row.data[0].get("hospital_domain", "") or "hospital.com"
+    except Exception as e:
+        logger.warning(f"Could not fetch hospital_domain: {e}")
+    return "hospital.com"
+
+
+def _generate_login_email(full_name: str, domain: str) -> str:
+    """
+    Derive a hospital-branded login email from the staff member's full name.
+    Strategy: firstnamelastname@domain  (all lowercase, spaces removed)
+    e.g. 'Rajath Kumar' + 'aiims.com' → 'rajathkumar@aiims.com'
+    """
+    import re
+    # Normalise: lowercase, remove non-alpha characters, concatenate words
+    clean = re.sub(r"[^a-z]", "", full_name.lower().replace(" ", ""))
+    if not clean:
+        clean = "staff"
+    return f"{clean}@{domain}"
 
 
 def generate_secure_password(length: int = 12) -> str:
@@ -171,8 +198,8 @@ class HRAgent(BaseAgent):
         # Route to the right stage handler
         if stage == STAGE_COLLECT_NAME:
             return self._handle_name(session_id, session, message)
-        elif stage == STAGE_COLLECT_EMAIL:
-            return self._handle_email(session_id, session, message)
+        elif stage == STAGE_COLLECT_CONTACT_EMAIL:
+            return self._handle_contact_email(session_id, session, message)
         elif stage == STAGE_COLLECT_ROLE:
             return self._handle_role(session_id, session, message)
         elif stage == STAGE_COLLECT_DEPT:
@@ -197,38 +224,39 @@ class HRAgent(BaseAgent):
         if len(message) < 2:
             return self._ask(sid, STAGE_COLLECT_NAME,
                              "Please provide a valid full name (at least 2 characters).")
-        session["data"]["full_name"] = message
-        session["stage"] = STAGE_COLLECT_EMAIL
+        full_name = message.strip()
+        session["data"]["full_name"] = full_name
+
+        # Pre-compute the hospital-branded login email and show it to HR
+        domain = _get_hospital_domain()
+        login_email = _generate_login_email(full_name, domain)
+        session["data"]["login_email"] = login_email  # stored for later creation
+
+        session["stage"] = STAGE_COLLECT_CONTACT_EMAIL
         return self._ask(
-            sid, STAGE_COLLECT_EMAIL,
-            f"Got it — {message}. What is their email address?\n"
-            f"(This is where we'll send their login credentials)",
+            sid, STAGE_COLLECT_CONTACT_EMAIL,
+            f"Got it — {full_name}.\n"
+            f"🏥 Their hospital login email will be: **{login_email}**\n\n"
+            f"Now, what is their personal contact email?\n"
+            f"(This is where we'll send the temporary password and credentials — it is NOT used to log in)",
         )
-    
-    def _handle_email(self, sid: str, session: dict, message: str) -> dict:
-        email = message.strip().lower()
-        
+
+    def _handle_contact_email(self, sid: str, session: dict, message: str) -> dict:
+        contact_email = message.strip().lower()
+
         # Basic email validation
-        if "@" not in email or "." not in email.split("@")[1]:
-            return self._ask(sid, STAGE_COLLECT_EMAIL,
-                             "Please provide a valid email address (e.g., doctor@hospital.com)")
-        
-        # Check if email already exists
-        try:
-            from app.services.supabase_client import get_supabase
-            sb = get_supabase()
-            existing = sb.table("users").select("email").eq("email", email).execute()
-            if existing.data:
-                return self._ask(sid, STAGE_COLLECT_EMAIL,
-                                 f"Email {email} is already registered. Please provide a different email address.")
-        except Exception as e:
-            logger.warning(f"Could not check email uniqueness: {e}")
-        
-        session["data"]["email"] = email
+        if "@" not in contact_email or "." not in contact_email.split("@")[1]:
+            return self._ask(sid, STAGE_COLLECT_CONTACT_EMAIL,
+                             "Please provide a valid personal email address (e.g., rajath@gmail.com)")
+
+        session["data"]["contact_email"] = contact_email
         session["stage"] = STAGE_COLLECT_ROLE
+        login_email = session["data"]["login_email"]
         return self._ask(
             sid, STAGE_COLLECT_ROLE,
-            f"Email set to {email}. What role should they have?\n"
+            f"Personal email noted. Credentials will be sent to {contact_email}.\n"
+            f"(Login email: {login_email})\n\n"
+            f"What role should they have?\n"
             f"Options: {', '.join(VALID_ROLES)}",
         )
 
@@ -359,13 +387,14 @@ class HRAgent(BaseAgent):
         
         summary = (
             f"Please confirm the following:\n"
-            f"  Name:        {d['full_name']}\n"
-            f"  Email:       {d['email']}\n"
-            f"  Role:        {role_display}{role_type_display}\n"
-            f"  Department:  {d['department']}\n"
-            f"  Allowed:     {', '.join(d['allowed_departments']) or 'none'}\n"
-            f"  Restricted:  {', '.join(d['restricted_departments']) or 'none'}\n"
-            f"  Custom note: {d['custom_instructions'] or 'none'}\n\n"
+            f"  Name:          {d['full_name']}\n"
+            f"  Login Email:   {d['login_email']} (hospital login)\n"
+            f"  Contact Email: {d['contact_email']} (credentials sent here)\n"
+            f"  Role:          {role_display}{role_type_display}\n"
+            f"  Department:    {d['department']}\n"
+            f"  Allowed:       {', '.join(d['allowed_departments']) or 'none'}\n"
+            f"  Restricted:    {', '.join(d['restricted_departments']) or 'none'}\n"
+            f"  Custom note:   {d['custom_instructions'] or 'none'}\n\n"
         )
         
         # Add custom role access summary if applicable
@@ -391,7 +420,9 @@ class HRAgent(BaseAgent):
                 logger.warning(f"Could not load custom role access summary: {e}")
         
         summary += (
-            f"🔐 A secure random password will be generated and emailed to: {d['email']}\n"
+            f"🏥 Login email:  {d['login_email']}\n"
+            f"📧 Credentials sent to: {d['contact_email']}\n"
+            f"🔐 A secure random password will be generated.\n"
             f"⚠️  The user must change their password on first login.\n\n"
             f"Type 'yes' to create, or 'no' to cancel."
         )
@@ -423,15 +454,16 @@ class HRAgent(BaseAgent):
             success_message = (
                 f"✅ Staff member created successfully!\n\n"
                 f"📋 Account Details:\n"
-                f"  • Name: {result['full_name']}\n"
-                f"  • Email: {result['email']}\n"
-                f"  • Role: {role_display}{role_type_display}\n"
-                f"  • Department: {result['department']}\n"
-                f"  • Employee ID: {result['employee_id']}\n\n"
+                f"  • Name:         {result['full_name']}\n"
+                f"  • Login Email:  {result['login_email']} (used to log in)\n"
+                f"  • Contact:      {result['contact_email']} (credentials sent here)\n"
+                f"  • Role:         {role_display}{role_type_display}\n"
+                f"  • Department:   {result['department']}\n"
+                f"  • Employee ID:  {result['employee_id']}\n\n"
                 f"📧 {email_status}\n\n"
                 f"🔐 Security:\n"
                 f"  • A secure random password has been generated\n"
-                f"  • Credentials have been emailed to {result['email']}\n"
+                f"  • Credentials have been emailed to {result['contact_email']}\n"
                 f"  • User must change password on first login\n\n"
                 f"🤖 Their personalized AI agent is now active with the configured constraints."
             )
@@ -441,7 +473,8 @@ class HRAgent(BaseAgent):
                     "session_id": sid,
                     "user_created": {
                         "id": result["id"],
-                        "email": result["email"],
+                        "login_email": result["login_email"],
+                        "contact_email": result["contact_email"],
                         "full_name": result["full_name"],
                         "role": result["role"],
                         "department": result["department"],
@@ -462,16 +495,18 @@ class HRAgent(BaseAgent):
         )
         from app.services.email_service import send_new_user_credentials
 
-        # Use the email provided by HR
-        email = data["email"]
+        # Login email: hospital-branded (e.g. rajathkumar@aiims.com)
+        login_email = data["login_email"]
+        # Contact email: personal address where credentials are delivered
+        contact_email = data["contact_email"]
         emp_id = f"EMP-{uuid.uuid4().hex[:6].upper()}"
-        
+
         # Generate secure random password
         temp_password = generate_secure_password(12)
-        logger.info(f"Generated secure password for {email}")
+        logger.info(f"Generated secure password for login email {login_email}")
 
         user_payload = {
-            "email": email,
+            "email": login_email,          # This is the login email stored in users table
             "full_name": data["full_name"],
             "role": data["role"],
             "department": data["department"],
@@ -481,7 +516,7 @@ class HRAgent(BaseAgent):
             "is_active": True,
             "must_change_password": True,  # Force password change on first login
         }
-        
+
         # Add custom role fields if applicable
         if data.get("role_type") == "custom" and data.get("custom_role_id"):
             user_payload["custom_role_id"] = data["custom_role_id"]
@@ -499,28 +534,30 @@ class HRAgent(BaseAgent):
             "custom_instructions": data.get("custom_instructions", ""),
         }
         set_persona_constraints(new_user.id, constraints, created_by)
-        
-        # Send credentials via email
+
+        # Send credentials to the personal contact email (NOT the hospital login email)
         email_sent = False
         try:
             email_sent = send_new_user_credentials(
-                to_email=new_user.email,
+                to_email=contact_email,          # personal inbox
                 full_name=new_user.full_name,
                 role=new_user.role.value,
                 department=new_user.department.value,
                 employee_id=new_user.employee_id,
                 temporary_password=temp_password,
+                login_email=login_email,         # pass the hospital login email to include in the email body
             )
             if email_sent:
-                logger.info(f"Credentials emailed successfully to {new_user.email}")
+                logger.info(f"Credentials emailed to {contact_email} (login: {login_email})")
             else:
-                logger.warning(f"Failed to email credentials to {new_user.email}")
+                logger.warning(f"Failed to email credentials to {contact_email}")
         except Exception as e:
             logger.error(f"Error sending credentials email: {e}")
 
         return {
             "id": new_user.id,
-            "email": new_user.email,
+            "login_email": login_email,
+            "contact_email": contact_email,
             "full_name": new_user.full_name,
             "role": new_user.role.value,
             "department": new_user.department.value,
