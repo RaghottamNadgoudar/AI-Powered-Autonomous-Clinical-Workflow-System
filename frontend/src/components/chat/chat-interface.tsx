@@ -217,6 +217,7 @@ export function ChatInterface() {
                     {msg.meta.latency && <Badge variant="outline" className="text-[9px] h-4 bg-background/50 gap-0.5"><Clock className="h-2.5 w-2.5" />{Math.round(msg.meta.latency)}ms</Badge>}
                     {msg.meta.path === "gemini_flash" && <Badge variant="outline" className="text-[9px] h-4 bg-emerald-500/10 text-emerald-600 border-emerald-500/30">⚡ Flash</Badge>}
                     {msg.meta.path === "deepseek_r1" && <Badge variant="outline" className="text-[9px] h-4 bg-blue-500/10 text-blue-600 border-blue-500/30">🧠 R1</Badge>}
+                    {msg.meta.path === "mcp" && <Badge variant="outline" className="text-[9px] h-4 bg-violet-500/10 text-violet-600 border-violet-500/30">🔗 MCP</Badge>}
                     {msg.meta.path === "sql_fallback" && <Badge variant="outline" className="text-[9px] h-4 bg-amber-500/10 text-amber-600 border-amber-500/30">SQL</Badge>}
                     {msg.meta.path === "early_route" && <Badge variant="outline" className="text-[9px] h-4 bg-background/50">direct</Badge>}
                     {msg.isConversation && <Badge variant="outline" className="text-[9px] h-4 bg-chart-3/10 text-chart-3 border-chart-3/30">conversation</Badge>}

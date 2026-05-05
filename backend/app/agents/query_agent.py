@@ -80,31 +80,41 @@ SQL_GENERATION_SYSTEM_PROMPT = """You are a hospital database query specialist.
 Convert natural language questions into safe PostgreSQL SELECT queries.
 
 You will be given the ACTUAL live schema of the hospital's database — the exact
-table names and column names that exist. Use ONLY those tables and columns.
+table names and column names that exist. You MUST use ONLY the column names
+provided in the schema below — NEVER guess or invent column names.
+
+CRITICAL RULE FOR COUNT QUERIES:
+When the user asks "how many", "count", "total", or "number of":
+- You MUST use: SELECT COUNT(*) as count FROM table WHERE conditions
+- DO NOT use SELECT * ... LIMIT 50
+- DO NOT fetch rows and count them
+- Use COUNT(*) to get the EXACT total from the database
 
 STRICT RULES:
 1. ONLY generate SELECT queries — NEVER INSERT, UPDATE, DELETE, DROP, ALTER, CREATE
-2. Always add LIMIT 50 unless the user asks for counts, averages, or aggregates
-3. Use ILIKE for case-insensitive text searches
-4. For availability checks: look for columns like quantity_in_stock, status, is_available
-5. For bed availability: look for status = 'available' in bed-related tables
-6. Return ONLY valid JSON in this exact format:
-   {"sql": "SELECT ...", "explanation": "one sentence describing what this query does"}
-7. If the question cannot be answered, return:
-   {"sql": null, "explanation": "reason why query cannot be generated"}
-8. Do NOT include markdown, code fences, or any text outside the JSON
-9. Use the exact table and column names from the schema provided — do not guess
+2. For listing/showing data queries (not count queries): add LIMIT 50
+3. Use ILIKE for ALL text/status field comparisons (case-insensitive)
+4. Return ONLY valid JSON: {"sql": "SELECT ...", "explanation": "one sentence"}
+5. If the question cannot be answered: {"sql": null, "explanation": "reason"}
+6. Do NOT include markdown, code fences, or any text outside the JSON
+7. ALWAYS look up the exact column names from the schema — do not assume
+
+STATUS FIELD MATCHING:
+- Use ILIKE for status comparisons, check the schema for the real column name
+- "vacant", "free", "empty" maps to ILIKE '%available%'
+- "occupied", "in use" maps to ILIKE '%occupied%'
+- "maintenance", "repair" maps to ILIKE '%maintenance%'
+- "cleaning" maps to ILIKE '%cleaning%'
+
+For COUNT queries with status filter, pattern:
+  SELECT COUNT(*) as count FROM <table> WHERE <status_column> ILIKE '%<value>%'
+
+For COUNT queries without filter (total), pattern:
+  SELECT COUNT(*) as count FROM <table>
 
 SPECIAL RULE FOR "ATTENDING PHYSICIAN" QUERIES:
-- When the query asks "who is the attending physician/doctor for patient X", return ALL visits
-- Add ORDER BY with the datetime column (admission_datetime, admitted_at, etc.) DESC to show most recent first
-- Do NOT add LIMIT 1 - the system will handle multiple visits conversationally
+- Return ALL visits ordered by datetime DESC, no LIMIT 1
 - Example: SELECT * FROM er WHERE patient_id = 'P-0381' ORDER BY admitted_at DESC LIMIT 50
-
-SPECIAL RULE FOR "ALL VISITS" OR "VISIT HISTORY" QUERIES:
-- If the query explicitly asks for "all visits" or "visit history", return ALL visits
-- Add ORDER BY datetime DESC to show most recent first
-- Example: SELECT * FROM er WHERE patient_id = 'P-0381' ORDER BY admitted_at DESC
 """
 
 
@@ -150,7 +160,7 @@ class QueryAgent(BaseAgent):
 
         return self._execute_fast_pipeline(nl_query, user_role, user_dept, user_id)
 
-    # ── Fast 2-tier pipeline: Gemini Flash SQL → DeepSeek-R1 SQL → Supabase ───
+    # ── MCP-first pipeline: MCP → DeepSeek-R1 SQL fallback ─────────────────────
 
     def _execute_fast_pipeline(
         self,
@@ -160,21 +170,18 @@ class QueryAgent(BaseAgent):
         user_id: str,
     ) -> dict:
         """
-        Primary pipeline — no subprocess, no MCP server startup delay:
+        MCP-first, SQL-fallback pipeline:
 
-          Tier 1 — Gemini Flash generates SQL → execute via Supabase SDK
-                    (~3-5 seconds total)
+          Tier 1 — Supabase MCP server (LLM agentic loop, no manual SQL)
+                    The LLM sees the real schema and picks correct column names.
           Tier 2 — DeepSeek-R1 generates SQL → execute via Supabase SDK
-                    (used when Gemini Flash fails)
-
-        After getting rows, one final Gemini Flash call converts the raw rows
-        into a human-friendly natural language answer.
+                    (used only when MCP is unavailable or fails)
         """
         from app.config import settings
 
         # Discover accessible tables for this user
         accessible_tables = self._get_accessible_tables(user_role, user_dept)
-        
+
         # Check for explicit access denial reasons BEFORE checking if tables are empty
         denial_reason = self._check_access_denial_reason(nl_query, user_role, accessible_tables)
         if denial_reason:
@@ -182,7 +189,7 @@ class QueryAgent(BaseAgent):
                 denial_reason,
                 {"your_role": user_role, "your_department": user_dept, "status": "access_denied"},
             )
-        
+
         if not accessible_tables:
             return self._error(
                 f"No data tables accessible for role '{user_role}' in '{user_dept}'. "
@@ -194,26 +201,14 @@ class QueryAgent(BaseAgent):
         schema         = self._introspect_table_schema(table_names)
         schema_context = self._build_schema_context(accessible_tables, schema)
 
-        # ── Tier 1: Gemini Flash SQL generation ──────────────────────────────
-        logger.info("[QueryAgent] Tier 1 — Gemini Flash SQL for: %s", nl_query[:60])
-        sql, explanation = self._generate_sql_with_model(
-            nl_query, user_role, schema_context,
-            api_key=settings.active_low_reasoning_api_key,
-            model=settings.active_low_reasoning_model,
-        )
+        # ── Tier 1: MCP path (agentic loop — LLM picks tools) ────────────────
+        logger.info("[QueryAgent] Tier 1 — MCP path for: %s", nl_query[:60])
+        mcp_result = self._try_mcp_query(nl_query, table_names, schema_context, user_role)
+        if mcp_result is not None:
+            return mcp_result
+        logger.warning("[QueryAgent] MCP path failed or unavailable — falling back to SQL")
 
-        if sql:
-            result = self._try_execute_and_format(
-                nl_query, sql, explanation, table_names, user_id,
-                path="gemini_flash",
-            )
-            if result is not None:
-                return result
-            logger.warning("[QueryAgent] Gemini Flash SQL executed but failed — escalating")
-        else:
-            logger.warning("[QueryAgent] Gemini Flash SQL generation failed — escalating")
-
-        # ── Tier 2: DeepSeek-R1 SQL generation ───────────────────────────────
+        # ── Tier 2: DeepSeek-R1 SQL generation (high reasoning fallback) ─────
         logger.info("[QueryAgent] Tier 2 — DeepSeek-R1 SQL for: %s", nl_query[:60])
         sql, explanation = self._generate_sql_with_model(
             nl_query, user_role, schema_context,
@@ -235,6 +230,81 @@ class QueryAgent(BaseAgent):
             {"query": nl_query, "accessible_tables": table_names},
         )
 
+    # ── MCP query helper ─────────────────────────────────────────────────────
+
+    def _try_mcp_query(
+        self,
+        nl_query: str,
+        table_names: list[str],
+        schema_context: str,
+        user_role: str,
+    ) -> Optional[dict]:
+        """
+        Try the MCP path by running a fresh SupabaseMCPClient in a dedicated
+        thread with its own event loop — avoids asyncio.Lock cross-loop conflicts.
+        Returns a success dict or None if MCP is unavailable/fails.
+        """
+        import asyncio
+        import concurrent.futures
+
+        def run_mcp_in_own_loop():
+            """
+            Runs in a fresh thread. Creates its own event loop and a fresh
+            SupabaseMCPClient so no asyncio primitives are shared.
+            """
+            from app.services.supabase_mcp_client import SupabaseMCPClient
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            client = SupabaseMCPClient()
+            try:
+                return loop.run_until_complete(
+                    client.natural_language_query(
+                        nl_query, table_names, schema_context, user_role
+                    )
+                )
+            finally:
+                # Gracefully stop the MCP subprocess
+                try:
+                    loop.run_until_complete(client.stop())
+                except Exception:
+                    pass
+                loop.close()
+
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                mcp_result = pool.submit(run_mcp_in_own_loop).result(timeout=90)
+
+            if mcp_result is None:
+                return None
+
+            explanation = mcp_result.get("explanation", "Query completed.")
+            rows        = mcp_result.get("results", [])
+            row_count   = mcp_result.get("row_count", len(rows))
+            model_used  = mcp_result.get("model_used", "mcp")
+
+            # Use MCP LLM's human-friendly explanation if it produced one
+            if explanation and len(explanation) > 20:
+                message = explanation
+            else:
+                message = self._format_response(nl_query, rows, row_count, explanation)
+
+            return self._success(
+                {
+                    "query":      nl_query,
+                    "row_count":  row_count,
+                    "results":    rows[:20],
+                    "path":       "mcp",
+                    "model_used": model_used,
+                },
+                message,
+            )
+        except concurrent.futures.TimeoutError:
+            logger.warning("[QueryAgent] MCP query timed out after 90s")
+            return None
+        except Exception as e:
+            logger.warning("[QueryAgent] MCP query failed: %s", e)
+            return None
+
     def _try_execute_and_format(
         self,
         nl_query: str,
@@ -245,6 +315,9 @@ class QueryAgent(BaseAgent):
         path: str,
     ) -> Optional[dict]:
         """Validate → execute SQL → format into prose. Returns None on failure."""
+        logger.info("[QueryAgent] _try_execute_and_format called with query: %s", nl_query[:80])
+        logger.info("[QueryAgent] Original SQL: %s", sql[:150])
+        
         is_safe, reason = validate_sql(sql)
         if not is_safe:
             logger.warning("Unsafe SQL blocked for %s: %s", user_id, reason)
@@ -256,20 +329,42 @@ class QueryAgent(BaseAgent):
             logger.warning("Unauthorized tables in SQL: %s", unauthorized)
             return None
 
+        # CRITICAL FIX: Convert to COUNT query if user asked "how many"
+        count_keywords = ["how many", "count", "total", "number of"]
+        is_count_query = any(kw in nl_query.lower() for kw in count_keywords)
+        logger.info("[QueryAgent] Is count query: %s", is_count_query)
+
+        if is_count_query:
+            has_count = "COUNT(" in sql.upper()
+            if not has_count:
+                logger.warning("[QueryAgent] ⚠️ Converting to COUNT query for: %s", nl_query[:60])
+                sql = self._convert_to_count_query(sql)
+                logger.warning("[QueryAgent] ⚠️ Rewritten SQL: %s", sql[:150])
+
         try:
             results, row_count = self._execute_query(sql)
+            logger.info("[QueryAgent] Query returned %d rows", row_count)
         except Exception as e:
             logger.warning("SQL execution failed (%s): %s", path, e)
             return None
 
+        # Extract actual count value from COUNT(*) results like [{"count": 57}]
+        actual_count = row_count
+        if is_count_query and results:
+            for key in ("count", "total", "cnt"):
+                if key in results[0]:
+                    actual_count = int(results[0][key])
+                    logger.info("[QueryAgent] Extracted COUNT value: %d", actual_count)
+                    break
+
         # Format results into human-friendly prose
-        prose = self._format_response_humanly(nl_query, results, row_count, explanation)
+        prose = self._format_response_humanly(nl_query, results, actual_count, explanation)
         return self._success(
             {
                 "query":        nl_query,
                 "sql_executed": sql,
                 "explanation":  explanation,
-                "row_count":    row_count,
+                "row_count":    actual_count,
                 "results":      results[:20],
                 "path":         path,
             },
@@ -715,6 +810,32 @@ class QueryAgent(BaseAgent):
         sql_keywords = {"where", "select", "on", "and", "or", "not", "null", "true", "false"}
         return [m.lower() for m in matches if m.lower() not in sql_keywords]
 
+    def _convert_to_count_query(self, sql: str) -> str:
+        """
+        Convert a SELECT * query to a COUNT(*) query.
+        Preserves WHERE clause and removes ORDER BY, LIMIT.
+        
+        Example:
+          SELECT * FROM icubeds WHERE status ILIKE '%available%' LIMIT 50
+          → SELECT COUNT(*) as count FROM icubeds WHERE status ILIKE '%available%'
+        """
+        # Remove LIMIT clause
+        sql = re.sub(r'\s+LIMIT\s+\d+', '', sql, flags=re.IGNORECASE)
+        
+        # Remove ORDER BY clause
+        sql = re.sub(r'\s+ORDER\s+BY\s+[^;]+', '', sql, flags=re.IGNORECASE)
+        
+        # Replace SELECT ... FROM with SELECT COUNT(*) as count FROM
+        sql = re.sub(
+            r'SELECT\s+.*?\s+FROM',
+            'SELECT COUNT(*) as count FROM',
+            sql,
+            count=1,
+            flags=re.IGNORECASE | re.DOTALL
+        )
+        
+        return sql.strip()
+
     def _execute_query(self, sql: str) -> tuple[list[dict], int]:
         from app.services.supabase_client import get_supabase
         sb = get_supabase()
@@ -727,7 +848,12 @@ class QueryAgent(BaseAgent):
         return self._execute_simple_query(sql, sb)
 
     def _execute_simple_query(self, sql: str, sb) -> tuple[list[dict], int]:
-        sql_clean  = sql.strip().rstrip(";")
+        """
+        Fallback query executor when the RPC is unavailable.
+        Supports =, ILIKE, IS NULL filters and COUNT(*) queries.
+        """
+        sql_clean = sql.strip().rstrip(";")
+
         from_match = re.search(r"\bFROM\s+[\"']?(\w+)[\"']?", sql_clean, re.IGNORECASE)
         if not from_match:
             raise ValueError("Could not extract table name from query")
@@ -739,39 +865,92 @@ class QueryAgent(BaseAgent):
         if not reg.data:
             raise ValueError(f"Table '{table}' is not registered in department_tables")
 
-        limit = 50
+        # Detect COUNT(*) query — fetch all matching rows then count
+        is_count = bool(re.search(r"SELECT\s+COUNT\s*\(", sql_clean, re.IGNORECASE))
+
+        limit = 1000 if is_count else 50
         lm = re.search(r"\bLIMIT\s+(\d+)", sql_clean, re.IGNORECASE)
-        if lm:
+        if lm and not is_count:
             limit = min(int(lm.group(1)), 100)
 
-        sm = re.search(r"SELECT\s+(.*?)\s+FROM", sql_clean, re.IGNORECASE | re.DOTALL)
-        columns = "*"
-        if sm:
-            cols = sm.group(1).strip()
-            if cols != "*" and "(" not in cols:
-                columns = cols
+        query = sb2.table(table).select("*")
 
-        query = sb2.table(table).select(columns)
-
-        wm = re.search(r"\bWHERE\s+(.*?)(?:\bORDER\b|\bLIMIT\b|$)", sql_clean, re.IGNORECASE | re.DOTALL)
+        # Parse WHERE clause — support =, ILIKE, IS NULL
+        wm = re.search(r"\bWHERE\s+(.*?)(?:\bORDER\b|\bLIMIT\b|\bGROUP\b|$)",
+                       sql_clean, re.IGNORECASE | re.DOTALL)
         if wm:
             where_clause = wm.group(1).strip()
+
+            # Exact equality:  col = 'value'
             for col, val in re.findall(r"(\w+)\s*=\s*'([^']+)'", where_clause):
                 if col.lower() not in {"and", "or", "not"}:
                     query = query.eq(col, val)
+
+            # Boolean equality:  col = true/false
             for col, val in re.findall(r"(\w+)\s*=\s*(true|false)", where_clause, re.IGNORECASE):
                 query = query.eq(col, val.lower() == "true")
 
+            # ILIKE patterns:  col ILIKE '%value%'
+            for col, pattern in re.findall(
+                r"(\w+)\s+ILIKE\s+'([^']+)'", where_clause, re.IGNORECASE
+            ):
+                # Strip surrounding % and use ilike filter
+                val = pattern.strip("%")
+                query = query.ilike(col, f"%{val}%")
+
         result = query.limit(limit).execute()
-        data   = result.data or []
+        data = result.data or []
+
+        if is_count:
+            return [{"count": len(data)}], 1
         return data, len(data)
 
     def _format_response(self, nl_query: str, results: list[dict], row_count: int, explanation: str) -> str:
         if row_count == 0:
             return f"No results found for: {nl_query}"
         
-        # Special handling for "attending physician" queries with multiple results
         query_lower = nl_query.lower()
+        
+        # Special handling for COUNT queries (how many, count, total, number of)
+        count_keywords = ["how many", "count", "total", "number of"]
+        is_count_query = any(kw in query_lower for kw in count_keywords)
+
+        if is_count_query:
+            # Extract actual count from results if available (e.g., [{"count": 57}])
+            display_count = row_count
+            if results:
+                for key in ("count", "total", "cnt"):
+                    if key in results[0]:
+                        display_count = int(results[0][key])
+                        break
+
+            # Check if this is a filtered count query
+            filter_keywords = ["vacant", "available", "free", "empty", "occupied", "maintenance", "cleaning"]
+            has_filter = any(kw in query_lower for kw in filter_keywords)
+
+            if has_filter:
+                return f"📊 **Total: {display_count}**"
+            elif display_count > 3:
+                status_field = None
+                for key in results[0].keys() if results else []:
+                    if "status" in key.lower():
+                        status_field = key
+                        break
+
+                if status_field:
+                    from collections import Counter
+                    status_counts = Counter(r.get(status_field) for r in results if r.get(status_field))
+                    lines = [f"📊 **Total: {display_count}**\n"]
+                    lines.append("Breakdown by status:")
+                    for status, count in status_counts.most_common():
+                        lines.append(f"  • {status}: {count}")
+                    return "\n".join(lines)
+                else:
+                    return f"📊 **Total: {display_count}** matching your query."
+            else:
+                return f"📊 **Total: {display_count}**"
+        
+        # Special handling for "attending physician" queries with multiple results
         if row_count > 1 and ("attending physician" in query_lower or "attending doctor" in query_lower):
             # Extract patient ID if present
             patient_id_match = re.search(r'P-\d+', nl_query, re.IGNORECASE)
