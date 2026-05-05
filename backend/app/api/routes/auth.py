@@ -10,11 +10,13 @@ from datetime import timedelta
 
 import jwt
 
+import re
+
 from app.core.auth.jwt_handler import (
-    verify_password, create_access_token, decode_token,
+    verify_password, hash_password, create_access_token, decode_token,
     get_user_by_email, get_user_by_id,
 )
-from app.models.user import UserLogin, AuthResponse, UserPublic, TokenPayload
+from app.models.user import UserLogin, AuthResponse, UserPublic, TokenPayload, ChangePasswordRequest
 from app.config import settings
 from app.services.audit_logger import audit_logger
 from app.models.audit import AuditLogCreate, EventType
@@ -107,6 +109,7 @@ async def login(credentials: UserLogin):
             role=user.role,
             department=user.department,
             is_active=user.is_active,
+            must_change_password=user.must_change_password,
         ),
     )
 
@@ -125,7 +128,95 @@ async def get_me(current_user: TokenPayload = Depends(get_current_user)):
         role=user.role,
         department=user.department,
         is_active=user.is_active,
+        must_change_password=user.must_change_password,
     )
+
+
+# Strong password rules (same rules enforced on the frontend too)
+_PW_RULES = [
+    (r".{8,}",       "At least 8 characters"),
+    (r"[A-Z]",       "At least one uppercase letter"),
+    (r"[a-z]",       "At least one lowercase letter"),
+    (r"[0-9]",       "At least one digit"),
+    (r"[!@#$%^&*]",  "At least one special character (!@#$%^&*)"),
+]
+
+
+def _validate_strong_password(password: str) -> list[str]:
+    """Return a list of unmet password rule messages."""
+    return [msg for pattern, msg in _PW_RULES if not re.search(pattern, password)]
+
+
+@router.post("/auth/change-password")
+async def change_password(
+    body: ChangePasswordRequest,
+    current_user: TokenPayload = Depends(get_current_user),
+):
+    """
+    Change the authenticated user's password.
+    - Verifies the current password.
+    - Enforces strong password rules on the new password.
+    - Hashes with bcrypt and writes to Supabase.
+    - Clears the must_change_password flag.
+    - Logs the event to the audit trail.
+    """
+    from app.services.supabase_client import get_supabase
+
+    # Fetch fresh user record (not from JWT to get current hashed_password)
+    user = get_user_by_id(current_user.sub)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    # 1. Verify current password
+    if not verify_password(body.current_password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current password is incorrect.",
+        )
+
+    # 2. New password must differ from current
+    if body.current_password == body.new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from your current password.",
+        )
+
+    # 3. Enforce strong password rules
+    failed_rules = _validate_strong_password(body.new_password)
+    if failed_rules:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "message": "Password does not meet strength requirements.",
+                "unmet_rules": failed_rules,
+            },
+        )
+
+    # 4. Hash and persist
+    new_hash = hash_password(body.new_password)
+    try:
+        sb = get_supabase()
+        sb.table("users").update({
+            "hashed_password": new_hash,
+            "must_change_password": False,
+        }).eq("id", current_user.sub).execute()
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to update password: {str(e)}",
+        )
+
+    # 5. Audit log
+    await audit_logger.log(AuditLogCreate(
+        event_type=EventType.AUTH_EVENT,
+        action="Password changed successfully",
+        actor_id=current_user.sub,
+        actor_role=current_user.role.value,
+        department=current_user.department.value,
+        details={"email": current_user.email},
+    ))
+
+    return {"message": "Password changed successfully."}
 
 
 @router.get("/auth/verify")

@@ -45,6 +45,13 @@ class UserPublic(UserBase):
     """Public user info returned by the API (no password)."""
     id: str
     is_active: bool
+    must_change_password: bool = False  # Signals frontend to force a password change
+
+
+class ChangePasswordRequest(BaseModel):
+    """Payload for the change-password endpoint."""
+    current_password: str
+    new_password: str
 
 
 class TokenPayload(BaseModel):

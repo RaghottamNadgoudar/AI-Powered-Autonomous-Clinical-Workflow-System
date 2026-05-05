@@ -120,6 +120,7 @@ def _row_to_user(row: dict) -> UserInDB:
         hashed_password=row["hashed_password"],
         employee_id=row.get("employee_id"),
         is_active=row.get("is_active", True),
+        must_change_password=row.get("must_change_password", False),
         created_at=row.get("created_at"),
         custom_role_id=row.get("custom_role_id"),
         role_type=row.get("role_type", "standard"),
