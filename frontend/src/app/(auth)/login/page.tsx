@@ -25,7 +25,12 @@ export default function LoginPage() {
     try {
       const res = await authService.login({ email, password });
       login(res.user, res.access_token);
-      router.push("/dashboard");
+      // Force newly onboarded staff to change their temporary password first
+      if (res.user.must_change_password) {
+        router.push("/change-password");
+      } else {
+        router.push("/dashboard");
+      }
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||

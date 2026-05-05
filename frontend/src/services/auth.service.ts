@@ -16,4 +16,15 @@ export const authService = {
     const { data } = await apiClient.get("/auth/verify");
     return data;
   },
+
+  async changePassword(
+    current_password: string,
+    new_password: string
+  ): Promise<{ message: string }> {
+    const { data } = await apiClient.post<{ message: string }>("/auth/change-password", {
+      current_password,
+      new_password,
+    });
+    return data;
+  },
 };
