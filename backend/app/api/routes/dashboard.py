@@ -289,7 +289,25 @@ async def get_dashboard_stats(current_user: TokenPayload = Depends(get_current_u
 
     # ── Step 1: Discover all registered departments ──────────────────────
     dept_registry = _discover_departments()
-    dept_map = {d["department_slug"]: d["table_name"] for d in dept_registry}
+    # dept_map: slug → primary clinical table
+    # Each slug may have multiple tables (e.g. icu → icubeds, admissions, patients).
+    # We must keep the PRIMARY clinical data table, not override it with secondary ones.
+    # Priority list: earlier = higher priority. First match per slug wins.
+    PRIMARY_TABLE_PRIORITY = ["icubeds", "er", "pharmacy", "billing", "er_beds"]
+    dept_map: dict[str, str] = {}
+    for d in dept_registry:
+        slug = d["department_slug"]
+        tbl  = d["table_name"]
+        if slug not in dept_map:
+            dept_map[slug] = tbl          # first entry wins as default
+        else:
+            # Override only if the new table has a higher priority than the current one
+            current_priority = PRIMARY_TABLE_PRIORITY.index(dept_map[slug]) \
+                if dept_map[slug] in PRIMARY_TABLE_PRIORITY else 999
+            new_priority = PRIMARY_TABLE_PRIORITY.index(tbl) \
+                if tbl in PRIMARY_TABLE_PRIORITY else 999
+            if new_priority < current_priority:
+                dept_map[slug] = tbl
 
     # ── Step 2: Load data from all known tables ──────────────────────────
     all_dept_data = {}

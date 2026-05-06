@@ -105,6 +105,13 @@ Department routing rules (CRITICAL - follow exactly):
 - Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard"
 - NOTE: For querying staff data (how many, list, available), use "query" department
 
+**Admission Department (admission)** - Use "admission" for:
+- Admitting new or existing patients to any hospital department
+- Allocating beds in ICU, ER, or any department with beds
+- Processing patient admission requests from doctors and nurses
+- Keywords: "admit", "admission", "allocate bed", "assign bed", "new patient", "admit patient", "bed allocation"
+- NOTE: Only nurse and doctor roles can initiate admissions
+
 **DB Department (db)** - Use "db" for:
 - Creating new database agents, connecting to external databases
 - Keywords: "create agent", "new database", "connect to database", "spawn agent"
@@ -135,6 +142,9 @@ Examples:
 - "Create doctor Saif" → department: "hr"
 - "Create a new database agent" → department: "db"
 - "Create custom role" → department: "config"
+- "Admit patient to ICU" → department: "admission"
+- "Allocate a bed for new patient" → department: "admission"
+- "Admit a new patient to ER" → department: "admission"
 """
 
 
@@ -517,6 +527,22 @@ class ClinicalOrchestrator:
         if any(p in query_lower for p in retrieval_phrases):
             return "query"
 
+        # ── Admission patterns: admitting patients, bed allocation ─────────────────
+        # These MUST come before data_keywords to avoid falling into query routing
+        admission_patterns = [
+            "admit patient", "admit a patient", "admit new patient",
+            "patient admission", "new admission", "allocate bed",
+            "assign bed", "bed allocation", "add patient to",
+        ]
+        if any(p in query_lower for p in admission_patterns):
+            return "admission"
+
+        # Also catch: "admit" alone (but not "admitted" in query context)
+        if "admit" in query_lower and not any(
+            p in query_lower for p in ["was admitted", "has been admitted", "when admitted", "admitted on"]
+        ):
+            return "admission"
+
         # ── Config patterns: custom role creation ─────────────────────────────
         config_patterns = ["create role", "custom role", "new role", "define role",
                            "add role", "create custom"]
@@ -553,7 +579,7 @@ class ClinicalOrchestrator:
             "lab", "test", "result", "radiology", "xray", "scan",
             "nurse", "doctor", "staff", "employee", "salary", "payroll",
             "audit", "compliance", "report", "log",
-            "available", "status", "schedule", "admission", "discharge",
+            "available", "status", "schedule", "discharge",
         ]
         
         if any(kw in query_lower for kw in data_keywords):

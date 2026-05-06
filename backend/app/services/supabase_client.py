@@ -1,6 +1,9 @@
 """
 Supabase client — single shared instance for all DB operations.
-Replaces the in-memory _USER_STORE from the POC phase.
+
+Uses the anon key backed by permissive RLS policies (FOR ALL TO anon).
+The backend enforces RBAC at the agent/orchestrator layer — no untrusted
+client ever calls this server directly.
 """
 
 from supabase import create_client, Client

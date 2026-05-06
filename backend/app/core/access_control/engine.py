@@ -230,11 +230,13 @@ class AccessControlEngine:
         if user_role == "doctor":
             # Doctors can view clinical data from other clinical departments
             # "query" is a virtual routing dept — real RBAC is inside QueryAgent
-            return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "query"]
+            # "admission" is a virtual routing dept — real RBAC is inside AdmissionAgent
+            return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "query", "admission"]
         
         if user_role == "nurse":
             # Nurses can access pharmacy and clinical transfers, plus data queries
-            return target_dept in ["icu", "er", "surgery", "pharmacy", "query"]
+            # "admission" is a virtual routing dept — real RBAC is inside AdmissionAgent
+            return target_dept in ["icu", "er", "surgery", "pharmacy", "query", "admission"]
         
         if user_role == "admin":
             # Admins have read access to all departments
@@ -275,8 +277,8 @@ class AccessControlEngine:
         if target_dept == "pharmacy":
             return self._evaluate_pharmacy_access(user_role, action, access_rules)
         
-        # Clinical departments (ICU, ER, Surgery, etc.)
-        if target_dept in ["icu", "er", "surgery"]:
+        # Clinical departments (ICU, ER, Surgery) + admission virtual routing dept
+        if target_dept in ["icu", "er", "surgery", "admission"]:
             return self._evaluate_clinical_access(user_role, action, access_rules)
         
         # Check for custom/dynamic departments

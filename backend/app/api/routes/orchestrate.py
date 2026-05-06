@@ -68,7 +68,8 @@ async def orchestrate_endpoint(
         if request.session_id:
             from app.agents.hr_agent import _HR_SESSIONS
             from app.agents.db_agent import _DB_SESSIONS
-            
+            from app.agents.admission_agent import _ADMISSION_SESSIONS
+
             if request.session_id in _HR_SESSIONS:
                 task = {
                     "action": "add_staff",
@@ -81,7 +82,7 @@ async def orchestrate_endpoint(
                 }
                 result = dispatch("hr", task)
                 return _wrap(result, current_user, request)
-            
+
             if request.session_id in _DB_SESSIONS:
                 task = {
                     "action": "create agent",
@@ -93,6 +94,20 @@ async def orchestrate_endpoint(
                     },
                 }
                 result = dispatch("db", task)
+                return _wrap(result, current_user, request)
+
+            if request.session_id in _ADMISSION_SESSIONS:
+                task = {
+                    "action": "admit",
+                    "user_role": current_user.role.value,
+                    "user_id": current_user.sub,
+                    "user_department": current_user.department.value,
+                    "context": {
+                        "session_id": request.session_id,
+                        "message": request.query,
+                    },
+                }
+                result = dispatch("admission", task)
                 return _wrap(result, current_user, request)
 
         # ── Standard orchestrator path ────────────────────────────────────────
