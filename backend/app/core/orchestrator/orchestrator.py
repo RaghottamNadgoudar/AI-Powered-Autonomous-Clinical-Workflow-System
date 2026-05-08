@@ -430,7 +430,13 @@ class ClinicalOrchestrator:
         task_payload = {
             "action": action,
             "priority": priority,
-            "context": plan.get("context", {}),
+            "context": {
+                **plan.get("context", {}),
+                # Always include the raw user query as 'message' so
+                # conversational agents (encounter, billing, admission) can
+                # read it via context["message"] during wizard continuation.
+                "message": query,
+            },
             "user_role": user.role.value,
             "user_id": user.sub,
             "user_department": user.department.value,
@@ -438,6 +444,7 @@ class ClinicalOrchestrator:
         }
 
         agent_result = dispatch(target_dept, task_payload)
+
 
         # If the agent returned a conversation status, bubble it up to the frontend
         # Check both direct conversation status and nested session_id patterns
