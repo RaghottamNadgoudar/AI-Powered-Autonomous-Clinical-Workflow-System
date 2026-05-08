@@ -69,6 +69,8 @@ async def orchestrate_endpoint(
             from app.agents.hr_agent import _HR_SESSIONS
             from app.agents.db_agent import _DB_SESSIONS
             from app.agents.admission_agent import _ADMISSION_SESSIONS
+            from app.agents.encounter_agent import _ENCOUNTER_SESSIONS
+            from app.agents.billing_agent import _BILLING_SESSIONS
 
             if request.session_id in _HR_SESSIONS:
                 task = {
@@ -108,6 +110,36 @@ async def orchestrate_endpoint(
                     },
                 }
                 result = dispatch("admission", task)
+                return _wrap(result, current_user, request)
+
+            # ── Encounter wizard session ──────────────────────────────────────
+            if request.session_id in _ENCOUNTER_SESSIONS:
+                task = {
+                    "action": "",
+                    "user_role": current_user.role.value,
+                    "user_id": current_user.sub,
+                    "user_department": current_user.department.value,
+                    "context": {
+                        "session_id": request.session_id,
+                        "message": request.query,
+                    },
+                }
+                result = dispatch("encounter", task)
+                return _wrap(result, current_user, request)
+
+            # ── Billing wizard session ────────────────────────────────────────
+            if request.session_id in _BILLING_SESSIONS:
+                task = {
+                    "action": "",
+                    "user_role": current_user.role.value,
+                    "user_id": current_user.sub,
+                    "user_department": current_user.department.value,
+                    "context": {
+                        "session_id": request.session_id,
+                        "message": request.query,
+                    },
+                }
+                result = dispatch("billing", task)
                 return _wrap(result, current_user, request)
 
         # ── Standard orchestrator path ────────────────────────────────────────
