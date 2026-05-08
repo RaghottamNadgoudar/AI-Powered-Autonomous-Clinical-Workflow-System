@@ -29,9 +29,10 @@ CAN_CHARGE  = {HospitalRole.DOCTOR.value, HospitalRole.ADMIN.value}
 CAN_INVOICE = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value}
 CAN_PAYMENT = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value}
 
-# Session store — placeholder for future multi-step billing wizard
-# (currently billing agent handles all actions as single-turn commands)
-_BILLING_SESSIONS: dict[str, dict] = {}
+# Session store for multi-step billing wizard flows
+from app.services.wizard_session_store import WizardSessionStore
+_BILLING_SESSIONS = WizardSessionStore("billing")
+
 
 CAN_WRITEOFF = {HospitalRole.BOARD.value}
 

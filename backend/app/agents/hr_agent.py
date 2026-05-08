@@ -31,8 +31,11 @@ from app.core.auth.rbac import HospitalRole, Department
 
 logger = logging.getLogger(__name__)
 
-# In-memory conversation sessions: session_id → ConversationState
-_HR_SESSIONS: dict[str, dict] = {}
+
+from app.services.wizard_session_store import WizardSessionStore
+# File-backed session store — survives uvicorn --reload hot restarts
+_HR_SESSIONS = WizardSessionStore("hr")
+
 
 # Conversation stages
 STAGE_COLLECT_NAME          = "collect_name"
@@ -196,29 +199,27 @@ class HRAgent(BaseAgent):
         stage = session["stage"]
 
         # Route to the right stage handler
-        if stage == STAGE_COLLECT_NAME:
-            return self._handle_name(session_id, session, message)
-        elif stage == STAGE_COLLECT_CONTACT_EMAIL:
-            return self._handle_contact_email(session_id, session, message)
-        elif stage == STAGE_COLLECT_ROLE:
-            return self._handle_role(session_id, session, message)
-        elif stage == STAGE_COLLECT_DEPT:
-            return self._handle_dept(session_id, session, message)
-        elif stage == STAGE_COLLECT_ALLOW:
-            return self._handle_allowed(session_id, session, message)
-        elif stage == STAGE_COLLECT_RESTRICT:
-            return self._handle_restricted(session_id, session, message)
-        elif stage == STAGE_COLLECT_CUSTOM:
-            return self._handle_custom(session_id, session, message)
-        elif stage == STAGE_CONFIRM:
-            return self._handle_confirm(session_id, session, message)
-        elif stage == STAGE_DONE:
-            return self._success(
-                {"session_id": session_id},
-                "This onboarding session is already complete.",
-            )
-        else:
+        handlers = {
+            STAGE_COLLECT_NAME:          self._handle_name,
+            STAGE_COLLECT_CONTACT_EMAIL: self._handle_contact_email,
+            STAGE_COLLECT_ROLE:          self._handle_role,
+            STAGE_COLLECT_DEPT:          self._handle_dept,
+            STAGE_COLLECT_ALLOW:         self._handle_allowed,
+            STAGE_COLLECT_RESTRICT:      self._handle_restricted,
+            STAGE_COLLECT_CUSTOM:        self._handle_custom,
+            STAGE_CONFIRM:               self._handle_confirm,
+        }
+        if stage == STAGE_DONE:
+            return self._success({"session_id": session_id}, "This onboarding session is already complete.")
+        fn = handlers.get(stage)
+        if not fn:
             return self._error("Unknown conversation stage.")
+        result = fn(session_id, session, message)
+        # Write session back — WizardSessionStore returns copies, mutations
+        # must be persisted explicitly after each handler runs.
+        if session_id in _HR_SESSIONS:
+            _HR_SESSIONS[session_id] = session
+        return result
 
     def _handle_name(self, sid: str, session: dict, message: str) -> dict:
         if len(message) < 2:
@@ -430,7 +431,7 @@ class HRAgent(BaseAgent):
 
     def _handle_confirm(self, sid: str, session: dict, message: str) -> dict:
         if message.lower().strip() not in ("yes", "y", "confirm"):
-            del _HR_SESSIONS[sid]
+            _HR_SESSIONS.pop(sid, None)
             return self._success(
                 {"session_id": sid, "cancelled": True},
                 "Staff creation cancelled.",

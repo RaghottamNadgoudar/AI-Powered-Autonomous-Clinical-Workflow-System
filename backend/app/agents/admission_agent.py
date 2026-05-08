@@ -31,8 +31,11 @@ from app.core.auth.rbac import HospitalRole
 
 logger = logging.getLogger(__name__)
 
-# ── In-memory session store ──────────────────────────────────────────────────
-_ADMISSION_SESSIONS: dict[str, dict] = {}
+from app.services.wizard_session_store import WizardSessionStore
+
+# File-backed session store — survives uvicorn --reload hot restarts
+_ADMISSION_SESSIONS = WizardSessionStore("admission")
+
 
 # ── Conversation stages ──────────────────────────────────────────────────────
 STAGE_PATIENT_TYPE = "patient_type"
@@ -255,7 +258,13 @@ class AdmissionAgent(BaseAgent):
         handler = handlers.get(stage)
         if not handler:
             return self._error(f"Unknown stage: {stage}")
-        return handler(session_id, session, message)
+        result = handler(session_id, session, message)
+        # Write session back — WizardSessionStore returns copies, mutations
+        # must be persisted explicitly after each handler runs.
+        if session_id in _ADMISSION_SESSIONS:
+            _ADMISSION_SESSIONS[session_id] = session
+        return result
+
 
     # ── Stage handlers ───────────────────────────────────────────────────────
 
@@ -437,7 +446,7 @@ class AdmissionAgent(BaseAgent):
 
     def _handle_confirm(self, sid, session, msg):
         if msg.lower().strip() not in ("yes", "y", "confirm"):
-            del _ADMISSION_SESSIONS[sid]
+            _ADMISSION_SESSIONS.pop(sid, None)
             return self._success({"session_id": sid, "cancelled": True}, "Admission cancelled.")
 
         data       = session["data"]
