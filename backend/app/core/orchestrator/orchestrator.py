@@ -521,8 +521,44 @@ class ClinicalOrchestrator:
         else:
             logger.info(f"[Orchestrator] No conversation history provided for query: '{query}'")
 
+        # ── Billing patterns (MUST come BEFORE encounter patterns) ─────────────
+        # 'add charge 99213 to ENC-...' contains 'ENC-' which would be
+        # swallowed by the encounter ENC- regex if billing came second.
+        billing_patterns = [
+            "add charge", "post charge", "add procedure",
+            "generate invoice", "create invoice",
+            "submit claim", "generate claim", "file claim",
+            "post payment", "record payment",
+            "add insurance", "show insurance", "insurance coverage",
+            "billing for", "invoice for", "claim for",
+        ]
+        if any(p in query_lower for p in billing_patterns):
+            return "billing"
+
+        # Also catch standalone CLM-/INV-/POL- record lookups
+        if re.search(r'\b(clm|inv|pol)-[a-z0-9-]+', query_lower):
+            return "billing"
+
+        # ── Encounter patterns (MUST come before patient-ID regex) ────────────
+        # 'create encounter for P-1001' contains 'P-1001' which would
+        # otherwise be swallowed by the patient-ID→query rule below.
+        encounter_patterns = [
+            "create encounter", "new encounter", "open encounter",
+            "start encounter", "encounter for", "close encounter",
+            "add diagnosis", "view encounter", "show encounter",
+            "encounter history", "list encounter", "encounter summary",
+        ]
+        if any(p in query_lower for p in encounter_patterns):
+            return "encounter"
+
+        # Catch standalone ENC- record lookups (only if no billing verb present)
+        if re.search(r'\benc-\d{8}-[a-z0-9]+', query_lower):
+            return "encounter"
+
         # ── Specific record ID lookup → query agent ──────────────────────────
         # Matches: ER-00001, ICU-BED-001, P-0446, MRN-123, etc.
+        # NOTE: kept AFTER action patterns to prevent 'create encounter for P-1001'
+        # from being intercepted here.
         if re.search(r'\b(er|icu|mrn|visit|patient|p)[-\s]?[a-z]*[-\s]?\d+', query_lower):
             return "query"
 
@@ -542,36 +578,6 @@ class ClinicalOrchestrator:
         ]
         if any(p in query_lower for p in retrieval_phrases):
             return "query"
-
-        # ── Encounter patterns: clinical visit lifecycle ─────────────────────
-        encounter_patterns = [
-            "create encounter", "new encounter", "open encounter",
-            "start encounter", "encounter for", "close encounter",
-            "add diagnosis", "view encounter", "show encounter",
-            "encounter history", "list encounter", "encounter summary",
-        ]
-        if any(p in query_lower for p in encounter_patterns):
-            return "encounter"
-
-        # Also catch ENC- record lookups
-        if re.search(r'\benc-\d{8}-[a-z0-9]+', query_lower):
-            return "encounter"
-
-        # ── Billing patterns: charges, invoices, claims ───────────────────────
-        billing_patterns = [
-            "add charge", "post charge", "add procedure",
-            "generate invoice", "create invoice",
-            "submit claim", "generate claim", "file claim",
-            "post payment", "record payment",
-            "add insurance", "show insurance", "insurance coverage",
-            "billing for", "invoice for", "claim for",
-        ]
-        if any(p in query_lower for p in billing_patterns):
-            return "billing"
-
-        # Also catch CLM- and INV- record lookups
-        if re.search(r'\b(clm|inv|pol)-[a-z0-9-]+', query_lower):
-            return "billing"
 
         # ── Admission patterns: admitting patients, bed allocation ────────────
         # These MUST come before data_keywords to avoid falling into query routing
