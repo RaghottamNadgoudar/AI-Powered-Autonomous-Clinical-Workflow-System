@@ -57,7 +57,7 @@ def _get_clinical_departments() -> list[str]:
         return clinical_depts
     except Exception:
         # Fallback to common clinical departments
-        return ["icu", "er", "surgery", "pharmacy", "radiology", "lab"]
+        return ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "clinical", "encounter"]
 
 def _get_admin_departments() -> list[str]:
     """Get list of administrative department slugs from database."""
@@ -74,7 +74,7 @@ def _get_admin_departments() -> list[str]:
         return admin_depts
     except Exception:
         # Fallback to common admin departments
-        return ["billing", "finance", "admin", "hr", "compliance"]
+        return ["billing", "finance", "admin", "hr", "compliance", "encounter"]
 
 SQL_GENERATION_SYSTEM_PROMPT = """You are a hospital database query specialist.
 Convert natural language questions into safe PostgreSQL SELECT queries.

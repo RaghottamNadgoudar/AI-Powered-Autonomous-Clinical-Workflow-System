@@ -112,6 +112,22 @@ Department routing rules (CRITICAL - follow exactly):
 - Keywords: "admit", "admission", "allocate bed", "assign bed", "new patient", "admit patient", "bed allocation"
 - NOTE: Only nurse and doctor roles can initiate admissions
 
+**Encounter Department (encounter)** - Use "encounter" for:
+- Creating, viewing, or closing clinical visits/encounters
+- Adding ICD-10 diagnosis codes to a visit
+- Encounter history for a patient
+- Keywords: "create encounter", "close encounter", "encounter for", "add diagnosis", "encounter history", "ENC-" record IDs
+- NOTE: Doctors and nurses can create; only doctors can close
+
+**Billing Department (billing)** - Use "billing" for:
+- Adding procedure charges (CPT codes) to an encounter
+- Generating invoices from encounter charges
+- Submitting insurance claims
+- Posting payments and adjustments
+- Managing patient insurance policies
+- Keywords: "add charge", "generate invoice", "submit claim", "post payment", "insurance coverage", CLM-/INV-/POL- record IDs
+- NOTE: Doctors can add charges; Admin/Board handle invoices, claims, and payments
+
 **DB Department (db)** - Use "db" for:
 - Creating new database agents, connecting to external databases
 - Keywords: "create agent", "new database", "connect to database", "spawn agent"
@@ -527,7 +543,37 @@ class ClinicalOrchestrator:
         if any(p in query_lower for p in retrieval_phrases):
             return "query"
 
-        # ── Admission patterns: admitting patients, bed allocation ─────────────────
+        # ── Encounter patterns: clinical visit lifecycle ─────────────────────
+        encounter_patterns = [
+            "create encounter", "new encounter", "open encounter",
+            "start encounter", "encounter for", "close encounter",
+            "add diagnosis", "view encounter", "show encounter",
+            "encounter history", "list encounter", "encounter summary",
+        ]
+        if any(p in query_lower for p in encounter_patterns):
+            return "encounter"
+
+        # Also catch ENC- record lookups
+        if re.search(r'\benc-\d{8}-[a-z0-9]+', query_lower):
+            return "encounter"
+
+        # ── Billing patterns: charges, invoices, claims ───────────────────────
+        billing_patterns = [
+            "add charge", "post charge", "add procedure",
+            "generate invoice", "create invoice",
+            "submit claim", "generate claim", "file claim",
+            "post payment", "record payment",
+            "add insurance", "show insurance", "insurance coverage",
+            "billing for", "invoice for", "claim for",
+        ]
+        if any(p in query_lower for p in billing_patterns):
+            return "billing"
+
+        # Also catch CLM- and INV- record lookups
+        if re.search(r'\b(clm|inv|pol)-[a-z0-9-]+', query_lower):
+            return "billing"
+
+        # ── Admission patterns: admitting patients, bed allocation ────────────
         # These MUST come before data_keywords to avoid falling into query routing
         admission_patterns = [
             "admit patient", "admit a patient", "admit new patient",

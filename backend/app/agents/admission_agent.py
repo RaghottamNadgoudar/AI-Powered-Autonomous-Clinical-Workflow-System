@@ -529,17 +529,48 @@ class AdmissionAgent(BaseAgent):
                     f"Admitted at {datetime.now().strftime('%Y-%m-%d %H:%M')} by {session['user_role']}."
                 )
 
+            # ── Event side effect: auto-create open encounter ─────────────────
+            # Mirrors OpenEMR's ServiceSaveEvent — admission confirmation
+            # automatically opens a clinical encounter for the patient.
+            encounter_id = None
+            try:
+                from app.services.encounter_service import EncounterService
+                enc_svc = EncounterService()
+                enc_type = "emergency" if dept == "er" else "inpatient"
+                encounter = enc_svc.create_encounter(
+                    patient_id          = patient_id,
+                    created_by          = created_by,
+                    encounter_type      = enc_type,
+                    facility_department = dept,
+                    chief_complaint     = data.get("chief_complaint", ""),
+                    admission_id        = admission_id,
+                )
+                encounter_id = encounter.get("encounter_id")
+                logger.info(
+                    "[AdmissionAgent] Auto-created encounter %s for admission %s",
+                    encounter_id, admission_id
+                )
+            except Exception as enc_err:
+                logger.warning(
+                    "[AdmissionAgent] Encounter auto-creation failed (non-fatal): %s", enc_err
+                )
+
             return self._success(
                 {
                     "session_id":      sid,
                     "admission_id":    admission_id,
+                    "encounter_id":    encounter_id,
                     "patient_id":      patient_id,
                     "department":      dept,
                     "bed_id":          bed_id,
                     "bed_allocated":   bed_id is not None,
                     "patient_created": not bool(data.get("patient_id")),
                 },
-                success_msg,
+                success_msg + (
+                    f"\n\nEncounter ID  : {encounter_id}\n"
+                    f"(Clinical encounter opened automatically — use it to add diagnoses and procedure charges.)"
+                    if encounter_id else ""
+                ),
             )
 
         except Exception as e:

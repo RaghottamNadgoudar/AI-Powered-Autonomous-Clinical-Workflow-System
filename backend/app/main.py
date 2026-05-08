@@ -18,6 +18,8 @@ from app.agents.config_agent import config_agent
 from app.agents.query_agent import query_agent
 from app.agents.hr_agent import hr_agent  # Keep for conversational staff creation wizard
 from app.agents.admission_agent import admission_agent  # Conversational patient admission wizard
+from app.agents.encounter_agent import encounter_agent  # Clinical visit lifecycle agent
+from app.agents.billing_agent import billing_agent      # Billing, claims, and payments agent
 from app.agents.dynamic_dept_agent import load_dynamic_dept_agents
 from app.api.routes import hr as hr_routes
 from app.api.routes import config as config_routes
@@ -97,7 +99,9 @@ async def lifespan(app: FastAPI):
     register_agent("config",    config_agent)
     register_agent("query",     query_agent)
     register_agent("hr",        hr_agent)       # Conversational staff creation wizard
-    register_agent("admission", admission_agent) # Conversational patient admission wizard
+    register_agent("admission",  admission_agent)  # Conversational patient admission wizard
+    register_agent("encounter",  encounter_agent)  # Clinical visit lifecycle
+    register_agent("billing",    billing_agent)    # Billing, claims, and payments
 
     # Restore Admin-created dynamic DB agents from Supabase
     _load_dynamic_agents()
@@ -113,7 +117,7 @@ async def lifespan(app: FastAPI):
     from app.config import log_model_configuration
     log_model_configuration()
 
-    registered = ["db", "config", "query", "hr", "admission"] + dynamic_dept_slugs
+    registered = ["db", "config", "query", "hr", "admission", "encounter", "billing"] + dynamic_dept_slugs
     print(f"Starting {settings.app_name} v{settings.app_version}")
     print(f"Environment:          {settings.app_env}")
     print(f"High reasoning model: {settings.active_high_reasoning_model}")
