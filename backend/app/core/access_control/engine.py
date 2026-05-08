@@ -224,22 +224,27 @@ class AccessControlEngine:
         # Check standard role cross-department permissions
         if user_role == "dept_head":
             # Dept heads can view limited data from other clinical departments
-            clinical_depts = ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "query"]
+            clinical_depts = ["icu", "er", "surgery", "pharmacy", "radiology", "lab",
+                              "query", "encounter", "billing"]
             return target_dept in clinical_depts
         
         if user_role == "doctor":
             # Doctors can view clinical data from other clinical departments
-            # "query" is a virtual routing dept — real RBAC is inside QueryAgent
-            # "admission" is a virtual routing dept — real RBAC is inside AdmissionAgent
-            return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "query", "admission"]
+            # "query"     — virtual routing dept; real RBAC is inside QueryAgent
+            # "admission" — virtual routing dept; real RBAC is inside AdmissionAgent
+            # "encounter" — virtual routing dept; real RBAC is inside EncounterAgent
+            # "billing"   — virtual routing dept; real RBAC is inside BillingAgent
+            return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab",
+                                   "query", "admission", "encounter", "billing"]
         
         if user_role == "nurse":
             # Nurses can access pharmacy and clinical transfers, plus data queries
-            # "admission" is a virtual routing dept — real RBAC is inside AdmissionAgent
-            return target_dept in ["icu", "er", "surgery", "pharmacy", "query", "admission"]
+            # "encounter" — nurses can VIEW encounters (create/close blocked inside agent)
+            return target_dept in ["icu", "er", "surgery", "pharmacy",
+                                   "query", "admission", "encounter"]
         
         if user_role == "admin":
-            # Admins have read access to all departments
+            # Admins have read access to all departments including billing
             return True
         
         return False
@@ -277,8 +282,9 @@ class AccessControlEngine:
         if target_dept == "pharmacy":
             return self._evaluate_pharmacy_access(user_role, action, access_rules)
         
-        # Clinical departments (ICU, ER, Surgery) + admission virtual routing dept
-        if target_dept in ["icu", "er", "surgery", "admission"]:
+        # Clinical departments (ICU, ER, Surgery) + virtual routing depts
+        # encounter and billing are routing slugs — real RBAC lives inside each agent
+        if target_dept in ["icu", "er", "surgery", "admission", "encounter", "billing"]:
             return self._evaluate_clinical_access(user_role, action, access_rules)
         
         # Check for custom/dynamic departments
