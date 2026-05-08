@@ -23,14 +23,16 @@ from app.services.wizard_session_store import WizardSessionStore
 _ENCOUNTER_SESSIONS = WizardSessionStore("encounter")
 
 
-STAGE_PATIENT_ID = "patient_id"
-STAGE_ENC_TYPE   = "enc_type"
-STAGE_DEPARTMENT = "department"
-STAGE_PROVIDER   = "provider"
-STAGE_COMPLAINT  = "complaint"
-STAGE_DIAGNOSES  = "diagnoses"
-STAGE_CONFIRM    = "confirm"
-STAGE_DONE       = "done"
+STAGE_PATIENT_ID       = "patient_id"
+STAGE_ENC_TYPE         = "enc_type"
+STAGE_DEPARTMENT       = "department"
+STAGE_PROVIDER         = "provider"
+STAGE_COMPLAINT        = "complaint"
+STAGE_DIAGNOSES        = "diagnoses"
+STAGE_CONFIRM          = "confirm"
+STAGE_NEW_PATIENT_NAME = "new_patient_name"   # collect name when patient not found
+STAGE_NEW_PATIENT_DOB  = "new_patient_dob"    # collect DOB/gender (optional)
+STAGE_DONE             = "done"
 
 VALID_ENC_TYPES   = {"inpatient", "outpatient", "emergency"}
 VALID_DEPARTMENTS = {"icu", "er", "general", "surgery", "radiology", "lab"}
@@ -209,13 +211,15 @@ class EncounterAgent(BaseAgent):
         session = _ENCOUNTER_SESSIONS[session_id]
         stage   = session["stage"]
         handlers = {
-            STAGE_PATIENT_ID: self._h_patient,
-            STAGE_ENC_TYPE:   self._h_type,
-            STAGE_DEPARTMENT: self._h_dept,
-            STAGE_PROVIDER:   self._h_provider,
-            STAGE_COMPLAINT:  self._h_complaint,
-            STAGE_DIAGNOSES:  self._h_diagnoses,
-            STAGE_CONFIRM:    self._h_confirm,
+            STAGE_PATIENT_ID:       self._h_patient,
+            STAGE_ENC_TYPE:         self._h_type,
+            STAGE_DEPARTMENT:       self._h_dept,
+            STAGE_PROVIDER:         self._h_provider,
+            STAGE_COMPLAINT:        self._h_complaint,
+            STAGE_DIAGNOSES:        self._h_diagnoses,
+            STAGE_CONFIRM:          self._h_confirm,
+            STAGE_NEW_PATIENT_NAME: self._h_new_patient_name,
+            STAGE_NEW_PATIENT_DOB:  self._h_new_patient_dob,
         }
         if stage == STAGE_DONE:
             return self._success({"session_id": session_id}, "Encounter already recorded.")
@@ -307,19 +311,69 @@ class EncounterAgent(BaseAgent):
             _ENCOUNTER_SESSIONS.pop(sid, None)
             return self._success({"cancelled": True}, "Encounter creation cancelled.")
         d = session["data"]
-        # Validate patient exists before inserting (prevents FK violation).
-        # If invalid, move stage back to PATIENT_ID so next reply routes correctly.
+        # Check if patient exists in the system
+        patient_exists = False
         try:
             from app.services.supabase_client import get_supabase
             sb = get_supabase()
             res = sb.table("patients").select("patient_id").eq("patient_id", d["patient_id"]).execute()
-            if not res.data:
-                session["stage"] = STAGE_PATIENT_ID   # <-- fix: update stage so next msg routes to _h_patient
-                return self._ask(sid, STAGE_PATIENT_ID,
-                    f"Patient {d['patient_id']} not found in the system.\n"
-                    "Please enter a valid patient ID (e.g. P-0001):")
+            patient_exists = bool(res.data)
         except Exception:
-            pass  # if DB check fails, attempt insert and surface any real error
+            patient_exists = True  # assume exists if DB check fails; real error surfaces at insert
+
+        if not patient_exists:
+            # Patient not found — collect name to register them first
+            session["stage"] = STAGE_NEW_PATIENT_NAME
+            return self._ask(sid, STAGE_NEW_PATIENT_NAME,
+                f"Patient {d['patient_id']} is not yet registered in the system.\n\n"
+                "I'll register them now before creating the encounter.\n"
+                "Full name of the patient?")
+
+
+        return self._do_create_encounter(sid, session)
+
+    def _h_new_patient_name(self, sid, session, msg):
+        name = msg.strip()
+        if len(name) < 2:
+            return self._ask(sid, STAGE_NEW_PATIENT_NAME,
+                "Please provide the patient's full name (at least 2 characters).")
+        session["data"]["new_patient_name"] = name
+        session["stage"] = STAGE_NEW_PATIENT_DOB
+        return self._ask(sid, STAGE_NEW_PATIENT_DOB,
+            f"Date of birth for {name}? (e.g. 1990-05-15)\n"
+            "Type 'skip' to leave blank.")
+
+    def _h_new_patient_dob(self, sid, session, msg):
+        text = msg.strip()
+        if text.lower() != "skip":
+            import re as _re
+            if _re.match(r'^\d{4}-\d{2}-\d{2}$', text):
+                session["data"]["new_patient_dob"] = text
+            else:
+                return self._ask(sid, STAGE_NEW_PATIENT_DOB,
+                    "Format: YYYY-MM-DD (e.g. 1990-05-15) or type 'skip'.")
+        # Create the patient record then the encounter
+        d = session["data"]
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+            patient_payload = {
+                "patient_id": d["patient_id"],
+                "full_name":  d["new_patient_name"],
+                "status":     "active",
+            }
+            if d.get("new_patient_dob"):
+                patient_payload["dob"] = d["new_patient_dob"]
+            sb.table("patients").insert(patient_payload).execute()
+            logger.info("[EncounterAgent] Auto-registered patient %s", d["patient_id"])
+        except Exception as e:
+            return self._error(f"Failed to register patient {d['patient_id']}: {e}")
+
+        return self._do_create_encounter(sid, session)
+
+    def _do_create_encounter(self, sid, session):
+        """Insert the encounter row and clean up the wizard session."""
+        d = session["data"]
         try:
             from app.services.encounter_service import EncounterService
             enc = EncounterService().create_encounter(
@@ -332,9 +386,13 @@ class EncounterAgent(BaseAgent):
                 diagnosis_codes     = d.get("diagnosis_codes", []),
             )
             _ENCOUNTER_SESSIONS.pop(sid, None)  # wizard complete
+            new_patient_note = ""
+            if d.get("new_patient_name"):
+                new_patient_note = f"Patient registered : {d['new_patient_name']}\n"
             return self._success(
                 {"encounter_id": enc["encounter_id"], "patient_id": d["patient_id"]},
                 f"Encounter created!\n\n"
+                f"{new_patient_note}"
                 f"Encounter ID : {enc['encounter_id']}\n"
                 f"Patient      : {d['patient_id']}\n"
                 f"Type         : {d['encounter_type']}\n"
