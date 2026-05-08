@@ -186,42 +186,23 @@ async def orchestrate_endpoint(
 
 def _wrap(result: dict, user: TokenPayload, request: OrchestrateRequest) -> dict:
     """Attach metadata to every orchestrator response and bubble up agent path."""
+    # Bubble up the agent's data path (mcp / sql_fallback) to the top level
+    # so the frontend can display the correct badge without digging into agent_result
     agent_result = result.get("agent_result") or {}
-    agent_inner  = agent_result.get("result") or {}
-    agent_path   = agent_inner.get("path") or agent_result.get("path")
-
+    agent_inner = agent_result.get("result") or {}
+    agent_path = agent_inner.get("path") or agent_result.get("path")
+    
     # Top-level path: prefer the agent's data path over the orchestrator's routing path
     top_path = agent_path or result.get("path", "unknown")
 
-    # Bubble up session_id so the frontend can track conversation wizard sessions.
-    # Priority: already top-level (session passthrough) > agent_result > agent_inner
-    session_id = (
-        result.get("session_id")
-        or agent_result.get("session_id")
-        or agent_inner.get("session_id")
-    )
-
-    # Bubble up status from agent result when not already set
-    status = result.get("status") or agent_result.get("status")
-
-    # Bubble up message
-    message = (
-        result.get("message")
-        or agent_result.get("message")
-        or agent_inner.get("message")
-    )
-
     return {
         **result,
-        "path":      top_path,
-        "status":    status,
-        "message":   message,
-        "session_id": session_id,
+        "path": top_path,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "requested_by": {
-            "user_id":    user.sub,
-            "role":       user.role.value,
+            "user_id": user.sub,
+            "role": user.role.value,
             "department": user.department.value,
-            "full_name":  user.full_name,
+            "full_name": user.full_name,
         },
     }
