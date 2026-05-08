@@ -54,7 +54,7 @@ class EncounterAgent(BaseAgent):
         if any(k in action for k in view_kws):
             if user_role not in CAN_VIEW:
                 return self._error(f"Access denied: {user_role} cannot view encounters.")
-            return self._handle_view(action, context)
+            return self._handle_view(action, context, user_role=user_role, user_id=user_id)
 
         if "close encounter" in action:
             if user_role not in CAN_CLOSE:
@@ -71,8 +71,9 @@ class EncounterAgent(BaseAgent):
 
         create_kws = ["create encounter", "new encounter", "open encounter",
                       "start encounter", "encounter for"]
-        if any(k in action for k in create_kws) or \
-                context.get("session_id") in _ENCOUNTER_SESSIONS:
+        # Also catch active wizard sessions (continue conversation regardless of message)
+        has_active_session = context.get("session_id") in _ENCOUNTER_SESSIONS
+        if any(k in action for k in create_kws) or has_active_session:
             if user_role not in CAN_CREATE:
                 return self._error(
                     f"Access denied: only doctors and nurses can create encounters. "
@@ -93,7 +94,7 @@ class EncounterAgent(BaseAgent):
 
     # ── View ─────────────────────────────────────────────────────────────────
 
-    def _handle_view(self, action: str, context: dict) -> dict:
+    def _handle_view(self, action: str, context: dict, user_role: str = "", user_id: str = "unknown") -> dict:
         from app.services.encounter_service import EncounterService
         svc = EncounterService()
         enc_match = re.search(r'ENC-\d{8}-[A-Z0-9]+', action.upper())
@@ -107,10 +108,38 @@ class EncounterAgent(BaseAgent):
         if pid:
             encs = svc.get_patient_encounters(pid)
             if not encs:
-                return self._success({"encounters": []}, f"No encounters found for {pid}.")
+                # No encounters found — offer to create one and start wizard immediately
+                if user_role not in CAN_CREATE:
+                    return self._success(
+                        {"encounters": [], "patient_id": pid},
+                        f"No encounters found for patient {pid}."
+                    )
+                # Pre-fill and start a create session for this patient
+                import uuid as _uuid
+                session_id = context.get("session_id") or str(_uuid.uuid4())
+                # Validate patient exists before pre-filling
+                patient = self._lookup_patient_by_id(pid)
+                if patient is None:
+                    return self._error(f"Patient {pid} not found in the system.")
+                _ENCOUNTER_SESSIONS[session_id] = {
+                    "stage":      STAGE_ENC_TYPE,
+                    "data":       {
+                        "patient_id":   pid,
+                        "patient_name": patient.get("full_name", ""),
+                    },
+                    "created_by": user_id,
+                    "user_role":  user_role,
+                }
+                pname = patient.get("full_name", "")
+                return self._ask(
+                    session_id, STAGE_ENC_TYPE,
+                    f"No encounters found for {pid}{' — ' + pname if pname else ''}.\n\n"
+                    f"Starting a new encounter for this patient.\n\n"
+                    f"Encounter type?\n  inpatient  /  outpatient  /  emergency"
+                )
             msg = f"Found {len(encs)} encounter(s) for {pid}:\n"
             for e in encs[:5]:
-                msg += (f"  • {e['encounter_id']} | {e['status'].upper()} | "
+                msg += (f"  {e['encounter_id']} | {e['status'].upper()} | "
                         f"{e['encounter_type']} | {e['facility_department'].upper()} | "
                         f"{e['encounter_date'][:10]}\n")
             return self._success({"encounters": encs}, msg)
@@ -191,23 +220,46 @@ class EncounterAgent(BaseAgent):
             prefilled_pid = pat.group() if pat else ""
 
             # Validate the prefilled patient_id against DB before skipping the stage
+            validated_patient = None
             if prefilled_pid:
-                validated = self._lookup_patient_by_id(prefilled_pid)
-                if validated is None:
-                    prefilled_pid = ""  # not found — drop back to asking
+                validated_patient = self._lookup_patient_by_id(prefilled_pid)
+                if validated_patient is None:
+                    # Tell the user the ID wasn't found — DON'T silently drop
+                    _ENCOUNTER_SESSIONS[session_id] = {
+                        "stage":      STAGE_PATIENT_ID,
+                        "data":       {"patient_id": ""},
+                        "created_by": user_id,
+                        "user_role":  user_role,
+                    }
+                    # Try name search to suggest alternatives
+                    suggestions = self._lookup_nearby_ids(prefilled_pid)
+                    hint = ""
+                    if suggestions:
+                        hint = "\nDid you mean: " + ", ".join(suggestions)
+                    return self._ask(
+                        session_id, STAGE_PATIENT_ID,
+                        f"Patient {prefilled_pid} not found in the system.{hint}\n\n"
+                        f"Enter the correct patient ID (e.g. P-0001) or type the patient's name to search:"
+                    )
+                prefilled_pid = validated_patient["patient_id"]
 
             _ENCOUNTER_SESSIONS[session_id] = {
                 "stage":      STAGE_ENC_TYPE if prefilled_pid else STAGE_PATIENT_ID,
-                "data":       {"patient_id": prefilled_pid},
+                "data":       {
+                    "patient_id":   prefilled_pid,
+                    "patient_name": validated_patient.get("full_name", "") if validated_patient else "",
+                },
                 "created_by": user_id,
                 "user_role":  user_role,
             }
             if prefilled_pid:
+                pname = validated_patient.get("full_name", "") if validated_patient else ""
                 return self._ask(session_id, STAGE_ENC_TYPE,
-                    f"Creating encounter for patient {prefilled_pid}.\n\n"
+                    f"Creating encounter for {prefilled_pid}{' — ' + pname if pname else ''}.\n\n"
                     "Encounter type?\n  inpatient  /  outpatient  /  emergency")
             return self._ask(session_id, STAGE_PATIENT_ID,
-                "New Clinical Encounter\n\nEnter patient ID (e.g. P-1001) or patient name to search:")
+                "New Clinical Encounter\n\nEnter patient ID (e.g. P-0001) or patient name to search:")
+
 
         session = _ENCOUNTER_SESSIONS[session_id]
         stage   = session["stage"]
@@ -370,6 +422,34 @@ class EncounterAgent(BaseAgent):
         except Exception as e:
             logger.error("[EncounterAgent] patient name lookup failed: %s", e)
             return []
+
+    def _lookup_nearby_ids(self, patient_id: str) -> list[str]:
+        """
+        Given a non-existent P-XXXX ID, return up to 3 real IDs nearby numerically.
+        E.g. user typed P-1001 → suggest P-1000, P-1002, P-1003 if they exist.
+        """
+        try:
+            m = re.search(r'\d+', patient_id)
+            if not m:
+                return []
+            num = int(m.group())
+            # Check a window of ±5 around the typed number
+            candidates = [f"P-{n:04d}" for n in range(max(1, num - 3), num + 4) if n != num]
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+            results = []
+            for pid in candidates:
+                r = sb.table("patients").select("patient_id, full_name").eq("patient_id", pid).limit(1).execute()
+                if r.data:
+                    row = r.data[0]
+                    results.append(f"{row['patient_id']} ({row.get('full_name', '')})")
+                if len(results) >= 3:
+                    break
+            return results
+        except Exception as e:
+            logger.error("[EncounterAgent] nearby ID lookup failed: %s", e)
+            return []
+
 
     # ── Formatting helpers ────────────────────────────────────────────────────
 
