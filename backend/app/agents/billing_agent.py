@@ -28,6 +28,11 @@ CAN_VIEW    = {HospitalRole.BOARD.value, HospitalRole.CMO.value,
 CAN_CHARGE  = {HospitalRole.DOCTOR.value, HospitalRole.ADMIN.value}
 CAN_INVOICE = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value}
 CAN_PAYMENT = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value}
+
+# Session store — placeholder for future multi-step billing wizard
+# (currently billing agent handles all actions as single-turn commands)
+_BILLING_SESSIONS: dict[str, dict] = {}
+
 CAN_WRITEOFF = {HospitalRole.BOARD.value}
 
 
@@ -47,17 +52,7 @@ class BillingAgent(BaseAgent):
         user_id   = task.get("user_id", "unknown")
         user_dept = task.get("user_department", "")
 
-        # ── View billing / invoice summary ─────────────────────────────────
-        if any(k in action for k in ["show billing", "view billing", "billing for",
-                                      "invoice", "summary", "balance"]):
-            return self._handle_view(action, context, user_role, user_dept)
-
-        # ── Show claims ────────────────────────────────────────────────────
-        if any(k in action for k in ["show claim", "list claim", "claim status",
-                                      "claims for"]):
-            return self._handle_claims_view(action, context, user_role)
-
-        # ── Add charge / procedure ─────────────────────────────────────────
+        # ── Add charge / procedure (BEFORE view — contains overlapping keywords) ─
         if any(k in action for k in ["add charge", "add procedure", "post charge",
                                       "add billing", "procedure code"]):
             if user_role not in CAN_CHARGE:
@@ -67,14 +62,14 @@ class BillingAgent(BaseAgent):
                 )
             return self._handle_add_charge(action, context, user_id)
 
-        # ── Generate invoice ───────────────────────────────────────────────
+        # ── Generate invoice (BEFORE view — 'invoice' is also a view keyword) ────
         if any(k in action for k in ["generate invoice", "create invoice",
                                       "finalize invoice"]):
             if user_role not in CAN_INVOICE:
                 return self._error(f"Access denied: {user_role} cannot generate invoices.")
             return self._handle_generate_invoice(action, context, user_id)
 
-        # ── Submit claim ───────────────────────────────────────────────────
+        # ── Submit claim (BEFORE view — 'claim' is also a view keyword) ───────
         if any(k in action for k in ["submit claim", "generate claim", "file claim",
                                       "insurance claim"]):
             if user_role not in CAN_INVOICE:
@@ -87,6 +82,16 @@ class BillingAgent(BaseAgent):
             if user_role not in CAN_PAYMENT:
                 return self._error(f"Access denied: {user_role} cannot post payments.")
             return self._handle_post_payment(action, context, user_id)
+
+        # ── View billing / invoice summary ─────────────────────────────────
+        if any(k in action for k in ["show billing", "view billing", "billing for",
+                                      "invoice", "summary", "balance"]):
+            return self._handle_view(action, context, user_role, user_dept)
+
+        # ── Show claims ────────────────────────────────────────────────────
+        if any(k in action for k in ["show claim", "list claim", "claim status",
+                                      "claims for"]):
+            return self._handle_claims_view(action, context, user_role)
 
         # ── Insurance policy management ────────────────────────────────────
         if any(k in action for k in ["add insurance", "insurance policy",
@@ -230,10 +235,19 @@ class BillingAgent(BaseAgent):
                 "Example: 'add charge 99213 $150 to ENC-20260508-AB12'"
             )
 
-        # Try to extract fee from action (e.g. "$150", "150.00")
-        fee_match = re.search(r'\$?(\d+(?:\.\d{1,2})?)', action)
-        if fee_match and fee == 0:
-            fee = float(fee_match.group(1))
+        # Extract fee — prefer $-prefixed amounts to avoid capturing CPT code
+        if fee == 0:
+            # First try explicit dollar amount (e.g. "$150", "$150.00")
+            dollar_match = re.search(r'\$(\d+(?:\.\d{1,2})?)', action)
+            if dollar_match:
+                fee = float(dollar_match.group(1))
+            else:
+                # Fallback: look for a number that is NOT the CPT code
+                all_nums = re.findall(r'\b(\d+(?:\.\d{1,2})?)\b', action)
+                for n in all_nums:
+                    if n != code and float(n) > 0:
+                        fee = float(n)
+                        break
 
         if not patient_id:
             # Look up patient from encounter
@@ -245,6 +259,9 @@ class BillingAgent(BaseAgent):
                     patient_id = res.data[0]["patient_id"]
             except Exception:
                 pass
+
+        if not patient_id:
+            return self._error("Could not determine patient for this encounter. Provide a patient ID.")
 
         try:
             from app.services.billing_service import BillingService
