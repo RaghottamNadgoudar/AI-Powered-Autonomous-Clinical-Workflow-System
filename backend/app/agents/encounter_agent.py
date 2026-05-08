@@ -11,6 +11,7 @@ RBAC:
 import re
 import uuid
 import logging
+from typing import Optional
 
 from app.agents.base_agent import BaseAgent
 from app.core.auth.rbac import HospitalRole
@@ -185,19 +186,28 @@ class EncounterAgent(BaseAgent):
         message    = context.get("message", "").strip() or action.strip()
 
         if session_id not in _ENCOUNTER_SESSIONS:
+            # Try to extract a P-XXXX id from the action string
             pat = re.search(r'P-\d+', action.upper())
+            prefilled_pid = pat.group() if pat else ""
+
+            # Validate the prefilled patient_id against DB before skipping the stage
+            if prefilled_pid:
+                validated = self._lookup_patient_by_id(prefilled_pid)
+                if validated is None:
+                    prefilled_pid = ""  # not found — drop back to asking
+
             _ENCOUNTER_SESSIONS[session_id] = {
-                "stage":      STAGE_ENC_TYPE if pat else STAGE_PATIENT_ID,
-                "data":       {"patient_id": pat.group() if pat else ""},
+                "stage":      STAGE_ENC_TYPE if prefilled_pid else STAGE_PATIENT_ID,
+                "data":       {"patient_id": prefilled_pid},
                 "created_by": user_id,
                 "user_role":  user_role,
             }
-            if pat:
+            if prefilled_pid:
                 return self._ask(session_id, STAGE_ENC_TYPE,
-                    f"Creating encounter for {pat.group()}.\n\n"
+                    f"Creating encounter for patient {prefilled_pid}.\n\n"
                     "Encounter type?\n  inpatient  /  outpatient  /  emergency")
             return self._ask(session_id, STAGE_PATIENT_ID,
-                "New Clinical Encounter\n\nPatient ID? (e.g. P-1001)")
+                "New Clinical Encounter\n\nEnter patient ID (e.g. P-1001) or patient name to search:")
 
         session = _ENCOUNTER_SESSIONS[session_id]
         stage   = session["stage"]
@@ -216,19 +226,47 @@ class EncounterAgent(BaseAgent):
         return fn(session_id, session, message) if fn else self._error(f"Unknown stage: {stage}")
 
     def _h_patient(self, sid, session, msg):
+        """Validate patient by P-XXXX ID or name search."""
         m = re.search(r'P-\d+', msg.upper())
-        pid = m.group() if m else msg.strip().upper()
-        try:
-            from app.services.supabase_client import get_supabase
-            sb = get_supabase()
-            res = sb.table("patients").select("patient_id").eq("patient_id", pid).execute()
-            if not res.data:
-                return self._ask(sid, STAGE_PATIENT_ID, f"Patient {pid} not found. Check the ID.")
-        except Exception:
-            pass
-        session["data"]["patient_id"] = pid
+        if m:
+            pid = m.group()
+            patient = self._lookup_patient_by_id(pid)
+            if patient is None:
+                return self._ask(sid, STAGE_PATIENT_ID,
+                    f"Patient ID {pid} not found in the system.\n"
+                    "Please check the ID or enter the patient's full name to search.")
+            session["data"]["patient_id"] = pid
+            session["data"]["patient_name"] = patient.get("full_name", "")
+        else:
+            # Name search
+            name = msg.strip()
+            if len(name) < 2:
+                return self._ask(sid, STAGE_PATIENT_ID,
+                    "Enter a valid patient ID (e.g. P-0001) or at least 2 characters of the patient's name.")
+            patients = self._lookup_patient_by_name(name)
+            if not patients:
+                return self._ask(sid, STAGE_PATIENT_ID,
+                    f"No patients found matching '{name}'.\n"
+                    "Try the exact patient ID (e.g. P-0001) or a different name spelling.")
+            if len(patients) == 1:
+                pid = patients[0]["patient_id"]
+                session["data"]["patient_id"] = pid
+                session["data"]["patient_name"] = patients[0].get("full_name", "")
+            else:
+                # Multiple matches — show list and ask them to pick
+                options = "\n".join(
+                    f"  {p['patient_id']} — {p.get('full_name', 'Unknown')}"
+                    for p in patients[:8]
+                )
+                return self._ask(sid, STAGE_PATIENT_ID,
+                    f"Multiple patients found for '{name}':\n{options}\n\n"
+                    "Please enter the exact patient ID (e.g. P-0001).")
+
+        pname = session["data"].get("patient_name", "")
         session["stage"] = STAGE_ENC_TYPE
-        return self._ask(sid, STAGE_ENC_TYPE, f"Patient: {pid}\n\nEncounter type?\n  inpatient / outpatient / emergency")
+        return self._ask(sid, STAGE_ENC_TYPE,
+            f"Patient confirmed: {session['data']['patient_id']}{' — ' + pname if pname else ''}\n\n"
+            "Encounter type?\n  inpatient  /  outpatient  /  emergency")
 
     def _h_type(self, sid, session, msg):
         t = msg.strip().lower()
@@ -305,7 +343,35 @@ class EncounterAgent(BaseAgent):
         except Exception as e:
             return self._error(f"Encounter creation failed: {e}")
 
-    # ── Helpers ──────────────────────────────────────────────────────────────
+    # ── DB helpers ────────────────────────────────────────────────────────────
+
+    def _lookup_patient_by_id(self, patient_id: str) -> Optional[dict]:
+        """Return patient row or None. Never raises."""
+        try:
+            from app.services.supabase_client import get_supabase
+            res = get_supabase().table("patients") \
+                .select("patient_id, full_name") \
+                .eq("patient_id", patient_id.strip().upper()) \
+                .limit(1).execute()
+            return res.data[0] if res.data else None
+        except Exception as e:
+            logger.error("[EncounterAgent] patient ID lookup failed: %s", e)
+            return None
+
+    def _lookup_patient_by_name(self, name: str) -> list:
+        """Fuzzy name search — returns up to 8 matches. Never raises."""
+        try:
+            from app.services.supabase_client import get_supabase
+            res = get_supabase().table("patients") \
+                .select("patient_id, full_name") \
+                .ilike("full_name", f"%{name}%") \
+                .limit(8).execute()
+            return res.data or []
+        except Exception as e:
+            logger.error("[EncounterAgent] patient name lookup failed: %s", e)
+            return []
+
+    # ── Formatting helpers ────────────────────────────────────────────────────
 
     def _fmt(self, enc: dict) -> str:
         return (
