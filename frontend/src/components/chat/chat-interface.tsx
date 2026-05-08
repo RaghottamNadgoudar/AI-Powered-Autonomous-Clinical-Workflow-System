@@ -23,13 +23,10 @@ export function ChatInterface() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sessionId, setSessionId] = useState<string>("");
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  // Generate session ID on mount
-  useEffect(() => {
-    setSessionId(crypto.randomUUID());
-  }, []);
+  // No random UUID on mount — sessionId is only set when a real
+  // wizard session starts (status === 'conversation' with a session_id)
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -94,15 +91,22 @@ export function ChatInterface() {
       
       const res = await orchestratorService.process({
         query: text,
+        // Only send session_id when an active wizard session exists.
+        // Sending null/undefined means the backend skips the session
+        // passthrough and uses normal LLM orchestrator routing.
         session_id: sessionId ?? undefined,
-        conversation_history: conversationHistory,  // Send conversation context
+        conversation_history: conversationHistory,
       });
 
-      // Track or clear conversation session (HR/DB multi-turn flows)
+      // Track or clear conversation session (multi-turn wizard flows)
       if (res.status === "conversation" && res.session_id) {
+        // Backend started a wizard — store its session_id so follow-ups
+        // go straight back to the same agent without re-routing
         setSessionId(res.session_id);
-      } else if ((res.status === "success" || res.status === "error") && sessionId) {
-        // Don't clear sessionId - keep it for conversation context
+      } else if (res.status === "success" || res.status === "error") {
+        // Wizard finished (or error) — clear session so next message
+        // goes through the normal orchestrator routing
+        setSessionId(null);
       }
 
       // Format content based on response type
