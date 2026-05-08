@@ -246,7 +246,7 @@ class EncounterService:
 
         total_charge = sum(float(l.get("fee", 0)) * int(l.get("units", 1)) for l in lines)
         paid_lines = [l for l in lines if l.get("status") == "paid"]
-        total_paid = sum(float(l.get("fee", 0)) for l in paid_lines)
+        total_paid = sum(float(l.get("fee", 0)) * int(l.get("units", 1)) for l in paid_lines)
 
         return {
             "encounter_id":        encounter_id,
