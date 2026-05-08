@@ -95,7 +95,7 @@ class BillingService:
         """
         lines = self.get_line_items(encounter_id)
         total_charge = sum(float(l["fee"]) * int(l.get("units", 1)) for l in lines)
-        paid = sum(float(l["fee"]) for l in lines if l.get("status") == "paid")
+        paid = sum(float(l["fee"]) * int(l.get("units", 1)) for l in lines if l.get("status") == "paid")
         pending = sum(float(l["fee"]) * int(l.get("units", 1)) for l in lines if l.get("status") == "pending")
         return {
             "encounter_id":  encounter_id,
@@ -135,9 +135,14 @@ class BillingService:
         )
         insurance_provider = ins_res.data[0]["provider_name"] if ins_res.data else None
 
-        invoice_id = _generate_invoice_id()
-        due_date = date.today().replace(month=(date.today().month % 12) + 1).isoformat()
+        # Safe due date calculation: first day of next month (avoids day-out-of-range crash)
+        today = date.today()
+        if today.month == 12:
+            due_date = date(today.year + 1, 1, 1).isoformat()
+        else:
+            due_date = date(today.year, today.month + 1, 1).isoformat()
 
+        invoice_id = _generate_invoice_id()
         payload = {
             "invoice_id":       invoice_id,
             "patient_id":       enc["patient_id"],
