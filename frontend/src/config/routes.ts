@@ -34,19 +34,19 @@ export const NAV_ITEMS: NavItem[] = [
     label: "ICU",
     href: "/icu",
     icon: HeartPulse,
-    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE],
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.RECEPTIONIST],
   },
   {
     label: "Patients",
     href: "/patients",
     icon: Users,
-    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE],
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.RECEPTIONIST],
   },
   {
     label: "Emergency Room",
     href: "/er",
     icon: Stethoscope,
-    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE],
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.RECEPTIONIST],
   },
   {
     label: "Surgery",
@@ -58,13 +58,13 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Pharmacy",
     href: "/pharmacy",
     icon: Pill,
-    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.ADMIN],
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.ADMIN, HospitalRole.RECEPTIONIST],
   },
   {
     label: "Laboratory",
     href: "/lab",
     icon: FlaskConical,
-    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE],
+    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.RECEPTIONIST],
   },
   {
     label: "Radiology",

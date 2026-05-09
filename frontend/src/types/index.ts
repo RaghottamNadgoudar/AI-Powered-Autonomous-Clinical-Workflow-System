@@ -7,6 +7,7 @@ export enum HospitalRole {
   DOCTOR = "doctor",
   NURSE = "nurse",
   ADMIN = "admin",
+  RECEPTIONIST = "receptionist",
 }
 
 export enum Department {

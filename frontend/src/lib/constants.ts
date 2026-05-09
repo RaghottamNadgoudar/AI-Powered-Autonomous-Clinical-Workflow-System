@@ -10,6 +10,7 @@ export const ROLE_LABELS: Record<HospitalRole, string> = {
   [HospitalRole.DOCTOR]: "Doctor",
   [HospitalRole.NURSE]: "Nurse",
   [HospitalRole.ADMIN]: "Administrator",
+  [HospitalRole.RECEPTIONIST]: "Receptionist",
 };
 
 export const DEPARTMENT_LABELS: Record<Department, string> = {
