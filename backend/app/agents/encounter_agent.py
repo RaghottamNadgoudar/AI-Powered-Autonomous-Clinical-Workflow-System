@@ -37,9 +37,11 @@ STAGE_DONE             = "done"
 VALID_ENC_TYPES   = {"inpatient", "outpatient", "emergency"}
 VALID_DEPARTMENTS = {"icu", "er", "general", "surgery", "radiology", "lab"}
 
-CAN_CREATE   = {HospitalRole.DOCTOR.value, HospitalRole.NURSE.value}
+CAN_CREATE   = {HospitalRole.DOCTOR.value, HospitalRole.NURSE.value,
+                HospitalRole.RECEPTIONIST.value}
 CAN_VIEW     = {HospitalRole.DOCTOR.value, HospitalRole.NURSE.value,
-                HospitalRole.CMO.value, HospitalRole.BOARD.value}
+                HospitalRole.CMO.value, HospitalRole.BOARD.value,
+                HospitalRole.RECEPTIONIST.value}
 CAN_CLOSE    = {HospitalRole.DOCTOR.value}
 CAN_DIAGNOSE = {HospitalRole.DOCTOR.value}
 

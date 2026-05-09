@@ -186,10 +186,11 @@ class AdmissionAgent(BaseAgent):
         user_id   = task.get("user_id", "unknown")
 
         # RBAC guard
-        allowed_roles = {HospitalRole.DOCTOR.value, HospitalRole.NURSE.value}
+        allowed_roles = {HospitalRole.DOCTOR.value, HospitalRole.NURSE.value,
+                         HospitalRole.RECEPTIONIST.value}
         if user_role not in allowed_roles:
             return self._error(
-                f"Access denied. Only doctors and nurses can admit patients. "
+                f"Access denied. Only doctors, nurses, and receptionists can admit patients. "
                 f"Your role: {user_role}.",
                 {"required_roles": sorted(allowed_roles), "your_role": user_role},
             )

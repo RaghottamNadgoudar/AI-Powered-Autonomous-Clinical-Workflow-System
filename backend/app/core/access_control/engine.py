@@ -247,6 +247,11 @@ class AccessControlEngine:
             # Admins have read access to all departments including billing
             return True
         
+        if user_role == "receptionist":
+            # Receptionist has nurse-equivalent clinical access PLUS billing
+            return target_dept in ["icu", "er", "surgery", "pharmacy",
+                                   "query", "admission", "encounter", "billing"]
+        
         return False
     
     def evaluate_resource_access(
@@ -285,7 +290,7 @@ class AccessControlEngine:
         # Clinical departments (ICU, ER, Surgery) + virtual routing depts
         # encounter and billing are routing slugs — real RBAC lives inside each agent
         if target_dept in ["icu", "er", "surgery", "admission", "encounter", "billing"]:
-            return self._evaluate_clinical_access(user_role, action, access_rules)
+            return self._evaluate_clinical_access(user_role, action, access_rules, target_dept)
         
         # Check for custom/dynamic departments
         custom_dept_access = self._evaluate_custom_department_access(
@@ -380,8 +385,8 @@ class AccessControlEngine:
         
         return {"granted": False, "access_level": AccessLevel.NONE, "reason": "No Pharmacy access for this role"}
     
-    def _evaluate_clinical_access(self, user_role: str, action: str, rules: AccessRules) -> Dict[str, Any]:
-        """Evaluate clinical department access (ICU, ER, Surgery)"""
+    def _evaluate_clinical_access(self, user_role: str, action: str, rules: AccessRules, target_dept: str = "") -> Dict[str, Any]:
+        """Evaluate clinical department access (ICU, ER, Surgery, encounter, admission, billing)"""
         if user_role == "board":
             # Board can view all clinical data including bed availability, metrics, and high-level patient info
             # Board cannot perform clinical actions like prescribing or modifying patient records
@@ -399,6 +404,18 @@ class AccessControlEngine:
             if action in ["view", "read"]:
                 return {"granted": True, "access_level": AccessLevel.READ, "reason": "Admin can view schedules and capacity"}
             return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Admin cannot access patient records"}
+        
+        if user_role == "receptionist":
+            # Receptionist gets nurse-equivalent clinical access + billing write
+            if target_dept in ["encounter", "admission", "billing"]:
+                return {"granted": True, "access_level": AccessLevel.WRITE,
+                        "reason": "Receptionist has encounter/admission/billing access"}
+            # For other clinical depts (ICU, ER, etc.), read-only like nurse
+            if action in ["view", "read", "query", "status"]:
+                return {"granted": True, "access_level": AccessLevel.READ,
+                        "reason": "Receptionist can view clinical department data"}
+            return {"granted": False, "access_level": AccessLevel.NONE,
+                    "reason": "Receptionist cannot perform clinical actions"}
         
         return {"granted": False, "access_level": AccessLevel.NONE, "reason": "No clinical access for this role"}
     

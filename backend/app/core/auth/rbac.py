@@ -19,12 +19,13 @@ class HospitalRole(str, Enum):
     Hospital staff roles ordered from highest to lowest privilege.
     These map directly to the governance DAG in the system design.
     """
-    BOARD       = "board"         # Board of Directors — aggregate-only view
-    CMO         = "cmo"           # Chief Medical Officer — full system view
-    DEPT_HEAD   = "dept_head"     # Department Head — department-scoped
-    DOCTOR      = "doctor"        # Doctor — own patients' full records
-    NURSE       = "nurse"         # Nurse — assigned patients (vitals, orders)
-    ADMIN       = "admin"         # Admin Staff — scheduling, billing only
+    BOARD        = "board"         # Board of Directors — aggregate-only view
+    CMO          = "cmo"           # Chief Medical Officer — full system view
+    DEPT_HEAD    = "dept_head"     # Department Head — department-scoped
+    DOCTOR       = "doctor"        # Doctor — own patients' full records
+    NURSE        = "nurse"         # Nurse — assigned patients (vitals, orders)
+    ADMIN        = "admin"         # Admin Staff — scheduling, billing only
+    RECEPTIONIST = "receptionist"  # Front-desk — encounters, admissions, billing charges
 
 
 class Department(str, Enum):
@@ -95,12 +96,13 @@ def is_valid_department(slug: str) -> bool:
 
 # Role hierarchy levels — higher number = more privilege
 ROLE_LEVELS: dict[HospitalRole, int] = {
-    HospitalRole.BOARD:     100,
-    HospitalRole.CMO:       90,
-    HospitalRole.DEPT_HEAD: 70,
-    HospitalRole.DOCTOR:    50,
-    HospitalRole.NURSE:     30,
-    HospitalRole.ADMIN:     20,
+    HospitalRole.BOARD:        100,
+    HospitalRole.CMO:          90,
+    HospitalRole.DEPT_HEAD:    70,
+    HospitalRole.DOCTOR:       50,
+    HospitalRole.NURSE:        30,
+    HospitalRole.ADMIN:        20,
+    HospitalRole.RECEPTIONIST: 15,
 }
 
 # What each role is allowed to do (permission scopes)
@@ -151,6 +153,16 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "read:billing",
         "write:billing",
         "read:staff_roster",
+    },
+    HospitalRole.RECEPTIONIST: {
+        "write:encounter_create",
+        "read:encounters",
+        "write:admission_create",
+        "read:patient_directory",
+        "read:billing",
+        "write:billing_charges",
+        "read:assigned_patients",
+        "read:vitals",
     },
 }
 

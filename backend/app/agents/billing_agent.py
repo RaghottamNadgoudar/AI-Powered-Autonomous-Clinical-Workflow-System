@@ -24,8 +24,10 @@ logger = logging.getLogger(__name__)
 
 # ── RBAC sets ─────────────────────────────────────────────────────────────────
 CAN_VIEW    = {HospitalRole.BOARD.value, HospitalRole.CMO.value,
-               HospitalRole.ADMIN.value, HospitalRole.DOCTOR.value}
-CAN_CHARGE  = {HospitalRole.DOCTOR.value, HospitalRole.ADMIN.value}
+               HospitalRole.ADMIN.value, HospitalRole.DOCTOR.value,
+               HospitalRole.RECEPTIONIST.value}
+CAN_CHARGE  = {HospitalRole.DOCTOR.value, HospitalRole.ADMIN.value,
+               HospitalRole.RECEPTIONIST.value}
 CAN_INVOICE = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value}
 CAN_PAYMENT = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value}
 

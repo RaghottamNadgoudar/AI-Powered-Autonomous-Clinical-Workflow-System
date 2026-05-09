@@ -327,7 +327,7 @@ async def get_dashboard_stats(current_user: TokenPayload = Depends(get_current_u
         "pharmacy": _build_pharmacy_stats,
     }
 
-    is_admin_view = role in ("board", "cmo", "admin")
+    is_admin_view = role in ("board", "cmo", "admin", "receptionist")
 
     if is_admin_view:
         # ── Hospital-wide view for admin roles ───────────────────────────
