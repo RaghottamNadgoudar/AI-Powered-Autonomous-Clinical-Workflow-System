@@ -18,8 +18,9 @@ from app.agents.config_agent import config_agent
 from app.agents.query_agent import query_agent
 from app.agents.hr_agent import hr_agent  # Keep for conversational staff creation wizard
 from app.agents.admission_agent import admission_agent  # Conversational patient admission wizard
-from app.agents.encounter_agent import encounter_agent  # Clinical visit lifecycle agent
-from app.agents.billing_agent import billing_agent      # Billing, claims, and payments agent
+from app.agents.encounter_agent import encounter_agent      # Clinical visit lifecycle agent
+from app.agents.billing_agent import billing_agent          # Billing, claims, and payments agent
+from app.agents.prescription_agent import prescription_agent  # Conversational prescription wizard
 from app.agents.dynamic_dept_agent import load_dynamic_dept_agents
 from app.api.routes import hr as hr_routes
 from app.api.routes import config as config_routes
@@ -100,8 +101,9 @@ async def lifespan(app: FastAPI):
     register_agent("query",     query_agent)
     register_agent("hr",        hr_agent)       # Conversational staff creation wizard
     register_agent("admission",  admission_agent)  # Conversational patient admission wizard
-    register_agent("encounter",  encounter_agent)  # Clinical visit lifecycle
-    register_agent("billing",    billing_agent)    # Billing, claims, and payments
+    register_agent("encounter",     encounter_agent)    # Clinical visit lifecycle
+    register_agent("billing",       billing_agent)      # Billing, claims, and payments
+    register_agent("prescription",  prescription_agent) # Conversational prescription wizard
 
     # Restore Admin-created dynamic DB agents from Supabase
     _load_dynamic_agents()
