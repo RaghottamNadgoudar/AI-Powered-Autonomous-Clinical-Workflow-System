@@ -44,7 +44,7 @@ def _build_orchestrator_system_prompt() -> str:
     try:
         from app.services.supabase_client import get_supabase
         sb = get_supabase()
-        depts_result = sb.table("departments").select("slug, display_name, description").eq("is_active", True).execute()
+        depts_result = sb.table("departments").select("slug, display_name").eq("is_active", True).execute()
         departments = depts_result.data or []
     except Exception as e:
         logger.warning(f"Could not load departments from DB: {e}")
@@ -55,7 +55,7 @@ def _build_orchestrator_system_prompt() -> str:
     for dept in departments:
         slug = dept.get("slug", "")
         display = dept.get("display_name", slug)
-        desc = dept.get("description", f"{display} department")
+        desc = dept.get("description") or f"{display} department"
         dept_rules.append(f"**{display} ({slug})** - {desc}")
     
     dept_rules_text = "\n".join(dept_rules) if dept_rules else "No departments configured yet."
@@ -412,6 +412,12 @@ class ClinicalOrchestrator:
         )
 
         # ── Step 3: Dispatch to the departmental agent ────────────────────────
+        # IMPORTANT: dispatch() → agent.handle() is synchronous and may internally
+        # call asyncio.run_coroutine_threadsafe().result() (e.g., MCP path in QueryAgent).
+        # If we call dispatch() directly in this async function, it blocks the event loop
+        # thread, preventing the scheduled MCP coroutine from running → deadlock.
+        # Fix: run dispatch() in a thread via run_in_executor so the event loop stays free.
+        import asyncio as _aio
         task_payload = {
             "action": query,
             "priority": "medium",
@@ -424,7 +430,10 @@ class ClinicalOrchestrator:
             "requires_escalation": False,
         }
 
-        agent_result = dispatch(target_dept, task_payload)
+        loop = _aio.get_event_loop()
+        agent_result = await loop.run_in_executor(
+            None, lambda: dispatch(target_dept, task_payload)
+        )
 
         # If the agent returned a conversation status, bubble it up to the frontend
         if isinstance(agent_result, dict):
