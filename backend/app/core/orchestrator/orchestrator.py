@@ -568,6 +568,24 @@ class ClinicalOrchestrator:
         if re.search(r'\benc-\d{8}-[a-z0-9]+', query_lower):
             return "encounter"
 
+        # ── Admission patterns (BEFORE patient-ID regex) ──────────────────────
+        # 'admit patient P-1001' contains 'patient' + digits which the regex
+        # below would intercept and send to query. Admission must come first.
+        admission_patterns = [
+            "admit patient", "admit a patient", "admit new patient",
+            "patient admission", "new admission", "allocate bed",
+            "assign bed", "bed allocation", "add patient to",
+            "discharge patient", "discharge p-",
+        ]
+        if any(p in query_lower for p in admission_patterns):
+            return "admission"
+
+        # Also catch standalone 'admit' (but not past-tense)
+        if "admit" in query_lower and not any(
+            p in query_lower for p in ["was admitted", "has been admitted", "when admitted", "admitted on"]
+        ):
+            return "admission"
+
         # ── Specific record ID lookup → query agent ──────────────────────────
         # Matches: ER-00001, ICU-BED-001, P-0446, MRN-123, etc.
         # NOTE: kept AFTER action patterns to prevent 'create encounter for P-1001'
@@ -592,21 +610,7 @@ class ClinicalOrchestrator:
         if any(p in query_lower for p in retrieval_phrases):
             return "query"
 
-        # ── Admission patterns: admitting patients, bed allocation ────────────
-        # These MUST come before data_keywords to avoid falling into query routing
-        admission_patterns = [
-            "admit patient", "admit a patient", "admit new patient",
-            "patient admission", "new admission", "allocate bed",
-            "assign bed", "bed allocation", "add patient to",
-        ]
-        if any(p in query_lower for p in admission_patterns):
-            return "admission"
-
-        # Also catch: "admit" alone (but not "admitted" in query context)
-        if "admit" in query_lower and not any(
-            p in query_lower for p in ["was admitted", "has been admitted", "when admitted", "admitted on"]
-        ):
-            return "admission"
+        # ── Admission patterns: already handled above (before patient-ID regex) ─
 
         # ── Config patterns: custom role creation ─────────────────────────────
         config_patterns = ["create role", "custom role", "new role", "define role",
