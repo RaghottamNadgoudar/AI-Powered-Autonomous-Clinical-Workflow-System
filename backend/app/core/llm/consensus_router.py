@@ -8,8 +8,13 @@ ARCHITECTURE:
   4. The tiebreaker vote includes both models' reasoning for context
   5. If any model fails → the other model's vote is used as fallback
 
-This replaces the fragile regex pattern-matching system with LLM intelligence
-that handles typos, spelling mistakes, and ambiguous queries correctly.
+Departments are fully dynamic:
+  - SYSTEM departments (query, hr, config, db, admission, encounter, billing,
+    prescription) are always available and have fixed descriptions.
+  - HOSPITAL departments (ICU, ER, Surgery, Pharmacy, etc.) are loaded from
+    the Supabase `departments` table at runtime.
+  - Any custom department a hospital creates is automatically included.
+  - The routing prompt is rebuilt whenever the department list changes.
 """
 
 import json
@@ -19,72 +24,146 @@ import time
 from typing import Optional
 
 from app.core.llm.router import IntentRouter, intent_router
-from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Compact routing prompt — tells the model exactly what departments exist
-# and asks for a single JSON response with department + reasoning.
-def _build_routing_prompt(available_departments: list[str]) -> str:
-    """Build the system prompt for routing decisions."""
-    dept_list = ", ".join(f'"{d}"' for d in available_departments)
 
-    return f"""You are a clinical hospital query router. Your ONLY job is to decide which department should handle a query.
+# ── System departments ─────────────────────────────────────────────────────
+# These are always present regardless of hospital configuration.
+# They are virtual routing slugs handled by dedicated agents.
+SYSTEM_DEPARTMENTS: dict[str, str] = {
+    "query":        "ALL data retrieval — show, list, find, count, status, lookup patients/beds/staff/visits/records by ID. Default for any read-only request.",
+    "hr":           "Creating, hiring, onboarding NEW staff members (doctors, nurses, employees). NOT for querying staff data.",
+    "config":       "System configuration, creating custom roles, hospital setup.",
+    "db":           "Creating database agents, connecting to external databases.",
+    "admission":    "Admitting patients to wards, allocating/assigning beds, physical placement, discharging patients.",
+    "encounter":    "Clinical visits — creating encounters, closing encounters, adding diagnoses, looking up ENC- records.",
+    "billing":      "Financial — charges, invoices, claims, payments, insurance policies. CLM-/INV-/POL- records.",
+    "prescription": "Generating or viewing prescriptions for patients. RX- records.",
+}
 
-Available departments: [{dept_list}]
+# Routing rules injected into the prompt regardless of hospital departments
+ROUTING_RULES = """
+ROUTING RULES (follow strictly, in order):
+1. "admit patient" / "allocate bed" / "assign bed" / "discharge patient" → "admission"
+2. "create encounter" / "close encounter" / "add diagnosis" / ENC- IDs → "encounter"
+3. "generate prescription" / "write prescription" / "prescription for" / RX- IDs → "prescription"
+4. "add charge" / "generate invoice" / "submit claim" / "post payment" / "insurance" / CLM-/INV-/POL- IDs → "billing"
+5. "create doctor" / "add nurse" / "hire staff" / "onboard" / "new employee" → "hr"
+6. "create role" / "custom role" / "system config" → "config"
+7. "create agent" / "new database" / "connect database" → "db"
+8. "show" / "list" / "find" / "how many" / "count" / "who is" / "status" / any read-only data request → "query"
+9. Query mentioning a specific HOSPITAL department name WITH an action verb → route to that department's slug
+10. Query mentioning a hospital department name WITHOUT an action verb and just asking for data → "query"
+11. For ambiguous queries, default to "query"
+""".strip()
+
+# ── Department cache ───────────────────────────────────────────────────────
+# Avoids hitting the database on every single routing call.
+# TTL of 60 seconds — new departments appear within 1 minute.
+
+_DEPT_CACHE: Optional[list[dict]] = None
+_DEPT_CACHE_EXPIRES: float = 0.0
+_DEPT_CACHE_TTL: float = 60.0   # seconds
+
+
+def _load_hospital_departments() -> list[dict]:
+    """
+    Load custom hospital departments from Supabase (synchronous).
+    Returns a list of {"slug": str, "display_name": str, "description": str}.
+    Falls back to empty list if Supabase is unreachable.
+    """
+    global _DEPT_CACHE, _DEPT_CACHE_EXPIRES
+
+    now = time.time()
+    if _DEPT_CACHE is not None and now < _DEPT_CACHE_EXPIRES:
+        return _DEPT_CACHE
+
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        rows = (
+            sb.table("departments")
+            .select("slug, display_name, description")
+            .eq("is_active", True)
+            .execute()
+            .data or []
+        )
+        _DEPT_CACHE = rows
+        _DEPT_CACHE_EXPIRES = now + _DEPT_CACHE_TTL
+        logger.debug(f"[ConsensusRouter] Loaded {len(rows)} hospital departments from DB")
+        return rows
+    except Exception as e:
+        logger.warning(f"[ConsensusRouter] Could not load departments from DB: {e}")
+        _DEPT_CACHE = []
+        _DEPT_CACHE_EXPIRES = now + 10.0   # retry after 10s on failure
+        return []
+
+
+def _build_routing_prompt(
+    hospital_depts: list[dict],
+) -> tuple[str, list[str]]:
+    """
+    Build the routing system prompt dynamically.
+
+    Returns:
+        (prompt_str, valid_slugs_list)
+        valid_slugs_list is used to validate model responses.
+    """
+    # Combine system + hospital departments into one ordered list
+    all_slugs: list[str] = list(SYSTEM_DEPARTMENTS.keys())
+    dept_descriptions: dict[str, str] = dict(SYSTEM_DEPARTMENTS)
+
+    for dept in hospital_depts:
+        slug = dept.get("slug", "").strip()
+        display = dept.get("display_name", slug)
+        desc = dept.get("description") or f"{display} department — queries specific to {display}"
+        if slug and slug not in dept_descriptions:
+            all_slugs.append(slug)
+            dept_descriptions[slug] = f"{display} department — {desc}"
+
+    dept_list_str = ", ".join(f'"{s}"' for s in all_slugs)
+
+    # Build descriptions section
+    desc_lines = "\n".join(
+        f'- "{slug}": {desc}'
+        for slug, desc in dept_descriptions.items()
+    )
+
+    prompt = f"""You are a clinical hospital query router. Your ONLY job is to decide which department should handle a query.
+
+Available departments: [{dept_list_str}]
 
 Department descriptions:
-- "query": ALL data retrieval (show, list, find, count, status, lookup of patients, beds, staff, visits, records by ID)
-- "hr": Creating/hiring/onboarding NEW staff members (doctors, nurses, employees)
-- "config": System configuration, creating custom roles
-- "db": Creating database agents, connecting external databases
-- "admission": Admitting patients to wards, allocating/assigning beds, physical placement
-- "encounter": Clinical visits — creating encounters, closing encounters, adding diagnoses, ENC- records
-- "billing": Financial — charges, invoices, claims, payments, insurance, CLM-/INV-/POL- records
-- "prescription": Generating or viewing prescriptions for patients, RX- records
-- "icu": Direct ICU department queries (only if no action verb like create/admit/generate)
-- "er": Direct ER department queries (only if no action verb)
-- "surgery": Direct surgery department queries
-- "pharmacy": Direct pharmacy department queries
-- "radiology": Direct radiology department queries
-- "lab": Direct laboratory department queries
+{desc_lines}
 
-ROUTING RULES (follow strictly):
-1. "admit patient" / "allocate bed" / "assign bed" → "admission"
-2. "create encounter" / "close encounter" / "add diagnosis" / "ENC-" → "encounter"
-3. "generate prescription" / "write prescription" / "RX-" → "prescription"
-4. "add charge" / "generate invoice" / "submit claim" / "post payment" / "insurance" / "CLM-" / "INV-" / "POL-" → "billing"
-5. "create doctor" / "add nurse" / "hire staff" / "onboard" → "hr"
-6. "create role" / "custom role" → "config"
-7. "create agent" / "new database" → "db"
-8. "show" / "list" / "find" / "how many" / "count" / "who is" / "status" / any data lookup → "query"
-9. "discharge patient" → "admission"
-10. For ambiguous queries, prefer "query" as the safe default
+{ROUTING_RULES}
 
-Respond ONLY with this JSON (no markdown, no explanation):
+Respond ONLY with this JSON (no markdown, no extra text):
 {{"department": "<slug>", "confidence": <0.0-1.0>, "reason": "<one line>"}}"""
 
-
-# List of all routable departments
-ALL_DEPARTMENTS = [
-    "query", "hr", "config", "db", "admission", "encounter",
-    "billing", "prescription", "icu", "er", "surgery",
-    "pharmacy", "radiology", "lab",
-]
+    return prompt, all_slugs
 
 
 class ConsensusRouter:
     """
     Dual-model consensus routing engine.
-    
+
     Both HIGH and LOW models vote independently on which department
     should handle a query. If they agree, we route immediately.
     If they disagree, the HIGH model gets a tiebreaker vote.
+
+    Department list is loaded dynamically from the database on every call
+    (cached for 60s) so new hospital departments are automatically included.
     """
 
     def __init__(self, router: IntentRouter):
         self.router = router
-        self._routing_prompt = _build_routing_prompt(ALL_DEPARTMENTS)
+
+    def _get_current_prompt_and_slugs(self) -> tuple[str, list[str]]:
+        """Build the routing prompt using the current department list."""
+        hospital_depts = _load_hospital_departments()
+        return _build_routing_prompt(hospital_depts)
 
     async def _get_vote(
         self,
@@ -93,10 +172,12 @@ class ConsensusRouter:
         user_department: str,
         tier: str,
         label: str,
+        routing_prompt: str,
+        valid_slugs: list[str],
     ) -> dict:
         """
         Get a single routing vote from a model.
-        
+
         Returns:
             {"department": str, "confidence": float, "reason": str, "model": str, "latency_ms": float}
         """
@@ -115,19 +196,16 @@ class ConsensusRouter:
                 query=user_prompt,
                 messages=[{"role": "user", "content": user_prompt}],
                 force_tier=tier,
-                system_prompt=self._routing_prompt,
+                system_prompt=routing_prompt,
             )
             latency = (time.time() - start) * 1000
 
             # Parse JSON from response
             content = response.content.strip()
-            # Strip markdown fences if present
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
                 content = content.split("```")[1].split("```")[0].strip()
-            
-            # Extract JSON object
             start_idx = content.find("{")
             end_idx = content.rfind("}")
             if start_idx != -1 and end_idx != -1:
@@ -138,14 +216,17 @@ class ConsensusRouter:
             confidence = float(parsed.get("confidence", 0.5))
             reason = parsed.get("reason", "")
 
-            # Validate department
-            if dept not in ALL_DEPARTMENTS:
-                logger.warning(f"[{label}] Invalid department '{dept}', falling back to 'query'")
+            # Validate against actual department list (including custom ones)
+            if dept not in valid_slugs:
+                logger.warning(
+                    f"[{label}] Invalid department '{dept}' (not in valid list), "
+                    f"falling back to 'query'"
+                )
                 dept = "query"
                 confidence = 0.3
 
             logger.info(
-                f"[ConsensusRouter] {label} vote: {dept} "
+                f"[ConsensusRouter] {label} vote: '{dept}' "
                 f"(confidence={confidence:.2f}, {latency:.0f}ms) — {reason}"
             )
             return {
@@ -175,38 +256,53 @@ class ConsensusRouter:
     ) -> dict:
         """
         Get consensus routing decision from both models.
-        
+
         Returns:
             {
                 "department": str,
-                "method": "consensus" | "tiebreaker" | "fallback",
+                "method": "consensus" | "tiebreaker" | "fallback_*",
                 "high_vote": dict,
                 "low_vote": dict,
                 "tiebreaker_vote": dict | None,
+                "valid_departments": list[str],
                 "total_latency_ms": float,
             }
         """
         start_total = time.time()
 
-        # ── Phase 1: Both models vote in parallel ─────────────────────────────
-        high_task = self._get_vote(query, user_role, user_department, "high_reasoning", "HIGH")
-        low_task  = self._get_vote(query, user_role, user_department, "low_reasoning",  "LOW")
+        # Load dynamic department list once per call (uses cache)
+        routing_prompt, valid_slugs = self._get_current_prompt_and_slugs()
+
+        logger.debug(
+            f"[ConsensusRouter] Routing '{query[:60]}' against "
+            f"{len(valid_slugs)} departments: {valid_slugs}"
+        )
+
+        # ── Phase 1: Both models vote in parallel ──────────────────────────
+        high_task = self._get_vote(
+            query, user_role, user_department,
+            "high_reasoning", "HIGH", routing_prompt, valid_slugs
+        )
+        low_task = self._get_vote(
+            query, user_role, user_department,
+            "low_reasoning", "LOW", routing_prompt, valid_slugs
+        )
 
         high_vote, low_vote = await asyncio.gather(high_task, low_task)
 
-        # ── Handle failures ───────────────────────────────────────────────────
+        # ── Handle failures ────────────────────────────────────────────────
         high_failed = high_vote["department"] == "__error__"
         low_failed  = low_vote["department"] == "__error__"
 
         if high_failed and low_failed:
-            # Both failed — fallback to user's own department
-            logger.error("[ConsensusRouter] Both models failed! Falling back to query agent.")
+            logger.error("[ConsensusRouter] Both models failed! Falling back to query.")
             return {
                 "department": "query",
                 "method": "fallback_both_failed",
                 "high_vote": high_vote,
                 "low_vote": low_vote,
                 "tiebreaker_vote": None,
+                "valid_departments": valid_slugs,
                 "total_latency_ms": round((time.time() - start_total) * 1000, 1),
             }
 
@@ -218,6 +314,7 @@ class ConsensusRouter:
                 "high_vote": high_vote,
                 "low_vote": low_vote,
                 "tiebreaker_vote": None,
+                "valid_departments": valid_slugs,
                 "total_latency_ms": round((time.time() - start_total) * 1000, 1),
             }
 
@@ -229,14 +326,15 @@ class ConsensusRouter:
                 "high_vote": high_vote,
                 "low_vote": low_vote,
                 "tiebreaker_vote": None,
+                "valid_departments": valid_slugs,
                 "total_latency_ms": round((time.time() - start_total) * 1000, 1),
             }
 
-        # ── Phase 2: Compare votes ───────────────────────────────────────────
+        # ── Phase 2: Compare votes ─────────────────────────────────────────
         if high_vote["department"] == low_vote["department"]:
-            # CONSENSUS — both agree
             logger.info(
-                f"[ConsensusRouter] ✅ CONSENSUS: both models agree on '{high_vote['department']}'"
+                f"[ConsensusRouter] ✅ CONSENSUS: both agree on "
+                f"'{high_vote['department']}'"
             )
             return {
                 "department": high_vote["department"],
@@ -244,49 +342,56 @@ class ConsensusRouter:
                 "high_vote": high_vote,
                 "low_vote": low_vote,
                 "tiebreaker_vote": None,
+                "valid_departments": valid_slugs,
                 "total_latency_ms": round((time.time() - start_total) * 1000, 1),
             }
 
-        # ── Phase 3: DISAGREEMENT — tiebreaker from HIGH model ────────────────
+        # ── Phase 3: DISAGREEMENT — tiebreaker from HIGH model ─────────────
         logger.warning(
-            f"[ConsensusRouter] ⚠️ DISAGREEMENT: HIGH={high_vote['department']} vs LOW={low_vote['department']}. "
-            f"Requesting tiebreaker from HIGH model..."
+            f"[ConsensusRouter] ⚠️ DISAGREEMENT: "
+            f"HIGH='{high_vote['department']}' vs LOW='{low_vote['department']}'. "
+            f"Tiebreaker requested..."
         )
 
         tiebreaker_prompt = (
             f"Two routing models DISAGREE on where to send this query.\n\n"
             f"Query: {query}\n"
-            f"User role: {user_role}, department: {user_department}\n\n"
-            f"Model A voted: \"{high_vote['department']}\" (reason: {high_vote['reason']})\n"
-            f"Model B voted: \"{low_vote['department']}\" (reason: {low_vote['reason']})\n\n"
-            f"You are the tiebreaker. Carefully analyze the query and decide "
-            f"the correct department. Consider the original query text very carefully.\n\n"
-            f"Respond ONLY with JSON: {{\"department\": \"<slug>\", \"confidence\": <0-1>, \"reason\": \"<one line>\"}}"
+            f"User role: {user_role}, home department: {user_department}\n\n"
+            f"Model A (high-reasoning) voted: \"{high_vote['department']}\" "
+            f"(reason: {high_vote['reason']})\n"
+            f"Model B (low-reasoning) voted: \"{low_vote['department']}\" "
+            f"(reason: {low_vote['reason']})\n\n"
+            f"You are the tiebreaker. Read the query very carefully. "
+            f"Choose the single most correct department from the available list.\n\n"
+            f"Respond ONLY with JSON: "
+            f'{{\"department\": \"<slug>\", \"confidence\": <0-1>, \"reason\": \"<one line>\"}}'
         )
 
-        tiebreaker_start = time.time()
+        tb_start = time.time()
         try:
             tb_response = await self.router.route_query(
                 query=tiebreaker_prompt,
                 messages=[{"role": "user", "content": tiebreaker_prompt}],
                 force_tier="high_reasoning",
-                system_prompt=self._routing_prompt,
+                system_prompt=routing_prompt,
             )
-            tb_latency = (time.time() - tiebreaker_start) * 1000
+            tb_latency = (time.time() - tb_start) * 1000
 
             content = tb_response.content.strip()
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
                 content = content.split("```")[1].split("```")[0].strip()
-            start_idx = content.find("{")
-            end_idx = content.rfind("}")
-            if start_idx != -1 and end_idx != -1:
-                content = content[start_idx:end_idx + 1]
+            s = content.find("{")
+            e = content.rfind("}")
+            if s != -1 and e != -1:
+                content = content[s:e + 1]
 
             tb_parsed = json.loads(content)
             tb_dept = tb_parsed.get("department", "query")
-            if tb_dept not in ALL_DEPARTMENTS:
+
+            # Validate against dynamic list
+            if tb_dept not in valid_slugs:
                 tb_dept = "query"
 
             tiebreaker_vote = {
@@ -299,7 +404,8 @@ class ConsensusRouter:
 
             logger.info(
                 f"[ConsensusRouter] 🏆 TIEBREAKER: '{tb_dept}' "
-                f"(confidence={tiebreaker_vote['confidence']:.2f}, {tb_latency:.0f}ms)"
+                f"(confidence={tiebreaker_vote['confidence']:.2f}, "
+                f"{tb_latency:.0f}ms)"
             )
 
             return {
@@ -308,17 +414,25 @@ class ConsensusRouter:
                 "high_vote": high_vote,
                 "low_vote": low_vote,
                 "tiebreaker_vote": tiebreaker_vote,
+                "valid_departments": valid_slugs,
                 "total_latency_ms": round((time.time() - start_total) * 1000, 1),
             }
 
-        except Exception as e:
-            logger.error(f"[ConsensusRouter] Tiebreaker failed: {e}. Using HIGH vote.")
+        except Exception as ex:
+            logger.error(
+                f"[ConsensusRouter] Tiebreaker failed: {ex}. "
+                f"Using HIGH vote as final answer."
+            )
             return {
                 "department": high_vote["department"],
                 "method": "tiebreaker_failed",
                 "high_vote": high_vote,
                 "low_vote": low_vote,
-                "tiebreaker_vote": {"department": "__error__", "reason": str(e)},
+                "tiebreaker_vote": {
+                    "department": "__error__",
+                    "reason": str(ex),
+                },
+                "valid_departments": valid_slugs,
                 "total_latency_ms": round((time.time() - start_total) * 1000, 1),
             }
 
