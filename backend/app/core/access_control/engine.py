@@ -388,6 +388,9 @@ class AccessControlEngine:
     def _evaluate_clinical_access(self, user_role: str, action: str, rules: AccessRules, target_dept: str = "") -> Dict[str, Any]:
         """Evaluate clinical department access (ICU, ER, Surgery, encounter, admission, billing)"""
         if user_role == "board":
+            # Board has full admin access to billing (invoices, claims, payments) and admin operations
+            if target_dept in ["billing", "encounter", "admission"]:
+                return {"granted": True, "access_level": AccessLevel.ADMIN, "reason": "Board has full access to billing operations"}
             # Board can view all clinical data including bed availability, metrics, and high-level patient info
             # Board cannot perform clinical actions like prescribing or modifying patient records
             if action in ["view", "read", "query", "status", "metrics", "availability"]:
@@ -401,6 +404,10 @@ class AccessControlEngine:
             return {"granted": True, "access_level": AccessLevel.WRITE, "reason": f"{user_role} has clinical access"}
         
         if user_role == "admin":
+            # Admin has full write access to billing, encounter, and admission (administrative tasks)
+            if target_dept in ["billing", "encounter", "admission"]:
+                return {"granted": True, "access_level": AccessLevel.WRITE, "reason": "Admin has full access to billing, encounter, and admission operations"}
+            # Admin has read-only access to clinical departments (ICU, ER, Surgery)
             if action in ["view", "read"]:
                 return {"granted": True, "access_level": AccessLevel.READ, "reason": "Admin can view schedules and capacity"}
             return {"granted": False, "access_level": AccessLevel.NONE, "reason": "Admin cannot access patient records"}
