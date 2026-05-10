@@ -71,6 +71,7 @@ async def orchestrate_endpoint(
             from app.agents.admission_agent import _ADMISSION_SESSIONS
             from app.agents.encounter_agent import _ENCOUNTER_SESSIONS
             from app.agents.billing_agent import _BILLING_SESSIONS
+            from app.agents.prescription_agent import _PRESCRIPTION_SESSIONS
 
             if request.session_id in _HR_SESSIONS:
                 task = {
@@ -140,6 +141,21 @@ async def orchestrate_endpoint(
                     },
                 }
                 result = dispatch("billing", task)
+                return _wrap(result, current_user, request)
+
+            # ── Prescription wizard session ─────────────────────────────────────
+            if request.session_id in _PRESCRIPTION_SESSIONS:
+                task = {
+                    "action": "",
+                    "user_role": current_user.role.value,
+                    "user_id": current_user.sub,
+                    "user_department": current_user.department.value,
+                    "context": {
+                        "session_id": request.session_id,
+                        "message": request.query,
+                    },
+                }
+                result = dispatch("prescription", task)
                 return _wrap(result, current_user, request)
 
         # ── Standard orchestrator path ────────────────────────────────────────
