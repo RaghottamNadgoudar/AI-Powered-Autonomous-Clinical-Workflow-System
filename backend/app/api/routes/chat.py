@@ -101,6 +101,19 @@ def _should_route_to_query_agent(message: str, conversation_history: Optional[li
     if any(p in q for p in retrieval):
         return True
 
+    # ICU/ER operational data — bed availability, capacity, status
+    icu_er_data = [
+        "how many icu", "icu beds", "icu capacity", "icu status",
+        "icu available", "icu occupancy", "icu patients",
+        "icu bed", "how many beds", "beds available",
+        "er beds", "er capacity", "er patients", "er status",
+        "er available", "emergency room bed", "er occupancy",
+        "bed availability", "bed status", "bed count",
+        "ventilator", "available beds", "occupied beds",
+    ]
+    if any(p in q for p in icu_er_data):
+        return True
+
     return False
 
 
