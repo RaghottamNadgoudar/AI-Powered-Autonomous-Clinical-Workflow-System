@@ -13,6 +13,8 @@ import {
   UserCog,
   DollarSign,
   Pill,
+  BookOpen,
+  FileText,
 } from "lucide-react";
 import { HospitalRole } from "@/types";
 
@@ -107,6 +109,17 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/compliance",
     icon: ShieldCheck,
     roles: [HospitalRole.CMO, HospitalRole.BOARD, HospitalRole.ADMIN],
+  },
+  {
+    label: "Prescriptions",
+    href: "/prescriptions",
+    icon: FileText,
+    roles: [HospitalRole.BOARD, HospitalRole.CMO],
+  },
+  {
+    label: "Guide",
+    href: "/guide",
+    icon: BookOpen,
   },
   {
     label: "Settings",
