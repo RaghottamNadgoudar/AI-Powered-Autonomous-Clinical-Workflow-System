@@ -225,7 +225,7 @@ class AccessControlEngine:
         if user_role == "dept_head":
             # Dept heads can view limited data from other clinical departments
             clinical_depts = ["icu", "er", "surgery", "pharmacy", "radiology", "lab",
-                              "query", "encounter", "billing"]
+                              "query", "encounter", "billing", "prescription"]
             return target_dept in clinical_depts
         
         if user_role == "doctor":
@@ -235,13 +235,13 @@ class AccessControlEngine:
             # "encounter" — virtual routing dept; real RBAC is inside EncounterAgent
             # "billing"   — virtual routing dept; real RBAC is inside BillingAgent
             return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab",
-                                   "query", "admission", "encounter", "billing"]
+                                   "query", "admission", "encounter", "billing", "prescription"]
         
         if user_role == "nurse":
             # Nurses can access pharmacy and clinical transfers, plus data queries
             # "encounter" — nurses can VIEW encounters (create/close blocked inside agent)
             return target_dept in ["icu", "er", "surgery", "pharmacy",
-                                   "query", "admission", "encounter"]
+                                   "query", "admission", "encounter", "prescription"]
         
         if user_role == "admin":
             # Admins have read access to all departments including billing
@@ -250,7 +250,7 @@ class AccessControlEngine:
         if user_role == "receptionist":
             # Receptionist has nurse-equivalent clinical access PLUS billing
             return target_dept in ["icu", "er", "surgery", "pharmacy",
-                                   "query", "admission", "encounter", "billing"]
+                                   "query", "admission", "encounter", "billing", "prescription"]
         
         return False
     
