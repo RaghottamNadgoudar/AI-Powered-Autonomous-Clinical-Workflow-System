@@ -323,6 +323,13 @@ class ClinicalOrchestrator:
         """
         Main entry point — process a clinical workflow request.
 
+        ROUTING ARCHITECTURE (Consensus Voting):
+        1. HIGH and LOW reasoning models BOTH vote on routing independently
+        2. If they AGREE → route immediately (high confidence)
+        3. If they DISAGREE → HIGH reasoning model gets a tiebreaker vote
+        4. RBAC check enforces access control after routing
+        5. Agent dispatcher sends to the correct departmental agent
+
         Args:
             query: The user's clinical query or request.
             user: JWT payload with role and department context.
@@ -342,62 +349,40 @@ class ClinicalOrchestrator:
                 + "How can I assist you today?"
             )
 
-        # OPTIMIZATION: Check for obvious HR/DB patterns BEFORE calling DeepSeek-R1
-        # This skips the expensive LLM call for common staff creation queries
-        early_route = self._check_early_routing(query, conversation_history)
-        if early_route:
-            logger.info(f"Early routing: detected {early_route} pattern, skipping LLM classification")
-            return await self._dispatch_direct(early_route, query, user, greeting, conversation_history)
+        # ── Conversational follow-up check ────────────────────────────────────
+        # Very short yes/no follow-ups should continue in the same agent
+        if conversation_history and self._is_followup_query(query, conversation_history):
+            last_msg = conversation_history[-1] if conversation_history else None
+            if last_msg:
+                routed_to = last_msg.get("routed_to", "")
+                if routed_to:
+                    followup_phrases = ["yes", "yeah", "sure", "ok", "okay", "show me",
+                                        "tell me more", "all visits", "full details", "more info"]
+                    q_lower = query.lower().strip()
+                    if any(p in q_lower for p in followup_phrases) and len(query.split()) <= 5:
+                        logger.info(f"[Orchestrator] Follow-up detected, routing to previous: {routed_to}")
+                        return await self._dispatch_direct(routed_to, query, user, greeting, conversation_history)
 
-        # Step 1: Classify complexity using Gemini Flash-Lite
-        classification = self.router.classify_intent(query)
-        is_complex = force_complex or (
-            classification["tier"] == "high_reasoning"
+        # ── Step 1: Consensus routing — both models vote ──────────────────────
+        from app.core.llm.consensus_router import consensus_router
+
+        routing_result = await consensus_router.route(
+            query=query,
+            user_role=user.role.value,
+            user_department=user.department.value,
         )
 
-        # Step 2: Simple path — direct Gemini Flash-Lite response with persona
-        if not is_complex:
-            constraints = self._get_persona_constraints(user)
-            persona_header = self._build_persona_header(user, constraints)
-            personalized_query = f"{persona_header}\n\nUser query: {query}"
-            llm_response = await self.router.route_query(
-                query=personalized_query,
-                force_tier="low_reasoning",
-            )
-            
-            # Check if Gemini Flash requests escalation to high reasoning
-            response_content = llm_response.content.strip()
-            if "ESCALATE_TO_HIGH_REASONING" in response_content or \
-               "route this to our clinical decision support" in response_content.lower():
-                # Re-route to complex path with DeepSeek R1
-                logger.info(f"Gemini Flash requested escalation, re-routing to DeepSeek R1")
-                is_complex = True
-            else:
-                # Return simple response
-                result = {
-                    "path": "simple",
-                    "model_used": llm_response.model,
-                    "tier": "low_reasoning",
-                    "complexity_score": classification["complexity_score"],
-                    "response": response_content,
-                    "latency_ms": llm_response.latency_ms,
-                    "department_dispatched": None,
-                    "agent_result": None,
-                }
-                if greeting:
-                    result["greeting"] = greeting
-                return result
+        target_dept = routing_result["department"]
+        routing_method = routing_result["method"]
 
-        # Step 3: Complex path — DeepSeek-R1 decomposes the task
-        plan = await self._decompose_with_deepseek(query, user)
+        logger.info(
+            f"[Orchestrator] Consensus routing: dept={target_dept}, "
+            f"method={routing_method}, latency={routing_result['total_latency_ms']:.0f}ms"
+        )
 
-        target_dept = plan.get("department", user.department.value)
-        action = plan.get("action", query)
-        priority = plan.get("priority", "medium")
+        # ── Step 2: RBAC check before dispatching ─────────────────────────────
+        access_check = self._check_access(user, target_dept, query)
 
-        # Step 4: RBAC check before dispatching using Access Control Engine
-        access_check = self._check_access(user, target_dept, action)
-        
         if not access_check["granted"]:
             # Log access denial
             self.audit_logger.log_access_denied_sync(
@@ -406,7 +391,7 @@ class ClinicalOrchestrator:
                 resource_type="department_data",
                 denial_reason=access_check["reason"]
             )
-            
+
             return {
                 "path": "blocked",
                 "status": "access_denied",
@@ -414,10 +399,10 @@ class ClinicalOrchestrator:
                 "your_role": user.role.value,
                 "your_department": user.department.value,
                 "requested_department": target_dept,
-                "requested_action": action,
+                "routing": routing_result,
                 "help": "Contact your department head or CMO if you need access to this information",
             }
-        
+
         # Log access granted
         self.audit_logger.log_access_granted_sync(
             user=user,
@@ -426,53 +411,60 @@ class ClinicalOrchestrator:
             access_level=access_check["decision"].access_level
         )
 
-        # Step 5: Dispatch to the appropriate departmental agent
+        # ── Step 3: Dispatch to the departmental agent ────────────────────────
         task_payload = {
-            "action": action,
-            "priority": priority,
-            "context": plan.get("context", {}),
+            "action": query,
+            "priority": "medium",
+            "context": {
+                "conversation_history": conversation_history,
+            },
             "user_role": user.role.value,
             "user_id": user.sub,
             "user_department": user.department.value,
-            "requires_escalation": plan.get("requires_escalation", False),
+            "requires_escalation": False,
         }
 
         agent_result = dispatch(target_dept, task_payload)
 
         # If the agent returned a conversation status, bubble it up to the frontend
-        # Check both direct conversation status and nested session_id patterns
         if isinstance(agent_result, dict):
             # Direct conversation status
             if agent_result.get("status") == "conversation":
-                return {
+                result = {
                     "status": "conversation",
                     "session_id": agent_result.get("session_id"),
                     "stage": agent_result.get("stage"),
                     "message": agent_result.get("message"),
                     "department": target_dept,
+                    "routing": routing_result,
                     "agent_result": agent_result,
                 }
+                if greeting:
+                    result["greeting"] = greeting
+                return result
             # Nested session_id in result (HR agent pattern)
             elif agent_result.get("result", {}).get("session_id"):
-                return {
+                result = {
                     "status": "conversation",
                     "session_id": agent_result["result"]["session_id"],
                     "stage": agent_result["result"].get("stage"),
                     "message": agent_result["result"].get("question") or agent_result.get("message"),
                     "department": target_dept,
+                    "routing": routing_result,
                     "agent_result": agent_result,
                 }
+                if greeting:
+                    result["greeting"] = greeting
+                return result
 
+        # ── Step 4: Build final response ─────────────────────────────────────
         result = {
-            "path": "complex",
-            "model_used": settings.active_high_reasoning_model,
-            "tier": "high_reasoning",
-            "complexity_score": classification["complexity_score"],
-            "plan": plan,
+            "path": f"consensus_{routing_method}",
+            "model_used": routing_result.get("high_vote", {}).get("model", "consensus"),
+            "tier": "consensus",
             "department_dispatched": target_dept,
+            "routing": routing_result,
             "agent_result": agent_result,
-            "escalated": plan.get("requires_escalation", False),
-            "escalation_reason": plan.get("escalation_reason"),
         }
         # Bubble up agent message/status/path so frontend finds them directly
         if isinstance(agent_result, dict):
