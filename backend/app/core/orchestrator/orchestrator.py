@@ -521,6 +521,19 @@ class ClinicalOrchestrator:
         else:
             logger.info(f"[Orchestrator] No conversation history provided for query: '{query}'")
 
+        # ── Prescription patterns (highest priority — before billing & encounter) ──
+        # 'generate prescription' must reach PrescriptionAgent, not BillingAgent.
+        prescription_patterns = [
+            "generate prescription", "new prescription", "write prescription",
+            "create prescription", "prescription for",
+            "show prescription", "list prescription", "view prescription",
+            "show rx", "view rx", "prescriptions for",
+        ]
+        if any(p in query_lower for p in prescription_patterns):
+            return "prescription"
+        if re.search(r'\brx-\d{8}-[a-z0-9]+', query_lower):
+            return "prescription"
+
         # ── Billing patterns (MUST come BEFORE encounter patterns) ─────────────
         # 'add charge 99213 to ENC-...' contains 'ENC-' which would be
         # swallowed by the encounter ENC- regex if billing came second.
