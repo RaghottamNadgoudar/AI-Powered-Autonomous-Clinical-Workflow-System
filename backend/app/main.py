@@ -131,6 +131,14 @@ async def lifespan(app: FastAPI):
         print(f"[!] SETUP MODE: System not yet configured. Board must complete setup wizard.")
     else:
         print(f"[OK] System configured and operational.")
+
+    # Register uvicorn's event loop with the MCP client.
+    # This prevents the Windows IOCP conflict where two ProactorEventLoops
+    # would compete for the same I/O Completion Port handle.
+    import asyncio as _asyncio
+    from app.services.supabase_mcp_client import set_main_loop as _set_mcp_loop
+    _set_mcp_loop(_asyncio.get_event_loop())
+
     yield
     print("Shutting down Clinical Workflow System...")
     # Stop the Supabase MCP server subprocess if it was started

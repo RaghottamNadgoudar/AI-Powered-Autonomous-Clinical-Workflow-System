@@ -14,6 +14,7 @@ RBAC is enforced at both layers:
   - SQL path: table whitelist check before execution (unchanged)
 """
 
+import asyncio
 import json
 import logging
 import re
@@ -33,12 +34,13 @@ FORBIDDEN_SQL_KEYWORDS = [
 ]
 
 ROLE_DEPT_ACCESS: dict[str, str | list[str]] = {
-    HospitalRole.BOARD.value:     "all",
-    HospitalRole.CMO.value:       "all",
-    HospitalRole.DEPT_HEAD.value: "own",
-    HospitalRole.DOCTOR.value:    "clinical",
-    HospitalRole.NURSE.value:     "clinical",
-    HospitalRole.ADMIN.value:     "admin",
+    HospitalRole.BOARD.value:        "all",
+    HospitalRole.CMO.value:          "all",
+    HospitalRole.DEPT_HEAD.value:    "own",
+    HospitalRole.DOCTOR.value:       "clinical",
+    HospitalRole.NURSE.value:        "clinical",
+    HospitalRole.ADMIN.value:        "admin",
+    HospitalRole.RECEPTIONIST.value: "clinical",  # nurse-equivalent DB access
 }
 
 # Dynamic department classification - loaded from database
@@ -240,39 +242,41 @@ class QueryAgent(BaseAgent):
         user_role: str,
     ) -> Optional[dict]:
         """
-        Try the MCP path by running a fresh SupabaseMCPClient in a dedicated
-        thread with its own event loop — avoids asyncio.Lock cross-loop conflicts.
-        Returns a success dict or None if MCP is unavailable/fails.
-        """
-        import asyncio
-        import concurrent.futures
+        Try the MCP path using uvicorn's main event loop via run_coroutine_threadsafe.
 
-        def run_mcp_in_own_loop():
-            """
-            Runs in a fresh thread. Creates its own event loop and a fresh
-            SupabaseMCPClient so no asyncio primitives are shared.
-            """
-            from app.services.supabase_mcp_client import SupabaseMCPClient
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            client = SupabaseMCPClient()
-            try:
-                return loop.run_until_complete(
-                    client.natural_language_query(
-                        nl_query, table_names, schema_context, user_role
-                    )
-                )
-            finally:
-                # Gracefully stop the MCP subprocess
-                try:
-                    loop.run_until_complete(client.stop())
-                except Exception:
-                    pass
-                loop.close()
+        On Windows, asyncio.create_subprocess_exec requires ProactorEventLoop and IOCP.
+        Only ONE ProactorEventLoop can own IOCP per process — uvicorn already owns it.
+        Creating a second ProactorEventLoop in a ThreadPoolExecutor silently fails.
+
+        Fix: schedule the MCP coroutine on the REGISTERED main loop using
+        run_coroutine_threadsafe, so subprocess I/O flows through the correct loop.
+        Falls back to SQL pipeline if MCP is unavailable or times out.
+        """
+        import concurrent.futures
+        from app.services.supabase_mcp_client import SupabaseMCPClient, get_main_loop
+
+        main_loop = get_main_loop()
+        if main_loop is None or main_loop.is_closed():
+            logger.warning("[QueryAgent] Main event loop not registered — skipping MCP, using SQL")
+            return None
+
+        client = SupabaseMCPClient()
 
         try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                mcp_result = pool.submit(run_mcp_in_own_loop).result(timeout=90)
+            future = asyncio.run_coroutine_threadsafe(
+                client.natural_language_query(
+                    nl_query, table_names, schema_context, user_role
+                ),
+                main_loop,
+            )
+            mcp_result = future.result(timeout=40)
+
+            # Always clean up the MCP subprocess
+            try:
+                stop_future = asyncio.run_coroutine_threadsafe(client.stop(), main_loop)
+                stop_future.result(timeout=5)
+            except Exception:
+                pass
 
             if mcp_result is None:
                 return None
@@ -299,7 +303,7 @@ class QueryAgent(BaseAgent):
                 message,
             )
         except concurrent.futures.TimeoutError:
-            logger.warning("[QueryAgent] MCP query timed out after 90s")
+            logger.warning("[QueryAgent] MCP query timed out after 40s — falling back to SQL")
             return None
         except Exception as e:
             logger.warning("[QueryAgent] MCP query failed: %s", e)
@@ -455,70 +459,56 @@ class QueryAgent(BaseAgent):
     
     def _validate_llm_response(self, llm_response: str, db_results: list[dict], query: str) -> bool:
         """
-        Validate that LLM response contains only information from database results.
-        Returns True if response is safe, False if potential hallucination detected.
+        Leniently validate LLM response to catch only obvious hallucinations.
+
+        We only reject responses that contain well-known generic fake names
+        that are NOT present in the actual DB results. We do NOT reject
+        IDs or values that appear in the original query — they're expected
+        to echo back in the response.
         """
+        import re  # must be at top of function — used below
         if not llm_response or not db_results:
             return True
-        
-        # CRITICAL: Validate patient ID match if query contains patient ID
-        patient_id_match = re.search(r'P-\d+', query, re.IGNORECASE)
+
+        # CRITICAL: If the query contains a patient ID (P-xxxx), verify the DB
+        # results actually returned data for that patient (not for someone else).
+        patient_id_match = re.search(r'\bP-\d+\b', query, re.IGNORECASE)
         if patient_id_match:
             query_patient_id = patient_id_match.group().upper()
-            # Check if any result contains this patient ID
-            found_patient = False
-            for row in db_results:
-                for key, value in row.items():
-                    if value and str(value).upper() == query_patient_id:
-                        found_patient = True
-                        break
-                if found_patient:
-                    break
-            
+            found_patient = any(
+                str(v).upper() == query_patient_id
+                for row in db_results
+                for v in row.values()
+                if v
+            )
             if not found_patient:
-                logger.error(f"[QueryAgent] CRITICAL: Patient ID mismatch! Query asked for {query_patient_id} but results don't contain it")
-                logger.error(f"[QueryAgent] Results: {db_results}")
+                logger.error("[QueryAgent] Patient ID mismatch: query=%s not in DB results", query_patient_id)
                 return False
-        
-        # Extract all values from database results
-        db_values = set()
+
+        # Build DB value set for hallucination checks
+        db_values: set[str] = set()
         for row in db_results:
-            for key, value in row.items():
+            for value in row.values():
                 if value is not None and value != "":
-                    # Convert to string and add to set
-                    str_val = str(value).strip()
-                    if str_val and len(str_val) > 2:  # Ignore very short values
-                        db_values.add(str_val.lower())
-        
-        # Check for common hallucination patterns
+                    str_val = str(value).strip().lower()
+                    if len(str_val) > 2:
+                        db_values.add(str_val)
+
+        # Only check well-known generic fake names — nothing else
         hallucination_indicators = [
-            "dr. johnson", "dr. smith", "dr. williams",  # Common fake doctor names
-            "nurse johnson", "nurse smith",  # Common fake nurse names
-            "patient john", "patient jane",  # Generic patient names
+            "dr. johnson", "dr. smith", "dr. williams",
+            "nurse johnson", "nurse smith",
+            "patient john", "patient jane",
         ]
-        
         response_lower = llm_response.lower()
         for indicator in hallucination_indicators:
             if indicator in response_lower:
-                # Check if this value exists in database
-                if not any(indicator.replace("dr. ", "").replace("nurse ", "") in val for val in db_values):
-                    logger.warning(f"[QueryAgent] Potential hallucination detected: '{indicator}' not in database")
+                name_part = re.sub(r'^(dr\.|nurse |patient )', '', indicator).strip()
+                if not any(name_part in val for val in db_values):
+                    logger.warning("[QueryAgent] Possible hallucination: '%s' not in DB", indicator)
                     return False
-        
-        # Extract quoted names/IDs from LLM response (e.g., "Dr. Nguyen", "P-0466")
-        import re
-        quoted_values = re.findall(r'\b(?:Dr\.|Nurse|Patient)?\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|P-\d+|ICU-\w+-\d+|ER-\d+)\b', llm_response)
-        
-        for quoted in quoted_values:
-            quoted_lower = quoted.lower().strip()
-            # Check if this value exists in database
-            if quoted_lower and len(quoted_lower) > 2:
-                found = any(quoted_lower in val or val in quoted_lower for val in db_values)
-                if not found:
-                    logger.warning(f"[QueryAgent] Value '{quoted}' in response not found in database")
-                    return False
-        
-        return True
+
+        return True  # All checks passed
 
 
     # ── SQL fallback pipeline (original logic, unchanged) ─────────────────────

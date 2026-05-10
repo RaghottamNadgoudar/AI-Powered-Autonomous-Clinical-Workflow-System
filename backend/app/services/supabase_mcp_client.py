@@ -25,9 +25,28 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-# Per-query timeout in seconds. If exceeded, the MCP process is killed and
-# restarted, then the query is retried once before giving up.
-MCP_QUERY_TIMEOUT = 60
+# Per-query timeout in seconds. Kept short so MCP fails fast and SQL fallback
+# runs well within the 120s frontend timeout.
+MCP_QUERY_TIMEOUT = 15
+
+# ── Main event loop registry ──────────────────────────────────────────────────
+# Uvicorn's ProactorEventLoop is captured at startup and stored here.
+# All MCP subprocess work is scheduled on THIS loop to avoid the Windows IOCP
+# conflict that occurs when a ThreadPoolExecutor thread creates a second
+# ProactorEventLoop while uvicorn's loop is already running.
+_main_loop: Optional["asyncio.AbstractEventLoop"] = None
+
+
+def set_main_loop(loop: "asyncio.AbstractEventLoop") -> None:
+    """Called once during app startup to register uvicorn's event loop."""
+    global _main_loop
+    _main_loop = loop
+    logger.info("[MCP] Main event loop registered: %s", type(loop).__name__)
+
+
+def get_main_loop() -> Optional["asyncio.AbstractEventLoop"]:
+    """Return the registered main loop, or None if not yet set."""
+    return _main_loop
 
 
 class SupabaseMCPClient:
@@ -90,20 +109,47 @@ class SupabaseMCPClient:
             )
             logger.info("Supabase MCP server started (pid=%s)", self._proc.pid)
 
-            # MCP initialize handshake
-            await self._send_request_raw("initialize", {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "clinical-workflow", "version": "1.0"},
-            })
-            self._initialized = True
-            return True
+            # MCP initialize handshake — with timeout so we don't hang on startup
+            try:
+                await asyncio.wait_for(
+                    self._send_request_raw("initialize", {
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {},
+                        "clientInfo": {"name": "clinical-workflow", "version": "1.0"},
+                    }),
+                    timeout=10,
+                )
+                self._initialized = True
+                return True
+            except asyncio.TimeoutError:
+                # Read stderr for diagnostics
+                try:
+                    stderr_data = await asyncio.wait_for(
+                        self._proc.stderr.read(2048), timeout=2
+                    )
+                    logger.warning("MCP handshake timed out. stderr: %s", stderr_data.decode(errors="replace")[:500])
+                except Exception:
+                    logger.warning("MCP handshake timed out (no stderr)")
+                if self._proc.returncode is None:
+                    self._proc.kill()
+                return False
+            except RuntimeError as e:
+                # Handshake failed — read stderr for root cause
+                try:
+                    stderr_data = await asyncio.wait_for(
+                        self._proc.stderr.read(2048), timeout=2
+                    )
+                    err_text = stderr_data.decode(errors="replace").strip()
+                    logger.warning("MCP handshake failed: %s | stderr: %s", e, err_text[:300])
+                except Exception:
+                    logger.warning("MCP handshake failed: %s", e)
+                return False
 
         except FileNotFoundError:
             logger.warning("npx not found — MCP unavailable. Install Node.js.")
             return False
         except Exception as e:
-            logger.warning("Failed to start MCP server: %s", e)
+            logger.warning("Failed to start MCP server: %s", e or type(e).__name__)
             return False
 
     async def _ensure_started(self) -> bool:
@@ -239,7 +285,9 @@ class SupabaseMCPClient:
         if not tools:
             return None
 
-        # ── Attempt 1: Gemini Flash ───────────────────────────────────────
+        # ── Single attempt: Gemini Flash (fast, cheap) ────────────────────
+        # We do ONE attempt only. If it times out (15s) we fall back to SQL immediately.
+        # Previously 3 attempts × 60s each = up to 180s which exceeded the 120s frontend timeout.
         result = await self._try_mcp_attempt(
             nl_query, accessible_tables, schema_context, user_role,
             tools, use_high_reasoning=False, attempt_num=1,
@@ -247,35 +295,7 @@ class SupabaseMCPClient:
         if result is not None:
             return result
 
-        # ── Restart MCP server before retries ────────────────────────────
-        logger.warning("MCP attempt 1 failed — restarting server for retry")
-        restarted = await self._restart()
-        if not restarted:
-            logger.error("MCP server could not restart — skipping to SQL")
-            return None
-
-        tools = await self.list_tools()
-        if not tools:
-            return None
-
-        # ── Attempt 2: Gemini Flash (after restart) ───────────────────────
-        result = await self._try_mcp_attempt(
-            nl_query, accessible_tables, schema_context, user_role,
-            tools, use_high_reasoning=False, attempt_num=2,
-        )
-        if result is not None:
-            return result
-
-        # ── Attempt 3: DeepSeek-R1 (high-reasoning escalation) ───────────
-        logger.warning("MCP attempt 2 failed — escalating to DeepSeek-R1")
-        result = await self._try_mcp_attempt(
-            nl_query, accessible_tables, schema_context, user_role,
-            tools, use_high_reasoning=True, attempt_num=3,
-        )
-        if result is not None:
-            return result
-
-        logger.error("All 3 MCP attempts failed — SQL fallback will be used")
+        logger.warning("MCP single attempt failed — falling back to SQL pipeline")
         return None
 
     async def _try_mcp_attempt(
@@ -334,7 +354,7 @@ class SupabaseMCPClient:
             model   = settings.active_low_reasoning_model
             base_url = settings.active_low_reasoning_base_url
 
-        http_client = httpx.AsyncClient(timeout=55.0)
+        http_client = httpx.AsyncClient(timeout=12.0)
         client = openai.AsyncOpenAI(
             api_key=api_key,
             base_url=base_url,
@@ -397,7 +417,7 @@ class SupabaseMCPClient:
             {"role": "user",   "content": nl_query},
         ]
 
-        max_iterations = 6
+        max_iterations = 3
         last_tool_data: list[dict] = []
         last_tool_text: str = ""
 
