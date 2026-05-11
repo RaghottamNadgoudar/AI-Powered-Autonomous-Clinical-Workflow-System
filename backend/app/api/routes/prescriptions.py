@@ -15,29 +15,63 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _get_active_template_info(sb) -> dict:
+    """Fetch active template from DB. Returns dict with hospital_name, description, file_name."""
+    try:
+        result = sb.table("prescription_templates").select("*").eq("is_active", True).limit(1).execute()
+        if result.data:
+            tpl = result.data[0]
+            # Prefer the dedicated hospital_name column; fall back to parsing file_name
+            hospital_name = (tpl.get("hospital_name") or "").strip()
+            if not hospital_name:
+                hospital_name = (
+                    tpl.get("file_name", "")
+                    .replace(".pdf", "").replace("_template", "").replace("_", " ").upper()
+                )
+            return {
+                "hospital_name": hospital_name or tpl.get("name", "General Hospital").upper(),
+                "template_name": tpl.get("name", ""),
+                "description": tpl.get("description", ""),
+                "template_id": tpl.get("id"),
+            }
+    except Exception as e:
+        logger.warning(f"[Prescriptions] Could not fetch active template: {e}")
+    return {
+        "hospital_name": "GENERAL HOSPITAL",
+        "template_name": "Default",
+        "description": "",
+        "template_id": None,
+    }
+
+
 @router.get("/{prescription_id}/pdf", tags=["Prescriptions"])
 def generate_prescription_pdf(prescription_id: str):
-    """Fetch a prescription from DB and generate a downloadable PDF."""
+    """Fetch a prescription from DB and generate a downloadable PDF using the active template branding."""
     if FPDF is None:
         raise HTTPException(status_code=500, detail="fpdf library is not installed.")
 
     sb = get_supabase()
-    result = sb.table("prescriptions").select("*").eq("prescription_id", prescription_id).execute()
 
+    # Fetch prescription
+    result = sb.table("prescriptions").select("*").eq("prescription_id", prescription_id).execute()
     if not result.data:
         raise HTTPException(status_code=404, detail=f"Prescription {prescription_id} not found")
-
     rx = result.data[0]
+
+    # Fetch active template branding
+    tpl = _get_active_template_info(sb)
+    hospital_name = tpl["hospital_name"]
+    logger.info(f"[Prescriptions] Generating PDF for {prescription_id} using template: {tpl['template_name']} ({hospital_name})")
 
     # ── Build PDF ─────────────────────────────────────────────────────────────
     pdf = FPDF()
     pdf.add_page()
 
-    # Header
+    # Hospital Header — uses active template name
     pdf.set_font("Arial", "B", 22)
-    pdf.cell(190, 18, "ST. JUDE GENERAL HOSPITAL", 0, 1, "C")
-    pdf.set_font("Arial", "", 10)
-    pdf.cell(190, 8, "123 Medical Plaza, Health City  |  Phone: (555) 123-4567", 0, 1, "C")
+    pdf.cell(190, 18, hospital_name, 0, 1, "C")
+    pdf.set_font("Arial", "I", 10)
+    pdf.cell(190, 8, tpl["description"] or "Department of Medicine", 0, 1, "C")
     pdf.line(10, pdf.get_y(), 200, pdf.get_y())
 
     pdf.ln(12)
@@ -83,7 +117,12 @@ def generate_prescription_pdf(prescription_id: str):
     pdf.cell(120, 8, "", 0, 0)
     pdf.cell(70, 8, "________________________", 0, 1, "C")
     pdf.cell(120, 8, "", 0, 0)
-    pdf.cell(70, 8, f"Doctor: {rx.get('doctor_id', '')[:12]}...", 0, 1, "C")
+    pdf.cell(70, 8, "Doctor Name & Signature", 0, 1, "C")
+
+    # Footer with hospital name
+    pdf.ln(10)
+    pdf.set_font("Arial", "I", 8)
+    pdf.cell(190, 6, f"{hospital_name} — This is a computer-generated prescription.", 0, 1, "C")
 
     # Return as PDF response
     pdf_bytes = pdf.output(dest="S").encode("latin-1")
@@ -122,6 +161,7 @@ def list_templates():
 async def upload_template(
     file: UploadFile = File(...),
     name: str = Form(...),
+    hospital_name: str = Form(""),
     description: str = Form(""),
     includes: str = Form(""),
 ):
@@ -155,10 +195,15 @@ async def upload_template(
 
     # Insert metadata into DB
     tpl_id = f"tpl-{uuid.uuid4().hex[:8]}"
+    # Derive hospital_name from explicit input, or fall back to parsing file name
+    resolved_hospital = (hospital_name or "").strip().upper() or (
+        file.filename.replace(".pdf", "").replace("_template", "").replace("_", " ").upper()
+    )
     try:
         sb.table("prescription_templates").insert({
             "id": tpl_id,
             "name": name,
+            "hospital_name": resolved_hospital,
             "description": description,
             "file_name": file.filename,
             "file_url": file_url,

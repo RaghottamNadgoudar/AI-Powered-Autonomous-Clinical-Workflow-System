@@ -34,6 +34,7 @@ export default function PrescriptionsPage() {
   const [uploadError, setUploadError] = useState("");
   const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [newName, setNewName] = useState("");
+  const [newHospitalName, setNewHospitalName] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newIncludes, setNewIncludes] = useState("Static header, Patient demographics, Prescription");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -78,6 +79,7 @@ export default function PrescriptionsPage() {
       const formData = new FormData();
       formData.append("file", selectedFile);
       formData.append("name", newName);
+      formData.append("hospital_name", newHospitalName);
       formData.append("description", newDesc || "Custom prescription template");
       formData.append("includes", newIncludes);
 
@@ -92,7 +94,7 @@ export default function PrescriptionsPage() {
       }
 
       setUploadSuccess(true);
-      setNewName(""); setNewDesc(""); setSelectedFile(null);
+      setNewName(""); setNewHospitalName(""); setNewDesc(""); setSelectedFile(null);
       if (fileRef.current) fileRef.current.value = "";
       setTimeout(() => setUploadSuccess(false), 4000);
       // Refresh the list
@@ -247,6 +249,15 @@ export default function PrescriptionsPage() {
                 placeholder="e.g. AIIMS Standard Prescription"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
+                className="h-8 text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Hospital Name (as it appears on PDF) *</Label>
+              <Input
+                placeholder="e.g. AIIMS BENGALURU"
+                value={newHospitalName}
+                onChange={(e) => setNewHospitalName(e.target.value)}
                 className="h-8 text-sm"
               />
             </div>
