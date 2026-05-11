@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,91 +9,117 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
   FileText, Upload, CheckCircle2, Trash2, Eye, Star,
-  PlusCircle, Info, Layers, AlertTriangle,
+  PlusCircle, Info, Layers, AlertTriangle, Loader2,
 } from "lucide-react";
+
+const API = "http://localhost:8000/api/prescriptions";
 
 interface PrescriptionTemplate {
   id: string;
   name: string;
   description: string;
-  uploadedAt: string;
+  created_at: string;
   pages: number;
-  isActive: boolean;
+  is_active: boolean;
   includes: string[];
-  fileName: string;
-  size: string;
+  file_name: string;
+  file_url: string;
+  file_size: string;
 }
 
-const MOCK_TEMPLATES: PrescriptionTemplate[] = [
-  {
-    id: "tpl-001",
-    name: "AIIMS Standard Prescription",
-    description: "Official hospital letterhead with digital signature block, QR code for verification, and patient demographic header.",
-    uploadedAt: "2026-05-01",
-    pages: 2,
-    isActive: true,
-    includes: ["Static hospital header", "Patient demographics", "Prescription table", "Doctor signature", "QR verification code"],
-    fileName: "aiims_prescription_v2.pdf",
-    size: "1.2 MB",
-  },
-  {
-    id: "tpl-002",
-    name: "Discharge Summary Template",
-    description: "Multi-page template for discharge summaries including lab reports, medication list, and follow-up instructions.",
-    uploadedAt: "2026-04-15",
-    pages: 4,
-    isActive: false,
-    includes: ["Static hospital header", "Diagnosis summary", "Lab test results", "Discharge medications", "Follow-up schedule"],
-    fileName: "discharge_summary_v1.pdf",
-    size: "2.8 MB",
-  },
-];
-
 export default function PrescriptionsPage() {
-  const [templates, setTemplates] = useState<PrescriptionTemplate[]>(MOCK_TEMPLATES);
+  const [templates, setTemplates] = useState<PrescriptionTemplate[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newIncludes, setNewIncludes] = useState("Static header, Patient demographics, Prescription");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // Load templates from backend on mount
+  useEffect(() => {
+    fetchTemplates();
+  }, []);
+
+  const fetchTemplates = async () => {
+    setLoadingTemplates(true);
+    try {
+      const res = await fetch(`${API}/templates/list`);
+      const data = await res.json();
+      setTemplates(data.templates || []);
+    } catch (e) {
+      console.error("Failed to load templates:", e);
+    } finally {
+      setLoadingTemplates(false);
+    }
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) setSelectedFile(file);
+    if (file) {
+      if (!file.name.toLowerCase().endsWith(".pdf")) {
+        setUploadError("Only PDF files are accepted.");
+        return;
+      }
+      setUploadError("");
+      setSelectedFile(file);
+    }
   };
 
   const handleUpload = async () => {
     if (!selectedFile || !newName) return;
     setUploading(true);
-    // Simulate upload
-    await new Promise((r) => setTimeout(r, 1500));
-    const newTemplate: PrescriptionTemplate = {
-      id: `tpl-${Date.now()}`,
-      name: newName,
-      description: newDesc || "Custom prescription template",
-      uploadedAt: new Date().toISOString().split("T")[0],
-      pages: 1,
-      isActive: false,
-      includes: newIncludes.split(",").map((s) => s.trim()).filter(Boolean),
-      fileName: selectedFile.name,
-      size: `${(selectedFile.size / 1024 / 1024).toFixed(1)} MB`,
-    };
-    setTemplates((prev) => [...prev, newTemplate]);
-    setUploading(false);
-    setUploadSuccess(true);
-    setNewName(""); setNewDesc(""); setSelectedFile(null);
-    if (fileRef.current) fileRef.current.value = "";
-    setTimeout(() => setUploadSuccess(false), 3000);
+    setUploadError("");
+
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      formData.append("name", newName);
+      formData.append("description", newDesc || "Custom prescription template");
+      formData.append("includes", newIncludes);
+
+      const res = await fetch(`${API}/templates/upload`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || `Upload failed (${res.status})`);
+      }
+
+      setUploadSuccess(true);
+      setNewName(""); setNewDesc(""); setSelectedFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+      setTimeout(() => setUploadSuccess(false), 4000);
+      // Refresh the list
+      await fetchTemplates();
+    } catch (e: any) {
+      setUploadError(e.message || "Upload failed. Please try again.");
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const setActive = (id: string) => {
-    setTemplates((prev) => prev.map((t) => ({ ...t, isActive: t.id === id })));
+  const setActive = async (id: string) => {
+    try {
+      await fetch(`${API}/templates/${id}/activate`, { method: "POST" });
+      await fetchTemplates();
+    } catch (e) {
+      console.error("Failed to activate template:", e);
+    }
   };
 
-  const deleteTemplate = (id: string) => {
-    setTemplates((prev) => prev.filter((t) => t.id !== id));
+  const deleteTemplate = async (id: string) => {
+    try {
+      await fetch(`${API}/templates/${id}`, { method: "DELETE" });
+      await fetchTemplates();
+    } catch (e) {
+      console.error("Failed to delete template:", e);
+    }
   };
 
   return (
@@ -119,7 +145,7 @@ export default function PrescriptionsPage() {
         <div className="text-sm text-blue-700 dark:text-blue-300 space-y-1">
           <p className="font-medium">How prescription templates work</p>
           <ul className="list-disc list-inside space-y-1 text-xs opacity-80">
-            <li>Upload a PDF with your hospital's branding (letterhead, logos, footers).</li>
+            <li>Upload a PDF with your hospital&apos;s branding (letterhead, logos, footers).</li>
             <li>The active template is used every time a doctor generates a prescription.</li>
             <li>Templates can be multi-page — e.g. page 1 static hospital info, page 2 prescription, page 3+ test reports.</li>
             <li>Patient data, diagnoses, medications, and doctor signature are auto-filled at generation time.</li>
@@ -133,62 +159,76 @@ export default function PrescriptionsPage() {
         <h2 className="text-base font-semibold flex items-center gap-2 mb-4">
           <Layers className="h-4 w-4 text-primary" /> Uploaded Templates
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {templates.map((tpl) => (
-            <Card key={tpl.id} className={tpl.isActive ? "border-primary/60 bg-primary/5" : ""}>
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                      {tpl.name}
-                      {tpl.isActive && <Badge className="text-[10px] h-4 bg-primary/20 text-primary border-primary/30">Active</Badge>}
-                    </CardTitle>
-                    <CardDescription className="text-xs mt-1">{tpl.description}</CardDescription>
+        {loadingTemplates ? (
+          <div className="flex items-center justify-center py-12 text-muted-foreground gap-2">
+            <Loader2 className="h-5 w-5 animate-spin" /> Loading templates...
+          </div>
+        ) : templates.length === 0 ? (
+          <div className="text-center py-12 text-muted-foreground text-sm">
+            No templates uploaded yet. Upload your first template below.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {templates.map((tpl) => (
+              <Card key={tpl.id} className={tpl.is_active ? "border-primary/60 bg-primary/5" : ""}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                        {tpl.name}
+                        {tpl.is_active && <Badge className="text-[10px] h-4 bg-primary/20 text-primary border-primary/30">Active</Badge>}
+                      </CardTitle>
+                      <CardDescription className="text-xs mt-1">{tpl.description}</CardDescription>
+                    </div>
+                    <FileText className="h-8 w-8 text-muted-foreground/40 shrink-0" />
                   </div>
-                  <FileText className="h-8 w-8 text-muted-foreground/40 shrink-0" />
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex flex-wrap gap-1">
-                  {tpl.includes.map((inc, i) => (
-                    <span key={i} className="text-[10px] px-2 py-0.5 rounded-full bg-muted border border-border">{inc}</span>
-                  ))}
-                </div>
-                <div className="text-[11px] text-muted-foreground flex gap-4">
-                  <span>{tpl.pages} page{tpl.pages > 1 ? "s" : ""}</span>
-                  <span>{tpl.size}</span>
-                  <span>Uploaded {tpl.uploadedAt}</span>
-                </div>
-                <Separator />
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant={tpl.isActive ? "secondary" : "default"}
-                    className="h-7 text-xs gap-1"
-                    onClick={() => setActive(tpl.id)}
-                    disabled={tpl.isActive}
-                  >
-                    <Star className="h-3 w-3" />
-                    {tpl.isActive ? "Currently Active" : "Set Active"}
-                  </Button>
-                  <Button size="sm" variant="outline" className="h-7 text-xs gap-1">
-                    <Eye className="h-3 w-3" /> Preview
-                  </Button>
-                  {!tpl.isActive && (
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex flex-wrap gap-1">
+                    {(tpl.includes || []).map((inc, i) => (
+                      <span key={i} className="text-[10px] px-2 py-0.5 rounded-full bg-muted border border-border">{inc}</span>
+                    ))}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground flex gap-4">
+                    <span>{tpl.pages} page{tpl.pages > 1 ? "s" : ""}</span>
+                    <span>{tpl.file_size}</span>
+                    <span>Uploaded {tpl.created_at?.split("T")[0]}</span>
+                  </div>
+                  <Separator />
+                  <div className="flex gap-2">
                     <Button
                       size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs text-red-500 hover:text-red-600 hover:bg-red-500/10 ml-auto"
-                      onClick={() => deleteTemplate(tpl.id)}
+                      variant={tpl.is_active ? "secondary" : "default"}
+                      className="h-7 text-xs gap-1"
+                      onClick={() => setActive(tpl.id)}
+                      disabled={tpl.is_active}
                     >
-                      <Trash2 className="h-3 w-3" />
+                      <Star className="h-3 w-3" />
+                      {tpl.is_active ? "Currently Active" : "Set Active"}
                     </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                    {tpl.file_url && (
+                      <Button size="sm" variant="outline" className="h-7 text-xs gap-1" asChild>
+                        <a href={tpl.file_url} target="_blank" rel="noopener noreferrer">
+                          <Eye className="h-3 w-3" /> Preview
+                        </a>
+                      </Button>
+                    )}
+                    {!tpl.is_active && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs text-red-500 hover:text-red-600 hover:bg-red-500/10 ml-auto"
+                        onClick={() => deleteTemplate(tpl.id)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Upload New */}
@@ -261,6 +301,13 @@ export default function PrescriptionsPage() {
             </div>
           )}
 
+          {uploadError && (
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-600 text-sm">
+              <AlertTriangle className="h-4 w-4" />
+              {uploadError}
+            </div>
+          )}
+
           <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
             <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
             <p className="text-xs text-amber-700 dark:text-amber-400">
@@ -274,7 +321,7 @@ export default function PrescriptionsPage() {
             className="gap-2"
           >
             {uploading ? (
-              <><span className="animate-spin">⏳</span> Uploading...</>
+              <><Loader2 className="h-4 w-4 animate-spin" /> Uploading...</>
             ) : (
               <><Upload className="h-4 w-4" /> Upload Template</>
             )}
