@@ -379,8 +379,7 @@ class PrescriptionAgent(BaseAgent):
             f"  Patient    : {pid}\n"
             f"  Medicines  :\n{meds_formatted}\n"
             f"  Notes      : {notes or '(none)'}\n\n"
-            f"The prescription has been saved and will use the active hospital template "
-            f"when printed."
+            f"📥 **[Download Prescription PDF](http://localhost:8000/api/prescriptions/{rx_id}/pdf)**"
         )
 
     # ── View ──────────────────────────────────────────────────────────────────

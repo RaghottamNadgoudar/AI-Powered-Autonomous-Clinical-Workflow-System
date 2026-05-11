@@ -177,6 +177,8 @@ app.include_router(audit.router,                     prefix="/api", tags=["Audit
 app.include_router(dashboard.router,                 prefix="/api", tags=["Dashboard"])
 app.include_router(hr_routes.router,                 prefix="/api", tags=["HR"])
 app.include_router(config_routes.router,             prefix="/api", tags=["Setup"])
+from app.api.routes import prescriptions
+app.include_router(prescriptions.router,             prefix="/api/prescriptions", tags=["Prescriptions"])
 app.include_router(emergency_overrides.router,       tags=["Emergency Overrides"])
 
 
