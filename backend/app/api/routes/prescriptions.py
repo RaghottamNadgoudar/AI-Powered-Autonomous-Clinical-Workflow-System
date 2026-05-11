@@ -15,6 +15,26 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _sanitize_for_pdf(text: str) -> str:
+    """Replace non-latin-1 characters with safe ASCII equivalents for fpdf."""
+    if not text:
+        return ""
+    replacements = {
+        "\u2014": "-",   # em-dash
+        "\u2013": "-",   # en-dash
+        "\u2018": "'",   # left single quote
+        "\u2019": "'",   # right single quote
+        "\u201c": '"',   # left double quote
+        "\u201d": '"',   # right double quote
+        "\u2026": "...", # ellipsis
+        "\u2022": "*",   # bullet
+    }
+    for k, v in replacements.items():
+        text = text.replace(k, v)
+    # Final fallback: encode to latin-1, replacing anything we missed
+    return text.encode("latin-1", errors="replace").decode("latin-1")
+
+
 def _get_active_template_info(sb) -> dict:
     """Fetch active template from DB. Returns dict with hospital_name, description, file_name."""
     try:
@@ -71,7 +91,7 @@ def generate_prescription_pdf(prescription_id: str):
     pdf.set_font("Arial", "B", 22)
     pdf.cell(190, 18, hospital_name, 0, 1, "C")
     pdf.set_font("Arial", "I", 10)
-    pdf.cell(190, 8, tpl["description"] or "Department of Medicine", 0, 1, "C")
+    pdf.cell(190, 8, _sanitize_for_pdf(tpl["description"] or "Department of Medicine"), 0, 1, "C")
     pdf.line(10, pdf.get_y(), 200, pdf.get_y())
 
     pdf.ln(12)
@@ -96,10 +116,10 @@ def generate_prescription_pdf(prescription_id: str):
     medicines = rx.get("medicines", [])
     for i, med in enumerate(medicines, 1):
         pdf.set_font("Arial", "B", 12)
-        pdf.cell(190, 8, f"{i}. {med.get('name', 'Unknown')}", 0, 1)
+        pdf.cell(190, 8, _sanitize_for_pdf(f"{i}. {med.get('name', 'Unknown')}"), 0, 1)
         pdf.set_font("Arial", "", 11)
-        pdf.cell(190, 7, f"    Dosage: {med.get('dosage', '')}  |  Frequency: {med.get('cycle', '')}", 0, 1)
-        pdf.cell(190, 7, f"    Duration: {med.get('duration', '')}  |  Instructions: {med.get('with_food', '')}", 0, 1)
+        pdf.cell(190, 7, _sanitize_for_pdf(f"    Dosage: {med.get('dosage', '')}  |  Frequency: {med.get('cycle', '')}"), 0, 1)
+        pdf.cell(190, 7, _sanitize_for_pdf(f"    Duration: {med.get('duration', '')}  |  Instructions: {med.get('with_food', '')}"), 0, 1)
         pdf.ln(3)
 
     # Notes
@@ -109,7 +129,7 @@ def generate_prescription_pdf(prescription_id: str):
         pdf.set_font("Arial", "B", 12)
         pdf.cell(190, 8, "Special Instructions:", 0, 1)
         pdf.set_font("Arial", "", 11)
-        pdf.multi_cell(190, 7, notes)
+        pdf.multi_cell(190, 7, _sanitize_for_pdf(notes))
 
     # Signature block
     pdf.ln(30)
@@ -122,7 +142,7 @@ def generate_prescription_pdf(prescription_id: str):
     # Footer with hospital name
     pdf.ln(10)
     pdf.set_font("Arial", "I", 8)
-    pdf.cell(190, 6, f"{hospital_name} — This is a computer-generated prescription.", 0, 1, "C")
+    pdf.cell(190, 6, _sanitize_for_pdf(f"{hospital_name} - This is a computer-generated prescription."), 0, 1, "C")
 
     # Return as PDF response
     pdf_bytes = pdf.output(dest="S").encode("latin-1")
