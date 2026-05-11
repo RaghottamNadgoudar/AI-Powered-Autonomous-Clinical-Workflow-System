@@ -213,7 +213,16 @@ export function ChatInterface() {
               <div className={cn("max-w-[85%] rounded-xl px-3.5 py-2.5",
                 msg.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"
               )}>
-                <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                <p className="text-sm whitespace-pre-wrap">{
+                  msg.content.split(/(https?:\/\/[^\s]+)/g).map((part, idx) =>
+                    /^https?:\/\//.test(part) ? (
+                      <a key={idx} href={part} target="_blank" rel="noopener noreferrer"
+                         className="text-blue-500 underline hover:text-blue-400 break-all"
+                         onClick={(e) => e.stopPropagation()}
+                      >{part.includes('/pdf') ? '📥 Download Prescription PDF' : part}</a>
+                    ) : part
+                  )
+                }</p>
                 {msg.meta && (
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {msg.meta.model && <Badge variant="outline" className="text-[9px] h-4 bg-background/50">{msg.meta.model.split("/").pop()}</Badge>}
