@@ -366,6 +366,7 @@ class PrescriptionAgent(BaseAgent):
             pass
 
         meds_formatted = _format_medicines(meds)
+        pdf_url = f"http://localhost:8000/api/prescriptions/{rx_id}/pdf"
         return self._success(
             {
                 "prescription_id": rx_id,
@@ -373,13 +374,14 @@ class PrescriptionAgent(BaseAgent):
                 "encounter_id":    eid,
                 "medicines":       meds,
                 "notes":           notes,
+                "pdf_url":         pdf_url,
             },
             f"✅ Prescription generated!\n\n"
             f"  ID         : {rx_id}\n"
             f"  Patient    : {pid}\n"
             f"  Medicines  :\n{meds_formatted}\n"
             f"  Notes      : {notes or '(none)'}\n\n"
-            f"📥 **[Download Prescription PDF](http://localhost:8000/api/prescriptions/{rx_id}/pdf)**"
+            f"📥 Download PDF: {pdf_url}"
         )
 
     # ── View ──────────────────────────────────────────────────────────────────
