@@ -185,6 +185,8 @@ app.include_router(patient_routes.router,            prefix="/api/patients", tag
 from app.api.routes import wizard as wizard_routes
 app.include_router(wizard_routes.router,             prefix="/api/wizard", tags=["Wizard"])
 app.include_router(emergency_overrides.router,       tags=["Emergency Overrides"])
+from app.api.routes import billing_forms as billing_form_routes
+app.include_router(billing_form_routes.router,       tags=["Billing Forms"])
 
 
 @app.get("/", tags=["Root"])
