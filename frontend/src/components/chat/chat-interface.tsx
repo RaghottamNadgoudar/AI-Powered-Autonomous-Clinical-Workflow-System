@@ -408,16 +408,50 @@ export function ChatInterface() {
                     size === "fullscreen" ? "max-w-[70%]" : "max-w-[85%]"
                   )}
                 >
-                  {/* Inline message renderer — handles bold **text**, `code`, and line breaks */}
+                  {/* Inline message renderer — handles **bold**, `code`, [link](url), line breaks */}
                   <div className={cn("text-sm leading-relaxed whitespace-pre-wrap break-words", size === "fullscreen" ? "text-[13px]" : "text-[13px]")}>
-                    {msg.content.split(/(\*\*[^*]+\*\*|`[^`]+`|\n)/).map((part, i) => {
-                      if (part.startsWith("**") && part.endsWith("**"))
-                        return <strong key={i}>{part.slice(2, -2)}</strong>;
-                      if (part.startsWith("`") && part.endsWith("`"))
-                        return <code key={i} className="rounded bg-black/20 px-1 py-0.5 font-mono text-[11px]">{part.slice(1, -1)}</code>;
-                      if (part === "\n") return <br key={i} />;
-                      return <span key={i}>{part}</span>;
-                    })}
+                    {msg.content
+                      .split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/\S+|\n)/)
+                      .map((part, i) => {
+                        // Bold
+                        if (part.startsWith("**") && part.endsWith("**"))
+                          return <strong key={i}>{part.slice(2, -2)}</strong>;
+                        // Inline code
+                        if (part.startsWith("`") && part.endsWith("`"))
+                          return <code key={i} className="rounded bg-black/20 px-1 py-0.5 font-mono text-[11px]">{part.slice(1, -1)}</code>;
+                        // Markdown link [label](url)
+                        const mdLink = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
+                        if (mdLink) {
+                          return (
+                            <a
+                              key={i}
+                              href={mdLink[2]}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 mt-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary text-[12px] font-medium transition-colors cursor-pointer border border-primary/20"
+                            >
+                              {mdLink[1]}
+                            </a>
+                          );
+                        }
+                        // Bare URL
+                        if (part.match(/^https?:\/\/\S+$/)) {
+                          return (
+                            <a
+                              key={i}
+                              href={part}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-primary underline underline-offset-2 break-all text-[11px]"
+                            >
+                              {part}
+                            </a>
+                          );
+                        }
+                        // Line break
+                        if (part === "\n") return <br key={i} />;
+                        return <span key={i}>{part}</span>;
+                      })}
                   </div>
 
                   {msg.meta && (

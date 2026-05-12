@@ -228,35 +228,27 @@ _SEED_STORE: dict[str, UserInDB] = {}
 
 def _build_seed_store():
     """
-    Seed store mirrors actual Supabase users so offline fallback works.
-    Hashed passwords are the real bcrypt hashes from the DB — no plaintext stored.
+    Pre-populate a warm in-memory cache from Supabase at startup.
+    NO hardcoded credentials — all hashes come from the live DB.
+    If Supabase is unreachable at startup the cache stays empty;
+    get_user_by_email() will try the live DB on every request.
     """
-    # Real users from Supabase (hashes copied directly — no password change needed)
-    real_users = [
-        # (id, email, full_name, role, dept, employee_id, hashed_password)
-        ("dec3ae85-8491-4b52-8656-cf6e68b1066e", "board@hospital.com",            "Hospital Board Director", HospitalRole.BOARD,     Department.GENERAL, "EMP-BOARD-001", "$2b$12$5ZhioWHo09O1G7WIBk8zaem8KRqeQvWlvwB7DLlIpSAV2nzEEepRO"),
-        ("00000000-0000-0000-0000-000000000002", "rishabrajeshn.ai24@rvce.edu.in", "rajath",                  HospitalRole.CMO,       Department.ICU,     "EMP-ADFF37",    "$2b$12$s4/R7.sP5glPaK7y9W7eXudPlDbVYczsrA6k4Y87ToSc6S3/wAiKG"),
-        ("00000000-0000-0000-0000-000000000003", "rishab090506@gmail.com",         "Raina",                   HospitalRole.DEPT_HEAD, Department.ICU,     "EMP-126C14",    "$2b$12$imWoH4zF1F554TQZP1fvAuEldVK6i19YY2NYT6CqyNd.Y2SXxHtky"),
-        ("57efe464-068e-4ef8-b40c-4f9f1cb11751", "rohith@hospital.com",            "Rohith",                  HospitalRole.DOCTOR,    Department.ICU,     "EMP-98D29F",    "$2b$12$03m1srGjRcxqyxm0THeEhOMsxYecMBMkk0ZL3Zd8ECbUhNdA/7Yv."),
-        ("caa45034-181e-4d61-91ec-37be84d67860", "rahul@hospital.com",             "rahul",                   HospitalRole.DOCTOR,    Department.ICU,     "EMP-285EB6",    "$2b$12$7B4c92wWlM1KoXjDYHOBaeZ.5URWyKZJx7r728rXVqvW6xBIG3LkG"),
-        ("00000000-0000-0000-0000-000000000006", "devdutt@aiims.bengaluru.com",    "Devdutt",                 HospitalRole.DOCTOR,    Department.ER,      "EMP-C3AEC9",    "$2b$12$Y.MtqdTk9eYP2q7k0uTcleq/dSs1Psp6umiWtkRSgMey7zxZdkW5i"),
-        ("00000000-0000-0000-0000-000000000007", "ramesh@aiims.bengaluru.com",     "Ramesh",                  HospitalRole.DOCTOR,    Department.ER,      "EMP-9E874F",    "$2b$12$KznW5ltNOtl087.W6WV66uwLkCYAW7B4Tx4Z5sP2sidTrDTAXqSla"),
-        ("00000000-0000-0000-0000-000000000008", "rohans.cs24@rvce.edu.in",        "Rio",                     HospitalRole.NURSE,     Department.ER,      "EMP-D97991",    "$2b$12$EXu755zTaRgYWGEQKBocc.WRwdQsx8fbxFEZfOyPgiX9GIj/dsnyi"),
-        ("00000000-0000-0000-0000-000000000009", "jenny@hospital.com",             "Jenny",                   HospitalRole.NURSE,     Department.ICU,     "EMP-22F930",    "$2b$12$8Jf0pLCYkhbuYj2hVPW.wuQarXgtT/Qx7JnwxZv5g8czBsTdsvPbO"),
-        ("00000000-0000-0000-0000-000000000010", "rohanshreedhar19@gmail.com",     "Rohan",                   HospitalRole.NURSE,     Department.ER,      "EMP-32D698",    "$2b$12$h3q8s5Ca42zKnXPfoAYP9ONgp36WyTz037oTZdRJ2kjJM9/rCcx9S"),
-        ("00000000-0000-0000-0000-000000000011", "jisha@aiims.bengaluru.com",      "Jisha",                   HospitalRole.RECEPTIONIST, Department.ADMIN, "EMP-943577",  "$2b$12$4wXhZjO4jbGrDA9.RRMnl.DJ7Vw2G4hfFAfZxQeyM.PUUVmeZpJVm"),
-    ]
-    for uid, email, name, role, dept, emp_id, hashed_pw in real_users:
-        _SEED_STORE[email] = UserInDB(
-            id=uid,
-            email=email,
-            full_name=name,
-            role=role,
-            department=dept,
-            hashed_password=hashed_pw,
-            employee_id=emp_id,
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        rows = sb.table("users").select("*").eq("is_active", True).execute().data or []
+        for row in rows:
+            try:
+                user = _row_to_user(row)
+                _SEED_STORE[user.email] = user
+            except Exception as parse_err:
+                logger.debug(f"Skipping user row during seed build: {parse_err}")
+        logger.info(f"Seed store populated with {len(_SEED_STORE)} users from Supabase.")
+    except Exception as e:
+        logger.warning(
+            f"Could not pre-populate user cache from Supabase: {e}. "
+            "Login will always require a live Supabase connection."
         )
 
 
 _build_seed_store()
-

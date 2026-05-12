@@ -398,7 +398,7 @@ class PrescriptionAgent(BaseAgent):
             f"  Patient    : {pid}\n"
             f"  Medicines  :\n{meds_formatted}\n"
             f"  Notes      : {notes or '(none)'}\n\n"
-            f"📥 Download PDF: {pdf_url}"
+            f"[📥 Download PDF]({pdf_url})"
         )
 
     # ── View ──────────────────────────────────────────────────────────────────
