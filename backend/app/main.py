@@ -180,6 +180,10 @@ app.include_router(hr_routes.router,                 prefix="/api", tags=["HR"])
 app.include_router(config_routes.router,             prefix="/api", tags=["Setup"])
 from app.api.routes import prescriptions as rx_routes
 app.include_router(rx_routes.router,                 prefix="/api/prescriptions", tags=["Prescriptions"])
+from app.api.routes import patients as patient_routes
+app.include_router(patient_routes.router,            prefix="/api/patients", tags=["Patients"])
+from app.api.routes import wizard as wizard_routes
+app.include_router(wizard_routes.router,             prefix="/api/wizard", tags=["Wizard"])
 app.include_router(emergency_overrides.router,       tags=["Emergency Overrides"])
 
 

@@ -448,6 +448,15 @@ class ClinicalOrchestrator:
                     "routing": routing_result,
                     "agent_result": agent_result,
                 }
+                # Inject wizard field metadata on the very first wizard turn
+                # (stage == the initial stage that starts the wizard)
+                try:
+                    from app.services.wizard_fields import get_wizard_fields
+                    wizard_def = get_wizard_fields(target_dept)
+                    if wizard_def:
+                        result["wizard_fields"] = wizard_def
+                except Exception:
+                    pass
                 if greeting:
                     result["greeting"] = greeting
                 return result
@@ -462,6 +471,13 @@ class ClinicalOrchestrator:
                     "routing": routing_result,
                     "agent_result": agent_result,
                 }
+                try:
+                    from app.services.wizard_fields import get_wizard_fields
+                    wizard_def = get_wizard_fields(target_dept)
+                    if wizard_def:
+                        result["wizard_fields"] = wizard_def
+                except Exception:
+                    pass
                 if greeting:
                     result["greeting"] = greeting
                 return result
@@ -734,6 +750,13 @@ class ClinicalOrchestrator:
                 "department": department,
                 "agent_result": agent_result,
             }
+            try:
+                from app.services.wizard_fields import get_wizard_fields
+                wizard_def = get_wizard_fields(department)
+                if wizard_def:
+                    result["wizard_fields"] = wizard_def
+            except Exception:
+                pass
             if greeting:
                 result["greeting"] = greeting
             return result

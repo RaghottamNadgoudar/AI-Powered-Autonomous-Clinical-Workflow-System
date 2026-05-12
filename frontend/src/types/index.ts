@@ -206,6 +206,22 @@ export interface OrchestrateResponse {
   requested_department?: string;
   requested_action?: string;
   help?: string;
+  // Wizard form fields (injected on first conversation turn for wizard agents)
+  wizard_fields?: {
+    title: string;
+    description: string;
+    icon: string;
+    fields: Array<{
+      key: string;
+      label: string;
+      type: string;
+      options?: string[];
+      required?: boolean;
+      placeholder?: string;
+      group?: string;
+    }>;
+  };
+  department?: string;
 }
 
 // ─── Health ──────────────────────────────────────────────────────────────────
