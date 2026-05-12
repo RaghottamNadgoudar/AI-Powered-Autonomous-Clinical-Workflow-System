@@ -424,6 +424,28 @@ class AccessControlEngine:
             return {"granted": False, "access_level": AccessLevel.NONE,
                     "reason": "Receptionist cannot perform clinical actions"}
         
+        # ── Billing-specific roles ───────────────────────────────────────────
+        if user_role in ["billing_admin", "billing_staff", "billing_readonly"]:
+            if target_dept == "billing":
+                if user_role == "billing_readonly":
+                    return {"granted": True, "access_level": AccessLevel.READ,
+                            "reason": "Billing readonly has view access to billing data"}
+                return {"granted": True, "access_level": AccessLevel.WRITE,
+                        "reason": f"{user_role} has full billing access"}
+            # Billing roles can view encounter/admission data (needed for claims)
+            if target_dept in ["encounter", "admission"]:
+                if action in ["view", "read", "query", "status"]:
+                    return {"granted": True, "access_level": AccessLevel.READ,
+                            "reason": f"{user_role} can view encounter/admission data for billing"}
+                return {"granted": False, "access_level": AccessLevel.NONE,
+                        "reason": "Billing roles cannot modify clinical records"}
+            # Read-only access to other departments for reference
+            if action in ["view", "read", "query", "status"]:
+                return {"granted": True, "access_level": AccessLevel.READ,
+                        "reason": f"{user_role} can view department data for billing reference"}
+            return {"granted": False, "access_level": AccessLevel.NONE,
+                    "reason": "Billing roles cannot perform clinical actions"}
+        
         return {"granted": False, "access_level": AccessLevel.NONE, "reason": "No clinical access for this role"}
     
     def _load_custom_role_from_db(self, custom_role_id: str) -> AccessRules:
