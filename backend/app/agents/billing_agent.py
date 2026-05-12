@@ -13,7 +13,7 @@ RBAC:
 Handles both direct commands and conversational workflows.
 """
 
-import re
+from app.core.llm.agent_llm import parse_agent_action
 import logging
 from datetime import datetime, timezone
 
@@ -49,85 +49,89 @@ class BillingAgent(BaseAgent):
         super().__init__(department="billing", name="Billing Agent")
 
     def handle(self, task: dict) -> dict:
-        action    = task.get("action", "").lower()
-        context   = task.get("context", {})
+        action    = (task.get("action") or "").strip()
+        context   = task.get("context") or {}
         user_role = task.get("user_role", "")
         user_id   = task.get("user_id", "unknown")
         user_dept = task.get("user_department", "")
 
-        # ── Add charge / procedure (BEFORE view — contains overlapping keywords) ─
-        if any(k in action for k in ["add charge", "add procedure", "post charge",
-                                      "add billing", "procedure code"]):
-            if user_role not in CAN_CHARGE:
-                return self._error(
-                    f"Access denied: {user_role} cannot post charges. "
-                    "Requires doctor or admin role."
-                )
-            return self._handle_add_charge(action, context, user_id)
+        # Wizard continuation — skip LLM parse
+        session_id = context.get("session_id", "")
+        if session_id and session_id in _BILLING_SESSIONS:
+            return self._continue_session(session_id, context, user_id)
 
-        # ── Generate invoice (BEFORE view — 'invoice' is also a view keyword) ────
-        if any(k in action for k in ["generate invoice", "create invoice",
-                                      "finalize invoice"]):
-            if user_role not in CAN_INVOICE:
-                return self._error(f"Access denied: {user_role} cannot generate invoices.")
-            return self._handle_generate_invoice(action, context, user_id)
+        parsed = parse_agent_action(
+            action=action,
+            user_role=user_role,
+            user_department=user_dept,
+            agent_name="BillingAgent",
+            available_intents=[
+                {"name": "view",            "description": "View/show billing records, invoices, balance, or financial summary for a patient or encounter"},
+                {"name": "add_charge",      "description": "Add a procedure charge or line item to an encounter"},
+                {"name": "generate_invoice","description": "Generate/create/finalize an invoice for an encounter"},
+                {"name": "submit_claim",    "description": "Submit/file an insurance claim for an encounter"},
+                {"name": "post_payment",    "description": "Post/record a payment received against a claim"},
+                {"name": "view_claims",     "description": "Show/list/check status of insurance claims"},
+                {"name": "insurance",       "description": "Add or view insurance policy/coverage for a patient"},
+            ],
+            rbac_rules=[
+                {"intent": "view",             "allowed_roles": list(CAN_VIEW)},
+                {"intent": "add_charge",       "allowed_roles": list(CAN_CHARGE)},
+                {"intent": "generate_invoice", "allowed_roles": list(CAN_INVOICE)},
+                {"intent": "submit_claim",     "allowed_roles": list(CAN_INVOICE)},
+                {"intent": "post_payment",     "allowed_roles": list(CAN_PAYMENT)},
+                {"intent": "view_claims",      "allowed_roles": list(CAN_VIEW)},
+                {"intent": "insurance",        "allowed_roles": list(CAN_VIEW)},
+            ],
+        )
 
-        # ── Submit claim (BEFORE view — 'claim' is also a view keyword) ───────
-        if any(k in action for k in ["submit claim", "generate claim", "file claim",
-                                      "insurance claim"]):
-            if user_role not in CAN_INVOICE:
-                return self._error(f"Access denied: {user_role} cannot submit insurance claims.")
-            return self._handle_submit_claim(action, context, user_id)
+        intent      = parsed["intent"]
+        entities    = parsed.get("entities", {})
+        rbac_ok     = parsed.get("rbac_allowed", False)
+        rbac_reason = parsed.get("rbac_reason", "")
 
-        # ── Post payment ───────────────────────────────────────────────────
-        if any(k in action for k in ["post payment", "record payment", "payment received",
-                                      "insurance payment"]):
-            if user_role not in CAN_PAYMENT:
-                return self._error(f"Access denied: {user_role} cannot post payments.")
-            return self._handle_post_payment(action, context, user_id)
+        if not rbac_ok:
+            return self._error(f"Access denied: {rbac_reason}")
 
-        # ── View billing / invoice summary ─────────────────────────────────
-        if any(k in action for k in ["show billing", "view billing", "billing for",
-                                      "invoice", "summary", "balance"]):
-            return self._handle_view(action, context, user_role, user_dept)
-
-        # ── Show claims ────────────────────────────────────────────────────
-        if any(k in action for k in ["show claim", "list claim", "claim status",
-                                      "claims for"]):
-            return self._handle_claims_view(action, context, user_role)
-
-        # ── Insurance policy management ────────────────────────────────────
-        if any(k in action for k in ["add insurance", "insurance policy",
-                                      "coverage for", "show insurance"]):
-            return self._handle_insurance(action, context, user_role, user_id)
-
-        # ── Budget overview (legacy FinanceAgent compat) ───────────────────
-        if any(k in action for k in ["budget", "finance", "revenue", "cost"]):
-            return self._handle_view(action, context, user_role, user_dept)
+        if intent == "view":
+            return self._handle_view(entities, context, user_role, user_dept)
+        if intent == "add_charge":
+            return self._handle_add_charge(entities, context, user_id)
+        if intent == "generate_invoice":
+            return self._handle_generate_invoice(entities, context, user_id)
+        if intent == "submit_claim":
+            return self._handle_submit_claim(entities, context, user_id)
+        if intent == "post_payment":
+            return self._handle_post_payment(entities, context, user_id)
+        if intent == "view_claims":
+            return self._handle_claims_view(entities, context, user_role)
+        if intent == "insurance":
+            return self._handle_insurance(entities, context, user_role, user_id)
 
         return self._success(
-            {"hint": "Say 'show billing for ENC-...', 'add charge to ENC-...', "
-                     "'generate invoice for ENC-...', 'submit claim for ENC-...', "
-                     "or 'post payment to CLM-...'"},
+            {"hint": "Try: 'show billing for ENC-...', 'generate invoice for ENC-...', 'post payment to CLM-...'"},
             "Billing Agent ready. I manage charges, invoices, claims, and payments.",
         )
 
+    def _continue_session(self, session_id: str, context: dict, user_id: str) -> dict:
+        """Continue an active billing wizard session."""
+        return self._success({}, "Session continuation — please re-state your billing action.")
+
     # ── View handlers ─────────────────────────────────────────────────────────
 
-    def _handle_view(self, action: str, context: dict, user_role: str, user_dept: str) -> dict:
+    def _handle_view(self, entities: dict, context: dict, user_role: str, user_dept: str) -> dict:
         if user_role not in CAN_VIEW:
-            return self._error(
-                "Access denied: financial data is restricted to Board, CMO, Admin, and Doctors."
-            )
+            return self._error("Access denied: financial data is restricted to Board, CMO, Admin, and Doctors.")
         from app.services.billing_service import BillingService
         svc = BillingService()
 
-        # Encounter-specific summary
-        enc_match = re.search(r'ENC-\d{8}-[A-Z0-9]+', action.upper())
-        if enc_match:
-            summary = svc.get_invoice_summary(enc_match.group())
+        enc_id = entities.get("encounter_id") or context.get("encounter_id")
+        pid    = entities.get("patient_id") or context.get("patient_id")
+
+        if enc_id:
+            summary = svc.get_invoice_summary(enc_id)
             msg = (
-                f"Billing summary for {enc_match.group()}:\n"
+                f"Billing summary for {enc_id}:\n"
                 f"  Line items : {summary['line_items']}\n"
                 f"  Total charge: ${summary['total_charge']:.2f}\n"
                 f"  Total paid  : ${summary['total_paid']:.2f}\n"
@@ -136,17 +140,13 @@ class BillingAgent(BaseAgent):
             )
             return self._success(summary, msg)
 
-        # Patient-specific billing
-        pat_match = re.search(r'P-\d+', action.upper())
-        if pat_match:
-            pid = pat_match.group()
+        if pid:
             res = svc._sb.table("billing").select("*").eq("patient_id", pid).execute()
             records = res.data or []
             if not records:
                 return self._success({"records": []}, f"No billing records found for patient {pid}.")
             msg = f"Billing records for patient {pid}:\n"
             for r in records:
-                # Board sees all details; others see summary
                 if user_role == HospitalRole.BOARD.value:
                     msg += f"  • {r['invoice_id']} | ${r.get('total_amount', 0):.2f} | {r.get('status', 'unknown')}\n"
                 else:
@@ -171,23 +171,22 @@ class BillingAgent(BaseAgent):
         except Exception as e:
             return self._error(f"Could not retrieve billing data: {e}")
 
-    def _handle_claims_view(self, action: str, context: dict, user_role: str) -> dict:
+    def _handle_claims_view(self, entities: dict, context: dict, user_role: str) -> dict:
         if user_role not in CAN_VIEW:
             return self._error("Access denied: cannot view claims.")
         from app.services.billing_service import BillingService
         svc = BillingService()
 
-        pat_match = re.search(r'P-\d+', action.upper())
-        clm_match = re.search(r'CLM-\d{8}-[A-Z0-9]+', action.upper())
-        status_map = {"submitted": "submitted", "denied": "denied",
-                      "paid": "paid", "pending": "draft"}
+        pid    = entities.get("patient_id") or context.get("patient_id")
+        clm_id = entities.get("claim_id") or context.get("claim_id")
+        status_map = {"submitted": "submitted", "denied": "denied", "paid": "paid", "pending": "draft"}
 
-        if clm_match:
-            res = svc._sb.table("claims").select("*").eq("claim_id", clm_match.group()).execute()
+        if clm_id:
+            res = svc._sb.table("claims").select("*").eq("claim_id", clm_id).execute()
             claim = res.data[0] if res.data else None
             if not claim:
-                return self._error(f"Claim {clm_match.group()} not found.")
-            txns = svc.get_claim_transactions(clm_match.group())
+                return self._error(f"Claim {clm_id} not found.")
+            txns = svc.get_claim_transactions(clm_id)
             msg = self._format_claim(claim)
             if txns:
                 msg += f"\n\nTransactions ({len(txns)}):\n"
@@ -195,18 +194,19 @@ class BillingAgent(BaseAgent):
                     msg += f"  • {t['transaction_type']} ${float(t['amount']):.2f} by {t['payer_type']} on {t['posted_at'][:10]}\n"
             return self._success({"claim": claim, "transactions": txns}, msg)
 
-        if pat_match:
-            claims = svc.get_claims_for_patient(pat_match.group())
+        if pid:
+            claims = svc.get_claims_for_patient(pid)
             if not claims:
-                return self._success({"claims": []}, f"No claims found for patient {pat_match.group()}.")
-            msg = f"Claims for patient {pat_match.group()} ({len(claims)} total):\n"
+                return self._success({"claims": []}, f"No claims found for patient {pid}.")
+            msg = f"Claims for patient {pid} ({len(claims)} total):\n"
             for c in claims[:5]:
                 msg += f"  • {c['claim_id']} | {c['status'].upper()} | ${float(c.get('total_charge', 0)):.2f}\n"
             return self._success({"claims": claims}, msg)
 
-        # Check status filter in action
+        # Check status from entities free_text
+        free_text = (entities.get("free_text") or "").lower()
         for kw, status in status_map.items():
-            if kw in action:
+            if kw in free_text:
                 claims = svc.get_claims_by_status(status)
                 msg = f"Claims with status '{status}' ({len(claims)}):\n"
                 for c in claims[:10]:
@@ -215,42 +215,19 @@ class BillingAgent(BaseAgent):
 
         return self._error("Please specify a patient ID, claim ID, or status filter.")
 
+
     # ── Charge entry ──────────────────────────────────────────────────────────
 
-    def _handle_add_charge(self, action: str, context: dict, user_id: str) -> dict:
-        enc_match = re.search(r'ENC-\d{8}-[A-Z0-9]+', action.upper())
-        enc_id = enc_match.group() if enc_match else context.get("encounter_id")
+    def _handle_add_charge(self, entities: dict, context: dict, user_id: str) -> dict:
+        enc_id     = entities.get("encounter_id") or context.get("encounter_id")
+        code       = entities.get("code") or context.get("code", "")
+        fee        = float(entities.get("amount") or context.get("fee", 0))
+        units      = int(context.get("units", 1))
+        patient_id = entities.get("patient_id") or context.get("patient_id", "")
+        code_text  = context.get("code_text", f"Procedure {code}")
+
         if not enc_id:
             return self._error("Please specify the encounter ID (e.g. ENC-20260508-AB12).")
-
-        # Extract CPT/procedure code from action or context
-        cpt_match = re.search(r'\b\d{5}\b', action)
-        code = cpt_match.group() if cpt_match else context.get("code", "")
-        code_text = context.get("code_text", f"Procedure {code}")
-        fee = float(context.get("fee", 0))
-        units = int(context.get("units", 1))
-        pat_match = re.search(r'P-\d+', action.upper())
-        patient_id = pat_match.group() if pat_match else context.get("patient_id", "")
-
-        if not code:
-            return self._error(
-                "Please provide a procedure code. "
-                "Example: 'add charge 99213 $150 to ENC-20260508-AB12'"
-            )
-
-        # Extract fee — prefer $-prefixed amounts to avoid capturing CPT code
-        if fee == 0:
-            # First try explicit dollar amount (e.g. "$150", "$150.00")
-            dollar_match = re.search(r'\$(\d+(?:\.\d{1,2})?)', action)
-            if dollar_match:
-                fee = float(dollar_match.group(1))
-            else:
-                # Fallback: look for a number that is NOT the CPT code
-                all_nums = re.findall(r'\b(\d+(?:\.\d{1,2})?)\b', action)
-                for n in all_nums:
-                    if n != code and float(n) > 0:
-                        fee = float(n)
-                        break
 
         if not patient_id:
             # Look up patient from encounter
@@ -290,9 +267,8 @@ class BillingAgent(BaseAgent):
 
     # ── Invoice ────────────────────────────────────────────────────────────────
 
-    def _handle_generate_invoice(self, action: str, context: dict, user_id: str) -> dict:
-        enc_match = re.search(r'ENC-\d{8}-[A-Z0-9]+', action.upper())
-        enc_id = enc_match.group() if enc_match else context.get("encounter_id")
+    def _handle_generate_invoice(self, entities: dict, context: dict, user_id: str) -> dict:
+        enc_id = entities.get("encounter_id") or context.get("encounter_id")
         if not enc_id:
             return self._error("Please specify the encounter ID to invoice.")
         try:
@@ -313,11 +289,9 @@ class BillingAgent(BaseAgent):
 
     # ── Claims ────────────────────────────────────────────────────────────────
 
-    def _handle_submit_claim(self, action: str, context: dict, user_id: str) -> dict:
-        enc_match = re.search(r'ENC-\d{8}-[A-Z0-9]+', action.upper())
-        pol_match = re.search(r'POL-[A-Z0-9]+', action.upper())
-        enc_id  = enc_match.group() if enc_match else context.get("encounter_id")
-        pol_id  = pol_match.group() if pol_match else context.get("insurance_policy_id")
+    def _handle_submit_claim(self, entities: dict, context: dict, user_id: str) -> dict:
+        enc_id = entities.get("encounter_id") or context.get("encounter_id")
+        pol_id = entities.get("policy_id") or context.get("insurance_policy_id")
 
         if not enc_id:
             return self._error("Please specify the encounter ID.")
@@ -360,22 +334,14 @@ class BillingAgent(BaseAgent):
 
     # ── Payments ──────────────────────────────────────────────────────────────
 
-    def _handle_post_payment(self, action: str, context: dict, user_id: str) -> dict:
-        clm_match = re.search(r'CLM-\d{8}-[A-Z0-9]+', action.upper())
-        clm_id = clm_match.group() if clm_match else context.get("claim_id")
+    def _handle_post_payment(self, entities: dict, context: dict, user_id: str) -> dict:
+        clm_id = entities.get("claim_id") or context.get("claim_id")
         if not clm_id:
             return self._error("Please specify the claim ID (e.g. CLM-20260508-XXXX).")
-
-        # Extract amount
-        amt_match = re.search(r'\$?(\d+(?:\.\d{1,2})?)', action)
-        amount = float(amt_match.group(1)) if amt_match else float(context.get("amount", 0))
-        if amount <= 0:
-            return self._error("Please specify the payment amount (e.g. '$500' or '500.00').")
-
-        payer_type = "insurance"
-        if "patient" in action:
-            payer_type = "patient"
-        txn_type = "adjustment" if "adjust" in action else "payment"
+        amount     = float(entities.get("amount") or context.get("amount", 0))
+        free_text  = (entities.get("free_text") or "").lower()
+        payer_type = "patient" if "patient" in free_text else "insurance"
+        txn_type   = "adjustment" if "adjust" in free_text else "payment"
 
         try:
             from app.services.billing_service import BillingService
@@ -402,23 +368,20 @@ class BillingAgent(BaseAgent):
 
     # ── Insurance management ──────────────────────────────────────────────────
 
-    def _handle_insurance(self, action: str, context: dict, user_role: str, user_id: str) -> dict:
+    def _handle_insurance(self, entities: dict, context: dict, user_role: str, user_id: str) -> dict:
         from app.services.insurance_service import InsuranceService
         svc = InsuranceService()
-
-        pat_match = re.search(r'P-\d+', action.upper())
-        pid = pat_match.group() if pat_match else context.get("patient_id")
-
-        if "show" in action or "view" in action or "coverage" in action:
+        pid       = entities.get("patient_id") or context.get("patient_id")
+        free_text = (entities.get("free_text") or "").lower()
+        is_view   = "show" in free_text or "view" in free_text or "coverage" in free_text or not pid
+        is_add    = "add" in free_text or not is_view
+        if is_view:
             if not pid:
                 return self._error("Please specify a patient ID.")
             summary = svc.format_coverage_summary(pid)
-            return self._success(
-                {"patient_id": pid, "policies": svc.get_active_policies(pid)},
-                summary
-            )
+            return self._success({"patient_id": pid, "policies": svc.get_active_policies(pid)}, summary)
 
-        if "add" in action and user_role in CAN_INVOICE:
+        if is_add and user_role in CAN_INVOICE:
             provider = context.get("provider_name", "")
             policy_no = context.get("policy_number", "")
             if not pid or not provider or not policy_no:

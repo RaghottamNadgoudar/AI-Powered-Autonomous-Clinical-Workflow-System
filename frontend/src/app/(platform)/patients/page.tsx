@@ -49,7 +49,7 @@ interface Stats {
   discharged: number;
   admitted: number;
   departments: string[];
-  doctors: string[];
+  doctors: { id: string; name: string; department: string }[];
 }
 
 export default function PatientsPage() {
@@ -237,7 +237,7 @@ export default function PatientsPage() {
                   >
                     <option value="">All Doctors</option>
                     {stats.doctors.map((d) => (
-                      <option key={d} value={d}>{d}</option>
+                      <option key={d.id} value={d.id}>{d.name}</option>
                     ))}
                   </select>
                 </div>

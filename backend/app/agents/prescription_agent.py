@@ -17,7 +17,6 @@ Wizard stages (per prescription session):
   9. done       — save and generate prescription record
 """
 
-import re
 import uuid
 import logging
 from datetime import datetime, timezone
@@ -25,6 +24,7 @@ from datetime import datetime, timezone
 from app.agents.base_agent import BaseAgent
 from app.core.auth.rbac import HospitalRole
 from app.services.wizard_session_store import WizardSessionStore
+from app.core.llm.agent_llm import parse_agent_action
 
 logger = logging.getLogger(__name__)
 
@@ -125,54 +125,72 @@ class PrescriptionAgent(BaseAgent):
         super().__init__(department="prescription", name="Prescription Agent")
 
     def handle(self, task: dict) -> dict:
-        action    = (task.get("action") or "").lower()
-        context   = task.get("context") or {}
-        user_role = task.get("user_role", "")
-        user_id   = task.get("user_id", "unknown")
+        action      = (task.get("action") or "").strip()
+        context     = task.get("context") or {}
+        user_role   = task.get("user_role", "")
+        user_id     = task.get("user_id", "unknown")
+        user_dept   = task.get("user_department", "")
+        session_id  = context.get("session_id", "")
 
-        # ── Generate / wizard ─────────────────────────────────────────────────
-        gen_kws = [
-            "generate prescription", "new prescription", "write prescription",
-            "create prescription", "prescription for",
-        ]
-        if any(k in action for k in gen_kws) or \
-                context.get("session_id") in _PRESCRIPTION_SESSIONS:
-            if user_role not in CAN_GENERATE:
-                return self._error(
-                    f"Access denied: only doctors and CMO can generate prescriptions. "
-                    f"Your role: {user_role}."
-                )
-            return self._start_or_continue(context, user_id, user_role, action)
+        # ── If wizard session already active, continue it directly ─────────────
+        if session_id and session_id in _PRESCRIPTION_SESSIONS:
+            session = _PRESCRIPTION_SESSIONS[session_id]
+            message = (context.get("message") or action).strip()
+            return self._advance_wizard(session_id, session, message)
 
-        # ── View ──────────────────────────────────────────────────────────────
-        view_kws = ["show prescription", "list prescription", "view prescription",
-                    "prescriptions for", "show rx", "view rx"]
-        if any(k in action for k in view_kws):
-            if user_role not in CAN_VIEW:
-                return self._error(f"Access denied: {user_role} cannot view prescriptions.")
-            return self._handle_view(action, context)
+        # ── Use LLM to understand intent + extract entities + verify RBAC ──────
+        parsed = parse_agent_action(
+            action           = action,
+            user_role        = user_role,
+            user_department  = user_dept,
+            agent_name       = "PrescriptionAgent",
+            available_intents = [
+                {"name": "generate", "description": "Create / generate / write a new prescription for a patient"},
+                {"name": "view",     "description": "View / show / list existing prescriptions for a patient or by prescription ID"},
+            ],
+            rbac_rules = [
+                {"intent": "generate", "allowed_roles": list(CAN_GENERATE)},
+                {"intent": "view",     "allowed_roles": list(CAN_VIEW)},
+            ],
+        )
 
+        intent      = parsed["intent"]
+        entities    = parsed.get("entities", {})
+        rbac_ok     = parsed.get("rbac_allowed", False)
+        rbac_reason = parsed.get("rbac_reason", "")
+
+        # RBAC denied
+        if not rbac_ok:
+            return self._error(f"Access denied: {rbac_reason}")
+
+        if intent == "generate":
+            return self._start_or_continue(context, user_id, user_role, entities)
+
+        if intent == "view":
+            return self._handle_view(entities, context)
+
+        # Unknown intent — give a helpful hint
         return self._success(
             {"hint": "Say 'generate prescription for P-1001' or 'show prescriptions for P-1001'."},
-            "I can help with prescriptions. Say 'generate prescription for P-1001' to start."
+            "I can help with prescriptions. Try: 'generate prescription for P-1001' or "
+            "'show prescriptions for P-1001'."
         )
 
     # ── Wizard entry / continuation ───────────────────────────────────────────
 
-    def _start_or_continue(self, context: dict, user_id: str, user_role: str, action: str) -> dict:
+    def _start_or_continue(self, context: dict, user_id: str, user_role: str, entities: dict) -> dict:
+        """Start a new prescription wizard using LLM-extracted entities."""
         session_id = context.get("session_id")
         message    = (context.get("message") or "").strip()
 
-        # Continue existing session
+        # Continue existing session if somehow we got here with one
         if session_id and session_id in _PRESCRIPTION_SESSIONS:
             session = _PRESCRIPTION_SESSIONS[session_id]
             return self._advance_wizard(session_id, session, message)
 
-        # Start new session — extract patient ID from action
-        pat_match = re.search(r'P-\d+', action.upper())
-        enc_match = re.search(r'ENC-\d{8}-[A-Z0-9]+', action.upper())
-        patient_id   = pat_match.group() if pat_match else context.get("patient_id", "")
-        encounter_id = enc_match.group() if enc_match else context.get("encounter_id", "")
+        # Use LLM-extracted entities
+        patient_id   = entities.get("patient_id") or context.get("patient_id", "")
+        encounter_id = entities.get("encounter_id") or context.get("encounter_id", "")
 
         if not patient_id:
             return self._error(
@@ -182,18 +200,17 @@ class PrescriptionAgent(BaseAgent):
         # Init session
         sid = str(uuid.uuid4())
         session = {
-            "patient_id":   patient_id,
-            "encounter_id": encounter_id,
+            "patient_id":   patient_id.upper(),
+            "encounter_id": encounter_id.upper() if encounter_id else "",
             "doctor_id":    user_id,
             "stage":        STAGE_MEDICINE,
             "medicines":    [],
-            "_current_med": {},  # scratch space for medicine being entered
+            "_current_med": {},
             "notes":        "",
             "created_at":   datetime.now(timezone.utc).isoformat(),
         }
         _PRESCRIPTION_SESSIONS[sid] = session
-
-        return self._ask_medicine(sid, patient_id, is_first=True)
+        return self._ask_medicine(sid, patient_id.upper(), is_first=True)
 
     def _advance_wizard(self, sid: str, session: dict, message: str) -> dict:
         stage = session.get("stage", STAGE_MEDICINE)
@@ -386,12 +403,10 @@ class PrescriptionAgent(BaseAgent):
 
     # ── View ──────────────────────────────────────────────────────────────────
 
-    def _handle_view(self, action: str, context: dict) -> dict:
-        pat_match = re.search(r'P-\d+', action.upper())
-        rx_match  = re.search(r'RX-\d{8}-[A-Z0-9]+', action.upper())
-
-        pid = pat_match.group() if pat_match else context.get("patient_id")
-        rid = rx_match.group()  if rx_match  else context.get("prescription_id")
+    def _handle_view(self, entities: dict, context: dict) -> dict:
+        """View prescriptions using LLM-extracted entities."""
+        pid = entities.get("patient_id") or context.get("patient_id")
+        rid = entities.get("prescription_id") or context.get("prescription_id")
 
         try:
             from app.services.supabase_client import get_supabase

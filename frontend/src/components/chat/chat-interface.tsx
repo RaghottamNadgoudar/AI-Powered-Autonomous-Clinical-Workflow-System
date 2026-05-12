@@ -407,8 +407,17 @@ export function ChatInterface() {
                     size === "fullscreen" ? "max-w-[70%]" : "max-w-[85%]"
                   )}
                 >
-                  {/* Rich message renderer */}
-                  <MessageContent content={msg.content} size={size} />
+                  {/* Inline message renderer — handles bold **text**, `code`, and line breaks */}
+                  <div className={cn("text-sm leading-relaxed whitespace-pre-wrap break-words", size === "fullscreen" ? "text-[13px]" : "text-[13px]")}>
+                    {msg.content.split(/(\*\*[^*]+\*\*|`[^`]+`|\n)/).map((part, i) => {
+                      if (part.startsWith("**") && part.endsWith("**"))
+                        return <strong key={i}>{part.slice(2, -2)}</strong>;
+                      if (part.startsWith("`") && part.endsWith("`"))
+                        return <code key={i} className="rounded bg-black/20 px-1 py-0.5 font-mono text-[11px]">{part.slice(1, -1)}</code>;
+                      if (part === "\n") return <br key={i} />;
+                      return <span key={i}>{part}</span>;
+                    })}
+                  </div>
 
                   {msg.meta && (
                     <div className="flex flex-wrap gap-1.5 mt-2">

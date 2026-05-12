@@ -135,14 +135,22 @@ def list_patients(
             s in (p.get("medical_notes") or "").lower()
         )]
 
-    # Compute stats
+    # Compute stats — pull doctors from users table (not admissions, which may have nulls)
+    doctors_list: list[dict] = []
+    try:
+        doc_rows = sb.table("users").select("id, full_name, department").eq("role", "doctor").eq("is_active", True).execute().data or []
+        doctors_list = [{"id": r["id"], "name": r["full_name"], "department": r.get("department", "")} for r in doc_rows]
+    except Exception as e:
+        logger.warning(f"Could not fetch doctors: {e}")
+
     stats = {
         "total": len(enriched),
         "active": sum(1 for p in enriched if p.get("status") == "active"),
         "discharged": sum(1 for p in enriched if p.get("status") == "discharged"),
         "admitted": sum(1 for p in enriched if p.get("admission_status") == "active"),
-        "departments": list(set(p.get("department", "general") for p in enriched)),
-        "doctors": list(set(p.get("attending_doctor") for p in enriched if p.get("attending_doctor"))),
+        "departments": sorted(list(set(p.get("department", "general") for p in enriched))),
+        # doctors: list of {id, name} objects for the dropdown
+        "doctors": doctors_list,
     }
 
     return {"patients": enriched, "total": len(enriched), "stats": stats}
