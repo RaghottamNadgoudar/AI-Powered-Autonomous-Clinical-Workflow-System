@@ -331,6 +331,238 @@ class BillingService:
         )
         return res.data or []
 
+    # ── Claim Status Machine ─────────────────────────────────────────────────
+
+    # Valid status transitions per the billing blueprint lifecycle
+    _VALID_TRANSITIONS = {
+        "draft":      {"submitted"},
+        "submitted":  {"in_review", "approved", "denied"},
+        "in_review":  {"approved", "denied"},
+        "approved":   {"paid", "partial", "closed"},
+        "denied":     {"appealed", "closed"},
+        "partial":    {"paid", "closed", "denied"},
+        "appealed":   {"approved", "denied", "closed"},
+        "paid":       {"closed"},
+        "closed":     set(),  # terminal state
+    }
+
+    def update_claim_status(
+        self,
+        claim_id: str,
+        new_status: str,
+        changed_by: str = "system",
+        notes: str = "",
+    ) -> dict:
+        """
+        Transition a claim through the lifecycle state machine.
+        Validates the transition, records history, and updates the claim.
+        """
+        new_status = new_status.lower()
+
+        # Fetch current claim
+        claim_res = self._sb.table("claims").select("*").eq("claim_id", claim_id).execute()
+        if not claim_res.data:
+            raise ValueError(f"Claim {claim_id} not found")
+        claim = claim_res.data[0]
+        old_status = claim["status"]
+
+        # Validate transition
+        allowed = self._VALID_TRANSITIONS.get(old_status, set())
+        if new_status not in allowed:
+            raise ValueError(
+                f"Invalid transition: {old_status} -> {new_status}. "
+                f"Allowed transitions from '{old_status}': {sorted(allowed)}"
+            )
+
+        now = datetime.now(timezone.utc).isoformat()
+        update = {"status": new_status}
+
+        # Set timestamps for key states
+        if new_status == "submitted":
+            update["submitted_at"] = now
+        elif new_status in ("approved", "denied", "paid"):
+            update["adjudicated_at"] = now
+
+        self._sb.table("claims").update(update).eq("claim_id", claim_id).execute()
+
+        # Record in status history
+        self._sb.table("claim_status_history").insert({
+            "claim_id":   claim_id,
+            "old_status": old_status,
+            "new_status": new_status,
+            "changed_by": changed_by,
+            "changed_at": now,
+            "notes":      notes,
+        }).execute()
+
+        logger.info(
+            "[BillingService] Claim %s: %s -> %s (by %s)",
+            claim_id, old_status, new_status, changed_by,
+        )
+        return {"claim_id": claim_id, "old_status": old_status, "new_status": new_status}
+
+    def get_claim_status_history(self, claim_id: str) -> list:
+        """Get full status transition history for a claim."""
+        res = (
+            self._sb.table("claim_status_history")
+            .select("*")
+            .eq("claim_id", claim_id)
+            .order("changed_at", desc=True)
+            .execute()
+        )
+        return res.data or []
+
+    # ── Patient Responsibility Calculation ────────────────────────────────────
+
+    def calculate_patient_responsibility(self, encounter_id: str) -> dict:
+        """
+        Calculate patient vs insurance responsibility for an encounter.
+        Uses the patient's primary insurance policy deductible, copay,
+        and coinsurance to split the total charge.
+
+        Returns:
+            {
+                "total_charge": float,
+                "copay": float,
+                "deductible_applied": float,
+                "coinsurance_patient": float,
+                "insurance_pays": float,
+                "patient_pays": float,
+            }
+        """
+        summary = self.get_invoice_summary(encounter_id)
+        total = summary["total_charge"]
+
+        # Get patient from encounter
+        enc_res = self._sb.table("encounters").select("patient_id").eq("encounter_id", encounter_id).execute()
+        if not enc_res.data:
+            return {"total_charge": total, "copay": 0, "deductible_applied": 0,
+                    "coinsurance_patient": 0, "insurance_pays": 0, "patient_pays": total}
+
+        patient_id = enc_res.data[0]["patient_id"]
+
+        # Get primary insurance
+        ins_res = (
+            self._sb.table("insurance_policies")
+            .select("*")
+            .eq("patient_id", patient_id)
+            .eq("type", "primary")
+            .eq("is_active", True)
+            .limit(1)
+            .execute()
+        )
+
+        if not ins_res.data:
+            # No insurance — patient pays everything
+            return {"total_charge": total, "copay": 0, "deductible_applied": 0,
+                    "coinsurance_patient": 0, "insurance_pays": 0, "patient_pays": total}
+
+        policy = ins_res.data[0]
+        copay = float(policy.get("copay", 0))
+        deductible = float(policy.get("deductible", 0))
+        deductible_met = float(policy.get("deductible_met", 0))
+        coinsurance_pct = float(policy.get("coinsurance_pct", 20))
+        oop_max = float(policy.get("oop_max", 0))
+        oop_spent = float(policy.get("oop_spent", 0))
+
+        # Step 1: Subtract copay from total
+        remaining = max(0, total - copay)
+
+        # Step 2: Apply remaining deductible
+        deductible_remaining = max(0, deductible - deductible_met)
+        deductible_applied = min(remaining, deductible_remaining)
+        remaining -= deductible_applied
+
+        # Step 3: Apply coinsurance on remaining
+        coinsurance_patient = round(remaining * (coinsurance_pct / 100), 2)
+        insurance_pays = round(remaining - coinsurance_patient, 2)
+
+        # Step 4: Patient total
+        patient_pays = round(copay + deductible_applied + coinsurance_patient, 2)
+
+        # Step 5: Check OOP max
+        if oop_max > 0:
+            total_oop = oop_spent + patient_pays
+            if total_oop > oop_max:
+                excess = total_oop - oop_max
+                patient_pays = max(0, patient_pays - excess)
+                insurance_pays += excess
+
+        return {
+            "total_charge":       round(total, 2),
+            "copay":              round(copay, 2),
+            "deductible_applied": round(deductible_applied, 2),
+            "coinsurance_patient": round(coinsurance_patient, 2),
+            "insurance_pays":     round(insurance_pays, 2),
+            "patient_pays":       round(patient_pays, 2),
+            "policy_id":          policy.get("policy_id"),
+        }
+
+    # ── EOB / Remittance Advice Data ─────────────────────────────────────────
+
+    def generate_eob_data(self, claim_id: str) -> dict:
+        """
+        Generate structured Explanation of Benefits data for a claim.
+        Used by PDF service to render EOB documents.
+        """
+        # Get claim
+        claim_res = self._sb.table("claims").select("*").eq("claim_id", claim_id).execute()
+        if not claim_res.data:
+            raise ValueError(f"Claim {claim_id} not found")
+        claim = claim_res.data[0]
+
+        # Get patient
+        patient_res = (
+            self._sb.table("patients")
+            .select("patient_id, full_name, dob, gender, address")
+            .eq("patient_id", claim["patient_id"])
+            .execute()
+        )
+        patient = patient_res.data[0] if patient_res.data else {}
+
+        # Get insurance policy
+        policy = {}
+        if claim.get("insurance_policy_id"):
+            pol_res = (
+                self._sb.table("insurance_policies")
+                .select("*")
+                .eq("policy_id", claim["insurance_policy_id"])
+                .execute()
+            )
+            policy = pol_res.data[0] if pol_res.data else {}
+
+        # Get line items
+        lines = self.get_line_items(claim["encounter_id"])
+
+        # Get transactions
+        transactions = self.get_claim_transactions(claim_id)
+
+        # Get denials
+        try:
+            denial_res = (
+                self._sb.table("claim_denials")
+                .select("*")
+                .eq("claim_id", claim_id)
+                .execute()
+            )
+            denials = denial_res.data or []
+        except Exception:
+            denials = []
+
+        # Get status history
+        history = self.get_claim_status_history(claim_id)
+
+        return {
+            "claim":        claim,
+            "patient":      patient,
+            "policy":       policy,
+            "line_items":   lines,
+            "transactions": transactions,
+            "denials":      denials,
+            "history":      history,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
 
 # Singleton
 billing_service = BillingService()

@@ -134,9 +134,139 @@ class InsuranceService:
             lines.append(
                 f"  {p['type'].title()}: {p['provider_name']} | "
                 f"Policy #{p['policy_number']} | "
-                f"Copay: ${p.get('copay', 0):.2f}"
+                f"Copay: ${p.get('copay', 0):.2f} | "
+                f"Deductible: ${p.get('deductible', 0):.2f} "
+                f"(met: ${p.get('deductible_met', 0):.2f}) | "
+                f"Coinsurance: {p.get('coinsurance_pct', 20)}%"
             )
+            if p.get("last_verified_at"):
+                lines.append(f"    Last verified: {p['last_verified_at'][:10]}")
         return "\n".join(lines)
+
+    # ── Eligibility Verification ─────────────────────────────────────────────
+
+    def verify_eligibility(self, patient_id: str) -> dict:
+        """
+        Verify insurance eligibility for a patient.
+        Checks active status, coverage details, and flags any issues.
+        Updates last_verified_at timestamp.
+
+        Returns structured eligibility report.
+        """
+        policies = self.get_active_policies(patient_id)
+
+        if not policies:
+            return {
+                "patient_id": patient_id,
+                "eligible": False,
+                "reason": "No active insurance policies found",
+                "policies": [],
+            }
+
+        now = datetime.now(timezone.utc).isoformat()
+        results = []
+        overall_eligible = False
+
+        for policy in policies:
+            policy_id = policy["policy_id"]
+
+            # Check effective/end dates
+            is_current = True
+            issue = None
+            eff_date = policy.get("effective_date")
+            end_date = policy.get("end_date")
+            today_str = date.today().isoformat()
+
+            if eff_date and eff_date > today_str:
+                is_current = False
+                issue = f"Policy not yet effective (starts {eff_date})"
+            elif end_date and end_date < today_str:
+                is_current = False
+                issue = f"Policy expired on {end_date}"
+
+            deductible = float(policy.get("deductible", 0))
+            deductible_met = float(policy.get("deductible_met", 0))
+            oop_max = float(policy.get("oop_max", 0))
+            oop_spent = float(policy.get("oop_spent", 0))
+
+            result = {
+                "policy_id":         policy_id,
+                "type":              policy.get("type", "primary"),
+                "provider":          policy.get("provider_name", ""),
+                "plan":              policy.get("plan_name", ""),
+                "policy_number":     policy.get("policy_number", ""),
+                "coverage_type":     policy.get("coverage_type", "PPO"),
+                "in_network":        policy.get("in_network", True),
+                "copay":             float(policy.get("copay", 0)),
+                "deductible":        deductible,
+                "deductible_met":    deductible_met,
+                "deductible_remaining": max(0, deductible - deductible_met),
+                "coinsurance_pct":   float(policy.get("coinsurance_pct", 20)),
+                "oop_max":           oop_max,
+                "oop_spent":         oop_spent,
+                "oop_remaining":     max(0, oop_max - oop_spent) if oop_max > 0 else 0,
+                "is_current":        is_current,
+                "issue":             issue,
+                "eligible":          is_current and policy.get("is_active", True),
+            }
+            results.append(result)
+
+            if result["eligible"] and policy.get("type") == "primary":
+                overall_eligible = True
+
+            # Update last_verified_at
+            try:
+                self._sb.table("insurance_policies").update({
+                    "last_verified_at": now,
+                }).eq("policy_id", policy_id).execute()
+            except Exception as e:
+                logger.warning(f"[InsuranceService] Failed to update verified timestamp: {e}")
+
+        logger.info(
+            "[InsuranceService] Eligibility verified for patient %s: %s (%d policies)",
+            patient_id, "ELIGIBLE" if overall_eligible else "NOT ELIGIBLE", len(results),
+        )
+        return {
+            "patient_id": patient_id,
+            "eligible":   overall_eligible,
+            "reason":     "Active primary coverage found" if overall_eligible else "No eligible primary coverage",
+            "policies":   results,
+            "verified_at": now,
+        }
+
+    # ── Deductible / OOP Tracking ────────────────────────────────────────────
+
+    def update_deductible_spent(
+        self,
+        policy_id: str,
+        payment_amount: float,
+    ) -> dict:
+        """
+        After a patient payment, update the deductible_met and oop_spent
+        on their insurance policy.
+        """
+        pol_res = self._sb.table("insurance_policies").select("*").eq("policy_id", policy_id).execute()
+        if not pol_res.data:
+            raise ValueError(f"Policy {policy_id} not found")
+
+        policy = pol_res.data[0]
+        new_deductible_met = min(
+            float(policy.get("deductible", 0)),
+            float(policy.get("deductible_met", 0)) + payment_amount,
+        )
+        new_oop_spent = float(policy.get("oop_spent", 0)) + payment_amount
+
+        update = {
+            "deductible_met": round(new_deductible_met, 2),
+            "oop_spent":      round(new_oop_spent, 2),
+        }
+
+        res = self._sb.table("insurance_policies").update(update).eq("policy_id", policy_id).execute()
+        logger.info(
+            "[InsuranceService] Updated %s: deductible_met=%.2f, oop_spent=%.2f",
+            policy_id, new_deductible_met, new_oop_spent,
+        )
+        return res.data[0] if res.data else {}
 
 
 # Singleton
