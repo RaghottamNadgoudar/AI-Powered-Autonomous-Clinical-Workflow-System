@@ -85,6 +85,29 @@ def _get_all_department_slugs() -> list[str]:
     return _DEPT_CACHE["all"]
 
 
+# ── Persistent table cache ────────────────────────────────────────────────────
+_TABLE_CACHE: dict = {"rows": [], "expires": 0.0}
+_TABLE_CACHE_TTL = 120.0
+
+def _get_all_tables_cached() -> list[dict]:
+    """Return department_tables from Supabase with persistent last-known-good cache."""
+    import time
+    if time.time() < _TABLE_CACHE["expires"] and _TABLE_CACHE["rows"]:
+        return _TABLE_CACHE["rows"]
+    try:
+        from app.services.supabase_client import get_supabase
+        sb   = get_supabase()
+        rows = sb.table("department_tables").select("table_name, department_slug").execute().data or []
+        _TABLE_CACHE["rows"]    = rows
+        _TABLE_CACHE["expires"] = time.time() + _TABLE_CACHE_TTL
+        logger.info(f"[QueryAgent] Table cache: {len(rows)} entries")
+        return rows
+    except Exception as e:
+        logger.warning(f"[QueryAgent] Table cache refresh failed (using stale): {e}")
+        _TABLE_CACHE["expires"] = time.time() + 15.0
+        return _TABLE_CACHE["rows"]
+
+
 SQL_GENERATION_SYSTEM_PROMPT = """You are a hospital database query specialist.
 Convert natural language questions into safe PostgreSQL SELECT queries.
 
