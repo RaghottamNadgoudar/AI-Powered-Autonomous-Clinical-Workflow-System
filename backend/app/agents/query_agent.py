@@ -40,43 +40,50 @@ ROLE_DEPT_ACCESS: dict[str, str | list[str]] = {
     HospitalRole.DOCTOR.value:       "clinical",
     HospitalRole.NURSE.value:        "clinical",
     HospitalRole.ADMIN.value:        "admin",
-    HospitalRole.RECEPTIONIST.value: "clinical",  # nurse-equivalent DB access
+    HospitalRole.RECEPTIONIST.value: "clinical",
 }
 
-# Dynamic department classification - loaded from database
-def _get_clinical_departments() -> list[str]:
-    """Get list of clinical department slugs from database."""
+# ── Persistent last-known-good department cache ───────────────────────────────
+# On Supabase transient errors (EAGAIN, DNS blip), we return the last successful
+# fetch instead of hardcoded strings or empty lists.
+_DEPT_CACHE: dict = {"clinical": [], "admin": [], "all": [], "expires": 0.0}
+_DEPT_CACHE_TTL = 120.0   # refresh every 2 min when Supabase is healthy
+
+def _refresh_dept_cache_if_needed() -> None:
+    """Refresh department slug lists from Supabase if TTL expired."""
+    import time
+    if time.time() < _DEPT_CACHE["expires"]:
+        return
     try:
         from app.services.supabase_client import get_supabase
         sb = get_supabase()
-        result = sb.table("departments").select("slug").eq("is_active", True).execute()
-        # Filter for clinical departments (exclude admin, finance, hr)
-        admin_keywords = ["admin", "finance", "billing", "hr", "compliance"]
-        clinical_depts = [
-            d["slug"] for d in (result.data or [])
-            if not any(kw in d["slug"].lower() for kw in admin_keywords)
-        ]
-        return clinical_depts
-    except Exception:
-        # Fallback to common clinical departments
-        return ["icu", "er", "surgery", "pharmacy", "radiology", "lab", "clinical", "encounter"]
+        rows = sb.table("departments").select("slug").eq("is_active", True).execute().data or []
+        admin_kw = {"admin", "finance", "billing", "hr", "compliance"}
+        all_slugs     = [r["slug"] for r in rows if r.get("slug")]
+        clinical_slugs = [s for s in all_slugs if not any(kw in s.lower() for kw in admin_kw)]
+        admin_slugs    = [s for s in all_slugs if any(kw in s.lower() for kw in admin_kw)]
+        _DEPT_CACHE["all"]      = all_slugs
+        _DEPT_CACHE["clinical"] = clinical_slugs
+        _DEPT_CACHE["admin"]    = admin_slugs
+        _DEPT_CACHE["expires"]  = time.time() + _DEPT_CACHE_TTL
+        logger.info(f"[QueryAgent] Dept cache refreshed: {len(all_slugs)} depts, {len(clinical_slugs)} clinical")
+    except Exception as e:
+        # Keep stale cache — do NOT overwrite with empty/hardcoded values
+        logger.warning(f"[QueryAgent] Could not refresh dept cache (using last known good): {e}")
+        _DEPT_CACHE["expires"] = time.time() + 15.0  # retry in 15s
+
+def _get_clinical_departments() -> list[str]:
+    _refresh_dept_cache_if_needed()
+    return _DEPT_CACHE["clinical"]
 
 def _get_admin_departments() -> list[str]:
-    """Get list of administrative department slugs from database."""
-    try:
-        from app.services.supabase_client import get_supabase
-        sb = get_supabase()
-        result = sb.table("departments").select("slug").eq("is_active", True).execute()
-        # Filter for admin departments
-        admin_keywords = ["admin", "finance", "billing", "hr", "compliance"]
-        admin_depts = [
-            d["slug"] for d in (result.data or [])
-            if any(kw in d["slug"].lower() for kw in admin_keywords)
-        ]
-        return admin_depts
-    except Exception:
-        # Fallback to common admin departments
-        return ["billing", "finance", "admin", "hr", "compliance", "encounter"]
+    _refresh_dept_cache_if_needed()
+    return _DEPT_CACHE["admin"]
+
+def _get_all_department_slugs() -> list[str]:
+    _refresh_dept_cache_if_needed()
+    return _DEPT_CACHE["all"]
+
 
 SQL_GENERATION_SYSTEM_PROMPT = """You are a hospital database query specialist.
 Convert natural language questions into safe PostgreSQL SELECT queries.
@@ -135,7 +142,9 @@ def validate_sql(sql: str) -> tuple[bool, str]:
     return True, "OK"
 
 
+
 class QueryAgent(BaseAgent):
+
     """
     Query Agent with MCP-first, SQL-fallback strategy.
 
@@ -602,31 +611,24 @@ class QueryAgent(BaseAgent):
     # ── Schema Discovery ──────────────────────────────────────────────────────
 
     def _get_accessible_tables(self, user_role: str, user_dept: str) -> list[dict]:
-        try:
-            from app.services.supabase_client import get_supabase
-            sb  = get_supabase()
-            res = sb.table("department_tables").select("table_name, department_slug").execute()
-            all_tables  = res.data or []
-            access_rule = ROLE_DEPT_ACCESS.get(user_role, [])
+        all_tables  = _get_all_tables_cached()
+        access_rule = ROLE_DEPT_ACCESS.get(user_role, [])
 
-            if access_rule == "all":
-                return all_tables
-            if access_rule == "own":
-                return [t for t in all_tables if t["department_slug"] == user_dept]
-            if access_rule == "clinical":
-                clinical_depts = _get_clinical_departments()
-                return [t for t in all_tables
-                        if any(kw in t["department_slug"].lower() for kw in clinical_depts)]
-            if access_rule == "admin":
-                clinical_depts = _get_clinical_departments()
-                admin_depts = _get_admin_departments()
-                return [t for t in all_tables
-                        if any(kw in t["department_slug"].lower() for kw in admin_depts)
-                        or not any(kw in t["department_slug"].lower() for kw in clinical_depts)]
-            return []
-        except Exception as e:
-            logger.warning("Could not discover accessible tables: %s", e)
-            return []
+        if access_rule == "all":
+            return all_tables
+        if access_rule == "own":
+            return [t for t in all_tables if t["department_slug"] == user_dept]
+        if access_rule == "clinical":
+            clinical_slugs = set(_get_clinical_departments())
+            return [t for t in all_tables if t["department_slug"] in clinical_slugs]
+        if access_rule == "admin":
+            admin_slugs    = set(_get_admin_departments())
+            clinical_slugs = set(_get_clinical_departments())
+            return [t for t in all_tables
+                    if t["department_slug"] in admin_slugs
+                    or t["department_slug"] not in clinical_slugs]
+        return []
+
     
     def _check_access_denial_reason(self, nl_query: str, user_role: str, accessible_tables: list[dict]) -> Optional[str]:
         """

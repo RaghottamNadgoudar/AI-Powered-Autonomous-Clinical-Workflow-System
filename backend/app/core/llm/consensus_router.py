@@ -32,30 +32,51 @@ logger = logging.getLogger(__name__)
 # These are always present regardless of hospital configuration.
 # They are virtual routing slugs handled by dedicated agents.
 SYSTEM_DEPARTMENTS: dict[str, str] = {
-    "query":        "ALL data retrieval — show, list, find, count, status, lookup patients/beds/staff/visits/records by ID. Default for any read-only request.",
+    "query":        "ALL data retrieval — show, list, find, count, status, lookup patients/beds/staff/visits/records/drugs/inventory by ID or name. The ONLY agent that reads data. Default for any read-only request.",
     "hr":           "Creating, hiring, onboarding NEW staff members (doctors, nurses, employees). NOT for querying staff data.",
     "config":       "System configuration, creating custom roles, hospital setup.",
     "db":           "Creating database agents, connecting to external databases.",
     "admission":    "Admitting patients to wards, allocating/assigning beds, physical placement, discharging patients.",
     "encounter":    "Clinical visits — creating encounters, closing encounters, adding diagnoses, looking up ENC- records.",
     "billing":      "Financial — charges, invoices, claims, payments, insurance policies. CLM-/INV-/POL- records.",
-    "prescription": "Generating or viewing prescriptions for patients. RX- records.",
+    "prescription": "Generating or saving NEW prescriptions for patients. RX- records. NOT for viewing existing ones.",
 }
 
 # Routing rules injected into the prompt regardless of hospital departments
 ROUTING_RULES = """
-ROUTING RULES (follow strictly, in order):
-1. "admit patient" / "allocate bed" / "assign bed" / "discharge patient" → "admission"
-2. "create encounter" / "close encounter" / "add diagnosis" / ENC- IDs → "encounter"
-3. "generate prescription" / "write prescription" / "prescription for" / RX- IDs → "prescription"
-4. "add charge" / "generate invoice" / "submit claim" / "post payment" / "insurance" / CLM-/INV-/POL- IDs → "billing"
-5. "create doctor" / "add nurse" / "hire staff" / "onboard" / "new employee" → "hr"
-6. "create role" / "custom role" / "system config" → "config"
-7. "create agent" / "new database" / "connect database" → "db"
-8. "show" / "list" / "find" / "how many" / "count" / "who is" / "status" / any read-only data request → "query"
-9. Query mentioning a specific HOSPITAL department name WITH an action verb → route to that department's slug
-10. Query mentioning a hospital department name WITHOUT an action verb and just asking for data → "query"
-11. For ambiguous queries, default to "query"
+ROUTING RULES — follow strictly in this priority order:
+
+## ALWAYS → "query" (read-only data access, no exceptions):
+- Any question about availability, stock, inventory, count, price, status, list, show, find, lookup, how many, who is
+- Drug/medication availability: "is X available", "do we have X", "stock of X", "how much X"
+- Patient data: "show patient", "find patient", "patient P-XXXX"
+- Bed status: "how many beds", "which beds are free", "ICU capacity"
+- Staff lookup: "who is on duty", "find doctor", "attending physician for"
+- Records lookup: any ID lookup (P-, ER-, ICU-, RX-, ENC-, CLM-, INV-)
+- ANY sentence that is asking for INFORMATION (not performing an action)
+
+## ONLY route to a specific action department when the query EXPLICITLY requests that operation:
+- "admit patient" / "allocate bed" / "discharge" → "admission"
+- "create encounter" / "close encounter" / "add diagnosis" → "encounter"
+- "generate prescription" / "write prescription" / "prescribe" (new) → "prescription"
+- "add charge" / "generate invoice" / "submit claim" / "post payment" → "billing"
+- "create doctor" / "add nurse" / "hire" / "onboard" / "new staff" → "hr"
+- "create role" / "system config" → "config"
+- "create database agent" / "connect database" → "db"
+- "order drug" / "dispense medication" / "drug interaction check" → route to pharmacy dept slug
+
+## AMBIGUOUS → ALWAYS default to "query"
+
+EXAMPLES:
+- "Is Fentanyl 50mcg/mL available?" → "query" (availability = data read)
+- "How many paracetamol tablets in stock?" → "query" (stock count = data read)
+- "Show pharmacy inventory" → "query" (list = data read)
+- "Who is attending physician for ER-00001?" → "query"
+- "How many ICU beds are available?" → "query"
+- "Generate prescription for P-10003" → "prescription"
+- "Admit patient to ICU" → "admission"
+- "Order 10 vials of morphine" → pharmacy dept slug
+- "Check drug interaction between warfarin and aspirin" → pharmacy dept slug
 """.strip()
 
 # ── Department cache ───────────────────────────────────────────────────────
