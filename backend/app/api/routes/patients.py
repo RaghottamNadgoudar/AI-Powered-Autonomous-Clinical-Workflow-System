@@ -53,7 +53,7 @@ def search_patients(
         # ilike = case-insensitive LIKE
         rows = (
             sb.table("patients")
-            .select("patient_id, full_name, status, date_of_birth, gender")
+            .select("patient_id, full_name, status, dob, gender")
             .ilike("full_name", f"%{q.strip()}%")
             .limit(limit)
             .execute()
@@ -65,7 +65,7 @@ def search_patients(
                 "name":   r["full_name"],
                 "label":  f"{r['full_name']} ({r['patient_id']})",
                 "status": r.get("status", ""),
-                "dob":    r.get("date_of_birth", ""),
+                "dob":    r.get("dob", ""),
                 "gender": r.get("gender", ""),
             }
             for r in rows

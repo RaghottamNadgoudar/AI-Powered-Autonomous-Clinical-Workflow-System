@@ -128,9 +128,9 @@ WIZARD_DEFINITIONS: dict[str, dict] = {
             {
                 "key": "patient_id",
                 "label": "Patient ID (existing only)",
-                "type": "text",
+                "type": "patient_id",
                 "required": False,
-                "placeholder": "e.g. P-0446 — leave blank for new patient",
+                "placeholder": "Type patient name to search...",
                 "group": "Patient",
             },
             {
@@ -207,17 +207,17 @@ WIZARD_DEFINITIONS: dict[str, dict] = {
             {
                 "key": "patient_id",
                 "label": "Patient ID",
-                "type": "text",
+                "type": "patient_id",
                 "required": True,
-                "placeholder": "e.g. P-0446",
+                "placeholder": "Type patient name to search...",
                 "group": "Patient",
             },
             {
                 "key": "medicines",
-                "label": "Medicines (JSON Array)",
-                "type": "textarea",
+                "label": "Medicines",
+                "type": "medicines",
                 "required": True,
-                "placeholder": '[{"name":"Amoxicillin","dosage":"500mg","cycle":"twice","duration":"7 days","with_food":"after"}]',
+                "placeholder": "",
                 "group": "Prescription",
             },
             {
@@ -239,9 +239,9 @@ WIZARD_DEFINITIONS: dict[str, dict] = {
             {
                 "key": "patient_id",
                 "label": "Patient ID",
-                "type": "text",
+                "type": "patient_id",
                 "required": True,
-                "placeholder": "e.g. P-0446",
+                "placeholder": "Type patient name to search...",
                 "group": "Patient",
             },
             {
