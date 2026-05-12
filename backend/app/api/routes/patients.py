@@ -37,7 +37,47 @@ def _safe_query(table: str, select: str = "*", filters: dict = None,
         return []
 
 
+@router.get("/search", tags=["Patients"])
+def search_patients(
+    q: str = Query("", description="Patient name prefix to search"),
+    limit: int = Query(10, ge=1, le=30),
+):
+    """
+    Fast patient name autocomplete — returns id + name + status.
+    Used by frontend dropdowns in forms and chat.
+    """
+    if not q or len(q.strip()) < 1:
+        return {"results": []}
+    try:
+        sb = get_supabase()
+        # ilike = case-insensitive LIKE
+        rows = (
+            sb.table("patients")
+            .select("patient_id, full_name, status, date_of_birth, gender")
+            .ilike("full_name", f"%{q.strip()}%")
+            .limit(limit)
+            .execute()
+            .data or []
+        )
+        results = [
+            {
+                "id":     r["patient_id"],
+                "name":   r["full_name"],
+                "label":  f"{r['full_name']} ({r['patient_id']})",
+                "status": r.get("status", ""),
+                "dob":    r.get("date_of_birth", ""),
+                "gender": r.get("gender", ""),
+            }
+            for r in rows
+        ]
+        return {"results": results}
+    except Exception as e:
+        logger.warning(f"Patient search failed: {e}")
+        return {"results": []}
+
+
 @router.get("/", tags=["Patients"])
+
 def list_patients(
     status: Optional[str] = Query(None, description="Filter by status (active, discharged, etc.)"),
     department: Optional[str] = Query(None, description="Filter by department"),

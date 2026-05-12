@@ -12,6 +12,7 @@ import {
   Sparkles, MessageCircle, Maximize2, Minimize2, Square
 } from "lucide-react";
 import { WizardFormModal } from "./wizard-form-modal";
+import { PatientSearch } from "@/components/ui/patient-search";
 
 interface Message {
   id: string;
@@ -521,14 +522,24 @@ export function ChatInterface() {
         {/* Input */}
         <div
           className={cn(
-            "p-3 border-t border-border shrink-0",
+            "p-3 border-t border-border shrink-0 flex flex-col gap-2",
             size === "fullscreen" && "px-6"
           )}
         >
+          {/* Quick patient autocomplete for chat mode */}
+          <div className={cn("transition-all duration-300", size === "fullscreen" && "max-w-3xl mx-auto w-full")}>
+             <PatientSearch
+                value=""
+                onSelect={(id) => setInput((prev) => (prev + (prev ? " " : "") + id).trim())}
+                placeholder="Lookup patient ID..."
+                className="w-full text-xs shadow-none border-dashed border-border"
+              />
+          </div>
+
           <div
             className={cn(
               "flex items-end gap-2",
-              size === "fullscreen" && "max-w-3xl mx-auto"
+              size === "fullscreen" && "max-w-3xl mx-auto w-full"
             )}
           >
             <Textarea
