@@ -25,11 +25,21 @@ logger = logging.getLogger(__name__)
 # ── RBAC sets ─────────────────────────────────────────────────────────────────
 CAN_VIEW    = {HospitalRole.BOARD.value, HospitalRole.CMO.value,
                HospitalRole.ADMIN.value, HospitalRole.DOCTOR.value,
-               HospitalRole.RECEPTIONIST.value}
+               HospitalRole.RECEPTIONIST.value,
+               HospitalRole.BILLING_STAFF.value, HospitalRole.BILLING_ADMIN.value,
+               HospitalRole.BILLING_READONLY.value}
 CAN_CHARGE  = {HospitalRole.DOCTOR.value, HospitalRole.ADMIN.value,
-               HospitalRole.RECEPTIONIST.value}
-CAN_INVOICE = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value}
-CAN_PAYMENT = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value}
+               HospitalRole.RECEPTIONIST.value,
+               HospitalRole.BILLING_STAFF.value, HospitalRole.BILLING_ADMIN.value}
+CAN_INVOICE = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value,
+               HospitalRole.BILLING_STAFF.value, HospitalRole.BILLING_ADMIN.value}
+CAN_PAYMENT = {HospitalRole.ADMIN.value, HospitalRole.BOARD.value,
+               HospitalRole.BILLING_ADMIN.value}
+CAN_PA      = {HospitalRole.BILLING_STAFF.value, HospitalRole.BILLING_ADMIN.value,
+               HospitalRole.DOCTOR.value}
+CAN_DENIAL  = {HospitalRole.BILLING_ADMIN.value, HospitalRole.BOARD.value}
+CAN_FORMS   = {HospitalRole.BILLING_STAFF.value, HospitalRole.BILLING_ADMIN.value,
+               HospitalRole.BILLING_READONLY.value, HospitalRole.ADMIN.value}
 
 # Session store for multi-step billing wizard flows
 from app.services.wizard_session_store import WizardSessionStore
@@ -66,22 +76,32 @@ class BillingAgent(BaseAgent):
             user_department=user_dept,
             agent_name="BillingAgent",
             available_intents=[
-                {"name": "view",            "description": "View/show billing records, invoices, balance, or financial summary for a patient or encounter"},
-                {"name": "add_charge",      "description": "Add a procedure charge or line item to an encounter"},
-                {"name": "generate_invoice","description": "Generate/create/finalize an invoice for an encounter"},
-                {"name": "submit_claim",    "description": "Submit/file an insurance claim for an encounter"},
-                {"name": "post_payment",    "description": "Post/record a payment received against a claim"},
-                {"name": "view_claims",     "description": "Show/list/check status of insurance claims"},
-                {"name": "insurance",       "description": "Add or view insurance policy/coverage for a patient"},
+                {"name": "view",              "description": "View/show billing records, invoices, balance, or financial summary for a patient or encounter"},
+                {"name": "add_charge",        "description": "Add a procedure charge or line item to an encounter"},
+                {"name": "generate_invoice",  "description": "Generate/create/finalize an invoice for an encounter"},
+                {"name": "submit_claim",      "description": "Submit/file an insurance claim for an encounter"},
+                {"name": "post_payment",      "description": "Post/record a payment received against a claim"},
+                {"name": "view_claims",       "description": "Show/list/check status of insurance claims"},
+                {"name": "insurance",         "description": "Add or view insurance policy/coverage for a patient"},
+                {"name": "verify_eligibility","description": "Verify/check insurance eligibility for a patient"},
+                {"name": "prior_auth",        "description": "Initiate/check/update prior authorization (PA) for a CPT code"},
+                {"name": "update_claim_status","description": "Update/transition claim status (approve, deny, appeal, close)"},
+                {"name": "record_denial",     "description": "Record a claim denial with a denial reason code"},
+                {"name": "generate_eob",      "description": "Generate EOB/Explanation of Benefits or Remittance Advice for a claim"},
             ],
             rbac_rules=[
-                {"intent": "view",             "allowed_roles": list(CAN_VIEW)},
-                {"intent": "add_charge",       "allowed_roles": list(CAN_CHARGE)},
-                {"intent": "generate_invoice", "allowed_roles": list(CAN_INVOICE)},
-                {"intent": "submit_claim",     "allowed_roles": list(CAN_INVOICE)},
-                {"intent": "post_payment",     "allowed_roles": list(CAN_PAYMENT)},
-                {"intent": "view_claims",      "allowed_roles": list(CAN_VIEW)},
-                {"intent": "insurance",        "allowed_roles": list(CAN_VIEW)},
+                {"intent": "view",              "allowed_roles": list(CAN_VIEW)},
+                {"intent": "add_charge",        "allowed_roles": list(CAN_CHARGE)},
+                {"intent": "generate_invoice",  "allowed_roles": list(CAN_INVOICE)},
+                {"intent": "submit_claim",      "allowed_roles": list(CAN_INVOICE)},
+                {"intent": "post_payment",      "allowed_roles": list(CAN_PAYMENT)},
+                {"intent": "view_claims",       "allowed_roles": list(CAN_VIEW)},
+                {"intent": "insurance",         "allowed_roles": list(CAN_VIEW)},
+                {"intent": "verify_eligibility","allowed_roles": list(CAN_VIEW)},
+                {"intent": "prior_auth",        "allowed_roles": list(CAN_PA)},
+                {"intent": "update_claim_status","allowed_roles": list(CAN_INVOICE)},
+                {"intent": "record_denial",     "allowed_roles": list(CAN_DENIAL)},
+                {"intent": "generate_eob",      "allowed_roles": list(CAN_FORMS)},
             ],
         )
 
@@ -107,10 +127,20 @@ class BillingAgent(BaseAgent):
             return self._handle_claims_view(entities, context, user_role)
         if intent == "insurance":
             return self._handle_insurance(entities, context, user_role, user_id)
+        if intent == "verify_eligibility":
+            return self._handle_verify_eligibility(entities, context)
+        if intent == "prior_auth":
+            return self._handle_prior_auth(entities, context, user_id)
+        if intent == "update_claim_status":
+            return self._handle_update_claim_status(entities, context, user_id)
+        if intent == "record_denial":
+            return self._handle_record_denial(entities, context, user_id)
+        if intent == "generate_eob":
+            return self._handle_generate_eob(entities, context)
 
         return self._success(
-            {"hint": "Try: 'show billing for ENC-...', 'generate invoice for ENC-...', 'post payment to CLM-...'"},
-            "Billing Agent ready. I manage charges, invoices, claims, and payments.",
+            {"hint": "Try: 'show billing for ENC-...', 'verify eligibility for P-...', 'generate invoice', 'submit claim', 'post payment', 'initiate PA'"},
+            "Billing Agent ready. I manage charges, invoices, claims, payments, prior auth, and denials.",
         )
 
     def _continue_session(self, session_id: str, context: dict, user_id: str) -> dict:
@@ -371,32 +401,70 @@ class BillingAgent(BaseAgent):
     def _handle_insurance(self, entities: dict, context: dict, user_role: str, user_id: str) -> dict:
         from app.services.insurance_service import InsuranceService
         svc = InsuranceService()
-        pid       = entities.get("patient_id") or context.get("patient_id")
-        free_text = (entities.get("free_text") or "").lower()
-        is_view   = "show" in free_text or "view" in free_text or "coverage" in free_text or not pid
-        is_add    = "add" in free_text or not is_view
+        pid = entities.get("patient_id") or context.get("patient_id")
+
+        # LLM may put the full action text in free_text, or it may be empty
+        # Also check raw_action passed through context as fallback
+        free_text = (
+            entities.get("free_text") or
+            context.get("action") or
+            context.get("raw_action") or
+            ""
+        ).lower()
+
+        # Detect intent from entities keys — if provider/policy fields present → add
+        has_add_fields = bool(
+            entities.get("provider_name") or
+            entities.get("policy_number") or
+            context.get("provider_name") or
+            context.get("policy_number")
+        )
+        is_view = (
+            ("show" in free_text or "view" in free_text or "coverage" in free_text)
+            and not has_add_fields
+        ) or (not pid and not has_add_fields)
+        is_add = has_add_fields or ("add" in free_text and not is_view)
+
+        logger.debug(
+            "[BillingAgent] _handle_insurance: pid=%s is_view=%s is_add=%s role=%s entities=%s",
+            pid, is_view, is_add, user_role, entities
+        )
+
         if is_view:
             if not pid:
                 return self._error("Please specify a patient ID.")
             summary = svc.format_coverage_summary(pid)
             return self._success({"patient_id": pid, "policies": svc.get_active_policies(pid)}, summary)
 
-        if is_add and user_role in CAN_INVOICE:
-            provider = context.get("provider_name", "")
-            policy_no = context.get("policy_number", "")
-            if not pid or not provider or not policy_no:
+        if is_add:
+            # RBAC already enforced by parse_agent_action at the top of handle()
+            # LLM places parsed values in entities; context is a fallback
+            provider  = (entities.get("provider_name") or context.get("provider_name", "")).strip()
+            policy_no = (entities.get("policy_number") or context.get("policy_number", "")).strip()
+            pol_type  = entities.get("policy_type") or entities.get("type") or context.get("type", "primary")
+            plan_name = entities.get("plan_name") or context.get("plan_name", "")
+            copay_val = float(entities.get("copay") or context.get("copay", 0))
+
+            if not pid:
+                return self._error("Please specify a patient ID to add insurance for.")
+            if not provider:
                 return self._error(
-                    "To add insurance, provide: patient ID, provider name, and policy number. "
-                    "Example context: {patient_id, provider_name, policy_number}"
+                    "Please specify the insurance provider name.\n"
+                    "Example: 'Add insurance for patient P-1002. Provider is Aetna, policy number is AET-123456.'"
+                )
+            if not policy_no:
+                return self._error(
+                    "Please specify a policy number.\n"
+                    "Example: 'Add insurance for patient P-1002. Provider is Aetna, policy number is AET-123456.'"
                 )
             try:
                 policy = svc.add_policy(
                     patient_id    = pid,
                     provider_name = provider,
                     policy_number = policy_no,
-                    policy_type   = context.get("type", "primary"),
-                    plan_name     = context.get("plan_name", ""),
-                    copay         = float(context.get("copay", 0)),
+                    policy_type   = pol_type,
+                    plan_name     = plan_name,
+                    copay         = copay_val,
                     created_by    = user_id,
                 )
                 return self._success(
@@ -404,13 +472,190 @@ class BillingAgent(BaseAgent):
                     f"Insurance policy added for patient {pid}:\n"
                     f"  Policy ID : {policy['policy_id']}\n"
                     f"  Provider  : {provider}\n"
-                    f"  Type      : {policy.get('type', 'primary').title()}\n"
+                    f"  Type      : {pol_type.title()}\n"
                     f"  Policy #  : {policy_no}"
                 )
             except Exception as e:
                 return self._error(f"Failed to add insurance: {e}")
 
-        return self._error("Please specify 'show insurance for P-XXXX' or 'add insurance for P-XXXX'.")
+        return self._error(
+            "Please specify 'show insurance for P-XXXX' or use:\n"
+            "'Add insurance for patient P-XXXX. Provider is [Name], policy number is [Number], type is primary.'"
+        )
+    # ── Eligibility Verification ──────────────────────────────────────────────
+
+    def _handle_verify_eligibility(self, entities: dict, context: dict) -> dict:
+        pid = entities.get("patient_id") or context.get("patient_id")
+        if not pid:
+            return self._error("Please specify a patient ID to verify eligibility.")
+        try:
+            from app.services.insurance_service import InsuranceService
+            svc = InsuranceService()
+            result = svc.verify_eligibility(pid)
+            if not result["eligible"]:
+                return self._success(result, f"Insurance eligibility check for {pid}:\n  Status: NOT ELIGIBLE\n  Reason: {result['reason']}")
+            policies = result.get("policies", [])
+            msg = f"Insurance eligibility verified for {pid}:\n  Status: ELIGIBLE\n"
+            for p in policies:
+                msg += (f"  {p['type'].title()}: {p['provider']} ({p['coverage_type']})\n"
+                        f"    Copay: ${p['copay']:.2f} | Deductible remaining: ${p['deductible_remaining']:.2f}\n"
+                        f"    Coinsurance: {p['coinsurance_pct']}% | OOP remaining: ${p.get('oop_remaining', 0):.2f}\n")
+            return self._success(result, msg)
+        except Exception as e:
+            return self._error(f"Eligibility check failed: {e}")
+
+    # ── Prior Authorization ───────────────────────────────────────────────────
+
+    def _handle_prior_auth(self, entities: dict, context: dict, user_id: str) -> dict:
+        from app.services.prior_auth_service import PriorAuthService
+        svc = PriorAuthService()
+
+        free_text = (entities.get("free_text") or "").lower()
+        auth_id = context.get("auth_id") or entities.get("admission_id")  # PA- IDs parsed as admission_id
+        enc_id = entities.get("encounter_id") or context.get("encounter_id")
+        pid = entities.get("patient_id") or context.get("patient_id")
+
+        # Check/view PA
+        if any(w in free_text for w in ["check", "view", "show", "status", "list"]):
+            if enc_id:
+                pas = svc.get_pa_for_encounter(enc_id)
+                if not pas:
+                    return self._success({"pas": []}, f"No prior authorizations found for encounter {enc_id}.")
+                msg = f"Prior authorizations for {enc_id} ({len(pas)}):\n"
+                for pa in pas:
+                    msg += f"  • {pa['auth_id']} | CPT: {pa['cpt_code']} | Status: {pa['status']}\n"
+                return self._success({"pas": pas}, msg)
+            # Show all pending
+            pas = svc.get_pending_pas()
+            msg = f"Pending PA requests ({len(pas)}):\n"
+            for pa in pas[:10]:
+                msg += f"  • {pa['auth_id']} | Patient: {pa['patient_id']} | CPT: {pa['cpt_code']}\n"
+            return self._success({"pas": pas}, msg)
+
+        # Initiate new PA
+        code = entities.get("code") or context.get("cpt_code", "")
+        icd10 = context.get("icd10_code", "")
+        pol_id = entities.get("policy_id") or context.get("policy_id", "")
+
+        if not enc_id or not code:
+            return self._error("To initiate PA, provide: encounter ID, CPT code, and ICD-10 code.\n  Example: 'initiate PA for ENC-XXXX, CPT 27447, ICD-10 M17.11'")
+
+        # Auto-find patient and policy if not provided
+        if not pid and enc_id:
+            try:
+                from app.services.supabase_client import get_supabase
+                sb = get_supabase()
+                res = sb.table("encounters").select("patient_id").eq("encounter_id", enc_id).execute()
+                if res.data:
+                    pid = res.data[0]["patient_id"]
+            except Exception:
+                pass
+        if not pol_id and pid:
+            try:
+                from app.services.insurance_service import InsuranceService
+                policy = InsuranceService().get_primary_policy(pid)
+                if policy:
+                    pol_id = policy["policy_id"]
+            except Exception:
+                pass
+
+        if not pid:
+            return self._error("Could not determine patient for this encounter.")
+        if not pol_id:
+            return self._error("No insurance policy found. Please add insurance first.")
+        if not icd10:
+            icd10 = "UNSPECIFIED"
+
+        try:
+            pa = svc.initiate_pa(
+                patient_id=pid, encounter_id=enc_id, policy_id=pol_id,
+                cpt_code=code, icd10_code=icd10, requested_by=user_id,
+            )
+            requires = svc.check_pa_required(code)
+            msg = (f"Prior Authorization initiated:\n"
+                   f"  PA ID     : {pa['auth_id']}\n"
+                   f"  CPT Code  : {code} {'(PA REQUIRED)' if requires else '(PA optional)'}\n"
+                   f"  ICD-10    : {icd10}\n"
+                   f"  Patient   : {pid}\n"
+                   f"  Status    : PENDING")
+            return self._success(pa, msg)
+        except Exception as e:
+            return self._error(f"Failed to initiate PA: {e}")
+
+    # ── Claim Status Update ───────────────────────────────────────────────────
+
+    def _handle_update_claim_status(self, entities: dict, context: dict, user_id: str) -> dict:
+        clm_id = entities.get("claim_id") or context.get("claim_id")
+        if not clm_id:
+            return self._error("Please specify the claim ID.")
+        free_text = (entities.get("free_text") or "").lower()
+        status_map = {"approve": "approved", "deny": "denied", "appeal": "appealed",
+                      "close": "closed", "submit": "submitted", "review": "in_review"}
+        new_status = None
+        for keyword, status in status_map.items():
+            if keyword in free_text:
+                new_status = status
+                break
+        if not new_status:
+            new_status = context.get("new_status", "")
+        if not new_status:
+            return self._error("Please specify the new status: approve, deny, appeal, close, submit, or review.")
+        try:
+            from app.services.billing_service import BillingService
+            result = BillingService().update_claim_status(clm_id, new_status, changed_by=user_id, notes=free_text)
+            return self._success(result,
+                f"Claim {clm_id} status updated:\n"
+                f"  {result['old_status'].upper()} → {result['new_status'].upper()}")
+        except ValueError as e:
+            return self._error(str(e))
+
+    # ── Record Denial ─────────────────────────────────────────────────────────
+
+    def _handle_record_denial(self, entities: dict, context: dict, user_id: str) -> dict:
+        clm_id = entities.get("claim_id") or context.get("claim_id")
+        if not clm_id:
+            return self._error("Please specify the claim ID.")
+        code = entities.get("code") or context.get("denial_code", "")
+        if not code:
+            return self._error("Please specify the denial code (e.g. CO-45, PR-1, OA-23).")
+        try:
+            from app.services.denial_service import DenialService
+            svc = DenialService()
+            denial = svc.record_denial(clm_id, code, created_by=user_id)
+            corrective = svc.suggest_corrective_action(code)
+            return self._success(denial,
+                f"Denial recorded for claim {clm_id}:\n"
+                f"  Denial ID : {denial['denial_id']}\n"
+                f"  Code      : {code}\n"
+                f"  Reason    : {denial.get('denial_reason', 'N/A')}\n"
+                f"  Action    : {corrective}")
+        except (ValueError, RuntimeError) as e:
+            return self._error(str(e))
+
+    # ── EOB Generation ────────────────────────────────────────────────────────
+
+    def _handle_generate_eob(self, entities: dict, context: dict) -> dict:
+        clm_id = entities.get("claim_id") or context.get("claim_id")
+        if not clm_id:
+            return self._error("Please specify the claim ID for EOB generation.")
+        try:
+            from app.services.billing_service import BillingService
+            eob = BillingService().generate_eob_data(clm_id)
+            claim = eob["claim"]
+            patient = eob.get("patient", {})
+            msg = (f"EOB / Remittance Advice for {clm_id}:\n"
+                   f"  Patient     : {patient.get('full_name', 'N/A')}\n"
+                   f"  Total Charge: ${float(claim.get('total_charge', 0)):.2f}\n"
+                   f"  Paid        : ${float(claim.get('total_paid', 0)):.2f}\n"
+                   f"  Adjusted    : ${float(claim.get('total_adjusted', 0)):.2f}\n"
+                   f"  Status      : {claim.get('status', 'N/A').upper()}\n"
+                   f"  Line Items  : {len(eob.get('line_items', []))}\n"
+                   f"  Transactions: {len(eob.get('transactions', []))}")
+            if eob.get("denials"):
+                msg += f"\n  Denials     : {len(eob['denials'])}"
+            return self._success(eob, msg)
+        except (ValueError, RuntimeError) as e:
+            return self._error(str(e))
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 

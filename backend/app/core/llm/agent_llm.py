@@ -171,8 +171,14 @@ Entity extraction rules:
   - policy_id: looks like POL-XXXX — normalize to uppercase
   - department: any department name (icu, er, general, etc.)
   - amount: any monetary value (as float)
-  - code: medical billing code (e.g. CPT code like 99213)
-  - free_text: any remaining descriptive text
+  - code: medical billing code (e.g. CPT code like 99213, 27447)
+  - provider_name: insurance company name (e.g. Aetna, BlueCross, UnitedHealth, Cigna)
+  - policy_number: insurance policy/member number (any alphanumeric string after 'policy number is' or 'policy #')
+  - policy_type: insurance tier — one of: primary, secondary, tertiary
+  - plan_name: insurance plan name if mentioned (e.g. PPO Gold, HMO Silver)
+  - icd10_code: ICD-10 diagnosis code (e.g. M17.11, I10, J18.9)
+  - denial_code: claim denial reason code (e.g. CO-197, PR-2)
+  - free_text: any remaining descriptive text not captured above
 
 Respond ONLY with this JSON (no markdown, no explanation):
 {{
@@ -187,7 +193,13 @@ Respond ONLY with this JSON (no markdown, no explanation):
     "policy_id": "<POL-... or null>",
     "department": "<dept name or null>",
     "amount": <float or null>,
-    "code": "<billing code or null>",
+    "code": "<CPT or billing code or null>",
+    "provider_name": "<insurance company name or null>",
+    "policy_number": "<policy/member number or null>",
+    "policy_type": "<primary|secondary|tertiary or null>",
+    "plan_name": "<plan name or null>",
+    "icd10_code": "<ICD-10 code or null>",
+    "denial_code": "<denial reason code or null>",
     "free_text": "<remaining context or null>"
   }},
   "rbac_allowed": <true|false>,

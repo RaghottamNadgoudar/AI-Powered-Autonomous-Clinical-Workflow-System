@@ -38,7 +38,7 @@ SYSTEM_DEPARTMENTS: dict[str, str] = {
     "db":           "Creating database agents, connecting to external databases.",
     "admission":    "Admitting patients to wards, allocating/assigning beds, physical placement, discharging patients.",
     "encounter":    "Clinical visits — creating encounters, closing encounters, adding diagnoses, looking up ENC- records.",
-    "billing":      "Financial — charges, invoices, claims, payments, insurance policies. CLM-/INV-/POL- records.",
+    "billing":      "Financial — charges, invoices, claims, payments, insurance policies, eligibility verification, prior authorization, denial management, EOB/RA generation, UB-04/CMS-1500 forms. CLM-/INV-/POL-/PA- records.",
     "prescription": "Generating or saving NEW prescriptions for patients. RX- records. NOT for viewing existing ones.",
 }
 
@@ -59,7 +59,7 @@ ROUTING RULES — follow strictly in this priority order:
 - "admit patient" / "allocate bed" / "discharge" → "admission"
 - "create encounter" / "close encounter" / "add diagnosis" → "encounter"
 - "generate prescription" / "write prescription" / "prescribe" (new) → "prescription"
-- "add charge" / "generate invoice" / "submit claim" / "post payment" → "billing"
+- "add charge" / "generate invoice" / "submit claim" / "post payment" / "verify eligibility" / "prior auth" / "record denial" / "appeal claim" / "generate eob" / "ub-04" / "cms-1500" / "patient statement" → "billing"
 - "create doctor" / "add nurse" / "hire" / "onboard" / "new staff" → "hr"
 - "create role" / "system config" → "config"
 - "create database agent" / "connect database" → "db"
