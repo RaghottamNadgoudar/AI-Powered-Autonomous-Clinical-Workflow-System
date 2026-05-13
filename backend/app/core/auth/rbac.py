@@ -140,6 +140,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "read:staff_roster",
     },
     HospitalRole.DOCTOR: {
+        "read:department_data",
         "read:own_patients",
         "write:clinical_notes",
         "write:medication_order",
@@ -148,6 +149,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "read:radiology_reports",
     },
     HospitalRole.NURSE: {
+        "read:department_data",
         "read:assigned_patients",
         "read:vitals",
         "write:vitals",
@@ -155,6 +157,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "write:care_notes",
     },
     HospitalRole.ADMIN: {
+        "read:department_data",
         "read:schedules",
         "write:schedules",
         "read:billing",
@@ -162,6 +165,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "read:staff_roster",
     },
     HospitalRole.RECEPTIONIST: {
+        "read:department_data",
         "write:encounter_create",
         "read:encounters",
         "write:admission_create",
@@ -172,6 +176,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "read:vitals",
     },
     HospitalRole.BILLING_STAFF: {
+        "read:department_data",
         "read:billing",
         "write:billing",
         "write:billing_charges",
@@ -182,6 +187,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "read:billing_reports",
     },
     HospitalRole.BILLING_ADMIN: {
+        "read:department_data",
         "read:billing",
         "write:billing",
         "write:billing_charges",
@@ -195,6 +201,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "write:write_off",
     },
     HospitalRole.BILLING_READONLY: {
+        "read:department_data",
         "read:billing",
         "read:encounters",
         "read:patient_directory",

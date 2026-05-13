@@ -62,10 +62,24 @@ class Settings(BaseSettings):
     openrouter_config_model: str = "deepseek/deepseek-r1"
 
     # ============================================
+    # GROQ (Dedicated fast-path for SQL generation)
+    # ============================================
+    # llama-3.3-70b-versatile: ~1-3s SQL generation vs 15-40s for DeepSeek R1
+    # Groq's LPU delivers ~300 tokens/sec — ideal for the query agent hot path.
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_sql_model: str = "llama-3.3-70b-versatile"
+
+    # ============================================
     # ACTIVE MODEL CONFIGURATION (Auto-selected)
     # ============================================
     # These are computed properties that return the active model config
     
+    @property
+    def use_groq_for_sql(self) -> bool:
+        """Use Groq for SQL generation when a key is configured (fast path)."""
+        return bool(self.groq_api_key)
+
     @property
     def use_local_high_reasoning(self) -> bool:
         """Check if local high reasoning model is configured."""
@@ -146,10 +160,16 @@ class Settings(BaseSettings):
     supabase_access_token: str = ""
     supabase_db_url: str = ""
 
+    # MCP HTTP transport (Supabase Edge Function)
+    # The Edge Function URL and shared secret for the clinical MCP server.
+    # The secret is validated inside the Edge Function before executing any SQL.
+    mcp_edge_function_url: str = ""
+    mcp_secret: str = ""
+
     # JWT Authentication
     jwt_secret_key: str = "change-this-in-production"
     jwt_algorithm: str = "HS256"
-    jwt_expiry_minutes: int = 60
+    jwt_expiry_minutes: int = 480  # 8 hours — prevents mid-session 401s during development
     
     # Email Service (Gmail SMTP)
     gmail_address: str = ""
@@ -157,8 +177,8 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:3000"
 
     # LLM Settings
-    max_tokens_routing: int = 200
-    max_tokens_reasoning: int = 4096
+    max_tokens_routing: int = 150    # routing JSON only needs ~80 tokens
+    max_tokens_reasoning: int = 400  # orchestration planning JSON needs ~200-300 tokens
     max_tokens_simple: int = 1024
     llm_timeout_seconds: int = 75
     complexity_threshold: float = 0.6
@@ -192,5 +212,11 @@ def log_model_configuration():
                 settings.active_config_model,
                 "LOCAL" if settings.use_local_config else "CLOUD")
     logger.info("  Base URL: %s", settings.active_config_base_url)
+
+    if settings.use_groq_for_sql:
+        logger.info("SQL Generation: %s (GROQ — fast path ~1-3s)", settings.groq_sql_model)
+        logger.info("  Base URL: %s", settings.groq_base_url)
+    else:
+        logger.info("SQL Generation: %s (OpenRouter — fallback)", settings.active_high_reasoning_model)
     logger.info("=" * 60)
 

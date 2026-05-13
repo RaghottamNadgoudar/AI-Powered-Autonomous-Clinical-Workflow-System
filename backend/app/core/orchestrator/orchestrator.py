@@ -271,7 +271,7 @@ class ClinicalOrchestrator:
 
         # Parse the JSON response from DeepSeek-R1
         try:
-            content = response.content.strip()
+            content = (response.content or "").strip()
             
             # Strip markdown code fences if present
             if "```json" in content:
@@ -294,7 +294,7 @@ class ClinicalOrchestrator:
                 
         except (json.JSONDecodeError, IndexError, KeyError, ValueError) as e:
             logger.warning(f"Could not parse DeepSeek-R1 JSON response: {e}")
-            logger.debug(f"Raw response: {response.content[:500]}")
+            logger.debug(f"Raw response: {(response.content or '')[:500]}")
             plan = {
                 "department": user.department.value,
                 "action": query,
@@ -504,174 +504,7 @@ class ClinicalOrchestrator:
             result["greeting"] = greeting
         return result
 
-    def _check_early_routing(self, query: str, conversation_history: Optional[list[dict]] = None) -> Optional[str]:
-        """
-        Check if the query matches obvious patterns that don't need LLM classification.
-        Returns department name if matched, None otherwise.
-        
-        Also checks conversation context for follow-up queries.
-        
-        NOTE: Only route to system agents (hr, db, config) or query agent.
-        Never route directly to department agents - let query agent handle RBAC.
-        """
-        import re
-        query_lower = query.lower()
 
-        # ── Check for follow-up queries ───────────────────────────────────────
-        if conversation_history:
-            logger.info(f"[Orchestrator] Checking follow-up with {len(conversation_history)} history items")
-            
-            if self._is_followup_query(query, conversation_history):
-                # If previous message was routed to query agent, this might be too
-                last_msg = conversation_history[-1] if conversation_history else None
-                if last_msg:
-                    routed_to = last_msg.get("routed_to", "unknown")
-                    logger.info(f"[Orchestrator] Detected follow-up query. Last message routed_to: {routed_to}")
-                    
-                    if routed_to == "query":
-                        # Check if this is a follow-up like "yes", "show me all", "tell me more"
-                        followup_phrases = ["yes", "yeah", "sure", "ok", "okay", "show me", 
-                                          "tell me more", "all visits", "full details", "more info"]
-                        if any(p in query_lower for p in followup_phrases) and len(query.split()) <= 5:
-                            logger.info(f"[Orchestrator] Routing follow-up '{query}' to query agent")
-                            return "query"
-        else:
-            logger.info(f"[Orchestrator] No conversation history provided for query: '{query}'")
-
-        # ── Prescription patterns (highest priority — before billing & encounter) ──
-        # 'generate prescription' must reach PrescriptionAgent, not BillingAgent.
-        prescription_patterns = [
-            "generate prescription", "new prescription", "write prescription",
-            "create prescription", "prescription for",
-            "show prescription", "list prescription", "view prescription",
-            "show rx", "view rx", "prescriptions for",
-        ]
-        if any(p in query_lower for p in prescription_patterns):
-            return "prescription"
-        if re.search(r'\brx-\d{8}-[a-z0-9]+', query_lower):
-            return "prescription"
-
-        # ── Billing patterns (MUST come BEFORE encounter patterns) ─────────────
-        # 'add charge 99213 to ENC-...' contains 'ENC-' which would be
-        # swallowed by the encounter ENC- regex if billing came second.
-        billing_patterns = [
-            "add charge", "post charge", "add procedure",
-            "generate invoice", "create invoice",
-            "submit claim", "generate claim", "file claim",
-            "post payment", "record payment",
-            "add insurance", "show insurance", "insurance coverage",
-            "billing for", "invoice for", "claim for",
-        ]
-        if any(p in query_lower for p in billing_patterns):
-            return "billing"
-
-        # Also catch standalone CLM-/INV-/POL- record lookups
-        if re.search(r'\b(clm|inv|pol)-[a-z0-9-]+', query_lower):
-            return "billing"
-
-        # ── Encounter patterns (MUST come before patient-ID regex) ────────────
-        # 'create encounter for P-1001' contains 'P-1001' which would
-        # otherwise be swallowed by the patient-ID→query rule below.
-        encounter_patterns = [
-            "create encounter", "new encounter", "open encounter",
-            "start encounter", "encounter for", "close encounter",
-            "add diagnosis", "view encounter", "show encounter",
-            "encounter history", "list encounter", "encounter summary",
-        ]
-        if any(p in query_lower for p in encounter_patterns):
-            return "encounter"
-
-        # Catch standalone ENC- record lookups (only if no billing verb present)
-        if re.search(r'\benc-\d{8}-[a-z0-9]+', query_lower):
-            return "encounter"
-
-        # ── Admission patterns (BEFORE patient-ID regex) ──────────────────────
-        # 'admit patient P-1001' contains 'patient' + digits which the regex
-        # below would intercept and send to query. Admission must come first.
-        admission_patterns = [
-            "admit patient", "admit a patient", "admit new patient",
-            "patient admission", "new admission", "allocate bed",
-            "assign bed", "bed allocation", "add patient to",
-            "discharge patient", "discharge p-",
-        ]
-        if any(p in query_lower for p in admission_patterns):
-            return "admission"
-
-        # Also catch standalone 'admit' (but not past-tense)
-        if "admit" in query_lower and not any(
-            p in query_lower for p in ["was admitted", "has been admitted", "when admitted", "admitted on"]
-        ):
-            return "admission"
-
-        # ── Specific record ID lookup → query agent ──────────────────────────
-        # Matches: ER-00001, ICU-BED-001, P-0446, MRN-123, etc.
-        # NOTE: kept AFTER action patterns to prevent 'create encounter for P-1001'
-        # from being intercepted here.
-        if re.search(r'\b(er|icu|mrn|visit|patient|p)[-\s]?[a-z]*[-\s]?\d+', query_lower):
-            return "query"
-
-        # ── Attending physician / nurse assignment queries → query agent ──────
-        attending_phrases = [
-            "attending physician", "attending doctor", "who is attending",
-            "who is the doctor", "who is the physician", "who treated",
-            "visit_id", "visit id",
-        ]
-        if any(p in query_lower for p in attending_phrases):
-            return "query"
-
-        # ── Generic data retrieval phrases → query agent ──────────────────────
-        retrieval_phrases = [
-            "show me", "find all", "get all", "retrieve", "look up",
-            "list all", "how many", "count", "total", "number of",
-        ]
-        if any(p in query_lower for p in retrieval_phrases):
-            return "query"
-
-        # ── Admission patterns: already handled above (before patient-ID regex) ─
-
-        # ── Config patterns: custom role creation ─────────────────────────────
-        config_patterns = ["create role", "custom role", "new role", "define role",
-                           "add role", "create custom"]
-        if any(p in query_lower for p in config_patterns):
-            return "config"
-
-        # ── HR patterns: creating/adding/hiring staff ─────────────────────────
-        # Only route to HR for conversational staff creation wizard
-        hr_create_patterns = [
-            ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
-            ("add",    "doctor"), ("add",    "nurse"), ("add",    "staff"),
-            ("hire",   "doctor"), ("hire",   "nurse"), ("hire",    "staff"),
-            ("onboard","doctor"),("onboard", "nurse"), ("onboard","staff"),
-            ("register","doctor"),("register","nurse"),("register","staff"),
-        ]
-        for word1, word2 in hr_create_patterns:
-            if word1 in query_lower and word2 in query_lower:
-                return "hr"
-
-        # ── DB patterns: creating database agents ─────────────────────────────
-        db_patterns = ["create agent", "new agent", "spawn agent",
-                       "create db", "new database"]
-        if any(p in query_lower for p in db_patterns):
-            return "db"
-
-        # ── All other data queries → query agent ──────────────────────────────
-        # Any query with data-related keywords goes to query agent
-        # Query agent handles RBAC and table access dynamically
-        data_keywords = [
-            "bed", "beds", "patient", "patients", "ventilator", "capacity", "occupancy",
-            "drug", "medication", "prescription", "inventory", "pharmacy",
-            "surgery", "operation", "procedure", "operating room",
-            "budget", "billing", "revenue", "cost", "finance",
-            "lab", "test", "result", "radiology", "xray", "scan",
-            "nurse", "doctor", "staff", "employee", "salary", "payroll",
-            "audit", "compliance", "report", "log",
-            "available", "status", "schedule", "discharge",
-        ]
-        
-        if any(kw in query_lower for kw in data_keywords):
-            return "query"
-
-        return None
 
     def _is_followup_query(self, message: str, conversation_history: list[dict]) -> bool:
         """Check if this message is a follow-up to a previous query."""
@@ -738,7 +571,13 @@ class ClinicalOrchestrator:
             "requires_escalation": False,
         }
 
-        agent_result = dispatch(department, task_payload)
+        # Run dispatch in executor to prevent event loop deadlocks
+        # (QueryAgent's MCP path creates a new event loop in a thread)
+        import asyncio as _aio
+        loop = _aio.get_event_loop()
+        agent_result = await loop.run_in_executor(
+            None, lambda: dispatch(department, task_payload)
+        )
 
         # Check for conversation status
         if isinstance(agent_result, dict) and agent_result.get("status") == "conversation":

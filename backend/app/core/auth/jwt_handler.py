@@ -81,6 +81,25 @@ def create_access_token(
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
+def _safe_department(value: str) -> Department:
+    """
+    Convert a department slug string to a Department enum value.
+    Falls back to Department.GENERAL for any custom/dynamic department
+    slug not yet in the enum (e.g. 'clinical', 'cardiology', etc.).
+    This prevents ValueError from crashing authentication for users
+    whose department was created dynamically after deployment.
+    """
+    try:
+        return Department(value)
+    except ValueError:
+        logger.debug(
+            "Unknown department slug '%s' — falling back to GENERAL. "
+            "Add it to the Department enum if it is a permanent department.",
+            value,
+        )
+        return Department.GENERAL
+
+
 def decode_token(token: str) -> TokenPayload:
     """
     Decode and validate a JWT token.
@@ -96,7 +115,7 @@ def decode_token(token: str) -> TokenPayload:
         sub=payload["sub"],
         email=payload["email"],
         role=HospitalRole(payload["role"]),
-        department=Department(payload["department"]),
+        department=_safe_department(payload["department"]),
         full_name=payload["full_name"],
         restrictions=payload.get("restrictions", []),
         custom_role_id=payload.get("custom_role_id"),
@@ -116,7 +135,7 @@ def _row_to_user(row: dict) -> UserInDB:
         email=row["email"],
         full_name=row["full_name"],
         role=HospitalRole(row["role"]),
-        department=Department(row["department"]),
+        department=_safe_department(row["department"]),
         hashed_password=row["hashed_password"],
         employee_id=row.get("employee_id"),
         is_active=row.get("is_active", True),

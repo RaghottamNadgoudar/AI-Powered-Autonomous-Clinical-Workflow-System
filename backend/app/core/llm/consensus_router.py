@@ -222,7 +222,7 @@ class ConsensusRouter:
             latency = (time.time() - start) * 1000
 
             # Parse JSON from response
-            content = response.content.strip()
+            content = (response.content or "").strip()
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
@@ -398,7 +398,7 @@ class ConsensusRouter:
             )
             tb_latency = (time.time() - tb_start) * 1000
 
-            content = tb_response.content.strip()
+            content = (tb_response.content or "").strip()
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:

@@ -1,258 +1,183 @@
 """
-Supabase MCP Client — talks to the official Supabase MCP server via subprocess.
+Supabase MCP Client — HTTP transport via Supabase Edge Function.
 
-PRIMARY PATH for QueryAgent:
-  Natural language → LLM picks MCP tool (execute_sql) → MCP server → Postgres
+ARCHITECTURE:
+  Python backend → httpx POST (JSON-RPC 2.0) → Supabase Edge Function (mcp)
+                                                      ↓ service_role key
+                                                   Postgres
 
-ROBUSTNESS FEATURES:
-  - Auto-restart: if the subprocess dies or times out, a new one is spawned
-  - Health check: before each query, verify the process is alive
-  - Per-query timeout: 60s hard limit, then restart + retry once
-  - Graceful fallback: if MCP is unavailable, QueryAgent falls back to SQL
+BENEFITS over subprocess approach:
+  - No subprocess → no ProactorEventLoop/SelectorEventLoop conflict on Windows
+  - No Node.js/npx dependency at runtime
+  - Stateless HTTP — survives backend restarts, no warmup needed
+  - Deployed on Supabase — same region as the database
 
-Requirements:
-  - Node.js / npx installed
-  - SUPABASE_ACCESS_TOKEN set in .env (Personal Access Token from supabase.com/dashboard/account/tokens)
-  - SUPABASE_PROJECT_ID set in .env
+AUTH:
+  - Edge Function deployed with --no-verify-jwt
+  - Shared MCP_SECRET passed as Authorization: Bearer <secret>
+  - service_role key lives only inside the Edge Function env (never in Python)
 """
 
-import asyncio
 import json
 import logging
-import os
 import re
 from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-# Per-query timeout in seconds. Kept short so MCP fails fast and SQL fallback
-# runs well within the 120s frontend timeout.
+# Per-request timeout in seconds
 MCP_QUERY_TIMEOUT = 15
-
-# ── Main event loop registry ──────────────────────────────────────────────────
-# Uvicorn's ProactorEventLoop is captured at startup and stored here.
-# All MCP subprocess work is scheduled on THIS loop to avoid the Windows IOCP
-# conflict that occurs when a ThreadPoolExecutor thread creates a second
-# ProactorEventLoop while uvicorn's loop is already running.
-_main_loop: Optional["asyncio.AbstractEventLoop"] = None
-
-
-def set_main_loop(loop: "asyncio.AbstractEventLoop") -> None:
-    """Called once during app startup to register uvicorn's event loop."""
-    global _main_loop
-    _main_loop = loop
-    logger.info("[MCP] Main event loop registered: %s", type(loop).__name__)
-
-
-def get_main_loop() -> Optional["asyncio.AbstractEventLoop"]:
-    """Return the registered main loop, or None if not yet set."""
-    return _main_loop
 
 
 class SupabaseMCPClient:
     """
-    Async client wrapping the Supabase MCP server subprocess.
-
-    One process is kept alive for the lifetime of the backend.
-    On timeout or crash it is automatically restarted.
+    HTTP-based MCP client — calls the Supabase Edge Function instead of
+    spawning an npx subprocess. No event loop registration needed.
     """
 
     def __init__(self):
-        self._proc: Optional[asyncio.subprocess.Process] = None
-        self._lock = asyncio.Lock()
-        self._req_id = 0
-        self._initialized = False
+        self._url: str = ""
+        self._secret: str = ""
+        self._available: bool = False
+        self._tools_cache: Optional[list[dict]] = None
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
-    def _is_alive(self) -> bool:
-        """Return True if the subprocess is running."""
-        return self._proc is not None and self._proc.returncode is None
+    async def _ensure_configured(self) -> bool:
+        """Load config and verify the Edge Function is reachable."""
+        if self._available:
+            return True
+        return await self._connect()
 
-    async def _start(self) -> bool:
-        """Start the MCP server subprocess. Returns True on success."""
+    async def _connect(self) -> bool:
+        """Ping the Edge Function. Returns True if reachable."""
         from app.config import settings
-        import shutil
+        import httpx
 
-        access_token = (
-            settings.supabase_access_token
-            or os.environ.get("SUPABASE_ACCESS_TOKEN", "")
-        )
-        if not access_token:
-            logger.warning(
-                "SUPABASE_ACCESS_TOKEN not set — MCP unavailable. "
-                "Get a PAT from https://supabase.com/dashboard/account/tokens"
-            )
+        url = settings.mcp_edge_function_url.strip().rstrip("/")
+        secret = settings.mcp_secret.strip()
+
+        if not url:
+            logger.warning("[MCP] MCP_EDGE_FUNCTION_URL not set — MCP unavailable")
             return False
 
-        if not settings.supabase_project_id:
-            logger.warning("SUPABASE_PROJECT_ID not set — MCP unavailable")
-            return False
-
-        npx_cmd = shutil.which("npx") or shutil.which("npx.cmd") or "npx"
-
-        env = {**os.environ}
-        db_url = settings.supabase_db_url or os.environ.get("SUPABASE_DB_URL", "")
-        if db_url:
-            env["SUPABASE_DB_URL"] = db_url
-            env["DATABASE_URL"] = db_url
+        self._url = url
+        self._secret = secret
 
         try:
-            self._proc = await asyncio.create_subprocess_exec(
-                npx_cmd, "-y", "@supabase/mcp-server-supabase@latest",
-                "--project-ref", settings.supabase_project_id,
-                "--access-token", access_token,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env=env,
-            )
-            logger.info("Supabase MCP server started (pid=%s)", self._proc.pid)
-
-            # MCP initialize handshake — with timeout so we don't hang on startup
-            try:
-                await asyncio.wait_for(
-                    self._send_request_raw("initialize", {
-                        "protocolVersion": "2024-11-05",
-                        "capabilities": {},
-                        "clientInfo": {"name": "clinical-workflow", "version": "1.0"},
-                    }),
-                    timeout=10,
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(
+                    self._url,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 0,
+                        "method": "initialize",
+                        "params": {
+                            "protocolVersion": "2024-11-05",
+                            "capabilities": {},
+                            "clientInfo": {"name": "clinical-workflow", "version": "1.0"},
+                        },
+                    },
+                    headers=self._headers(),
                 )
-                self._initialized = True
-                return True
-            except asyncio.TimeoutError:
-                # Read stderr for diagnostics
-                try:
-                    stderr_data = await asyncio.wait_for(
-                        self._proc.stderr.read(2048), timeout=2
+                if resp.status_code == 200:
+                    data = resp.json()
+                    server_info = data.get("result", {}).get("serverInfo", {})
+                    logger.info(
+                        "[MCP] HTTP client connected to Edge Function: %s v%s",
+                        server_info.get("name", "unknown"),
+                        server_info.get("version", "?"),
                     )
-                    logger.warning("MCP handshake timed out. stderr: %s", stderr_data.decode(errors="replace")[:500])
-                except Exception:
-                    logger.warning("MCP handshake timed out (no stderr)")
-                if self._proc.returncode is None:
-                    self._proc.kill()
-                return False
-            except RuntimeError as e:
-                # Handshake failed — read stderr for root cause
-                try:
-                    stderr_data = await asyncio.wait_for(
-                        self._proc.stderr.read(2048), timeout=2
+                    self._available = True
+                    return True
+                else:
+                    logger.warning(
+                        "[MCP] Edge Function ping failed: HTTP %d — %s",
+                        resp.status_code, resp.text[:200],
                     )
-                    err_text = stderr_data.decode(errors="replace").strip()
-                    logger.warning("MCP handshake failed: %s | stderr: %s", e, err_text[:300])
-                except Exception:
-                    logger.warning("MCP handshake failed: %s", e)
-                return False
-
-        except FileNotFoundError:
-            logger.warning("npx not found — MCP unavailable. Install Node.js.")
-            return False
+                    return False
         except Exception as e:
-            logger.warning("Failed to start MCP server: %s", e or type(e).__name__)
+            logger.warning("[MCP] Edge Function unreachable: %s: %s", type(e).__name__, e)
             return False
 
-    async def _ensure_started(self) -> bool:
-        """Start the server if not running. Thread-safe."""
-        async with self._lock:
-            if self._is_alive():
-                return True
-            self._initialized = False
-            return await self._start()
-
-    async def _restart(self) -> bool:
-        """Kill the current process and start a fresh one."""
-        logger.warning("Restarting MCP server...")
-        if self._proc and self._proc.returncode is None:
-            try:
-                self._proc.kill()
-                await asyncio.wait_for(self._proc.wait(), timeout=5)
-            except Exception:
-                pass
-        self._proc = None
-        self._initialized = False
-        return await self._start()
+    def _headers(self) -> dict:
+        h = {"Content-Type": "application/json"}
+        if self._secret:
+            h["Authorization"] = f"Bearer {self._secret}"
+        return h
 
     async def stop(self):
-        """Terminate the MCP server subprocess."""
-        if self._proc and self._proc.returncode is None:
-            self._proc.terminate()
-            try:
-                await asyncio.wait_for(self._proc.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                self._proc.kill()
-            logger.info("Supabase MCP server stopped")
+        """No-op for HTTP client — no subprocess to stop."""
+        self._available = False
+        self._tools_cache = None
+        logger.info("[MCP] HTTP client stopped")
 
-    # ── JSON-RPC transport ────────────────────────────────────────────────────
+    # ── JSON-RPC over HTTP ────────────────────────────────────────────────────
 
-    async def _send_request_raw(self, method: str, params: dict) -> dict:
-        """Send a JSON-RPC request and read the response. No timeout."""
-        if not self._proc:
-            raise RuntimeError("MCP server not started")
+    async def _post(self, method: str, params: dict, timeout: float = MCP_QUERY_TIMEOUT) -> dict:
+        """Send one JSON-RPC request to the Edge Function."""
+        import httpx
 
-        self._req_id += 1
+        if not self._url:
+            raise RuntimeError("MCP Edge Function URL not configured")
+
         payload = {
             "jsonrpc": "2.0",
-            "id": self._req_id,
+            "id": 1,
             "method": method,
             "params": params,
         }
-        line = json.dumps(payload) + "\n"
-        self._proc.stdin.write(line.encode())
-        await self._proc.stdin.drain()
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.post(self._url, json=payload, headers=self._headers())
 
-        raw = await self._proc.stdout.readline()
-        if not raw:
-            raise RuntimeError("MCP server closed stdout unexpectedly")
+        if resp.status_code == 204:
+            return {}  # notifications/initialized
 
-        response = json.loads(raw.decode())
-        if "error" in response:
-            raise RuntimeError(f"MCP error: {response['error']}")
-        return response.get("result", {})
+        if resp.status_code != 200:
+            raise RuntimeError(
+                f"MCP Edge Function returned HTTP {resp.status_code}: {resp.text[:200]}"
+            )
 
-    async def _send_request(self, method: str, params: dict, timeout: float = MCP_QUERY_TIMEOUT) -> dict:
-        """Send a JSON-RPC request with a timeout. Raises asyncio.TimeoutError on timeout."""
-        return await asyncio.wait_for(
-            self._send_request_raw(method, params),
-            timeout=timeout,
-        )
+        data = resp.json()
+        if "error" in data:
+            raise RuntimeError(f"MCP RPC error: {data['error']}")
+        return data.get("result", {})
 
     # ── Public API ────────────────────────────────────────────────────────────
 
     async def list_tools(self) -> list[dict]:
-        """Return the list of tools the MCP server exposes."""
-        if not await self._ensure_started():
+        """Return the list of tools the MCP Edge Function exposes."""
+        if self._tools_cache is not None:
+            return self._tools_cache
+        if not await self._ensure_configured():
             return []
         try:
-            result = await self._send_request("tools/list", {})
-            return result.get("tools", [])
+            result = await self._post("tools/list", {})
+            tools = result.get("tools", [])
+            self._tools_cache = tools
+            logger.info("[MCP] Tools available: %s", [t.get("name") for t in tools])
+            return tools
         except Exception as e:
-            logger.warning("MCP list_tools failed: %s", e)
+            logger.warning("[MCP] list_tools failed: %s", e)
             return []
 
     async def call_tool(self, tool_name: str, arguments: dict) -> Any:
-        """
-        Call a specific MCP tool and return its result.
-        On timeout: restart the server and retry once.
-        """
-        if not await self._ensure_started():
-            raise RuntimeError("MCP server unavailable")
+        """Call a specific MCP tool and return its result."""
+        if not await self._ensure_configured():
+            raise RuntimeError("MCP Edge Function unavailable")
+
+        # Strip project_id — Edge Function doesn't need it
+        arguments = {k: v for k, v in arguments.items() if k != "project_id"}
 
         try:
-            return await self._call_tool_once(tool_name, arguments)
-        except asyncio.TimeoutError:
-            logger.warning("MCP tool call timed out — restarting server and retrying")
-            restarted = await self._restart()
-            if not restarted:
-                raise RuntimeError("MCP server failed to restart after timeout")
-            return await self._call_tool_once(tool_name, arguments)
-
-    async def _call_tool_once(self, tool_name: str, arguments: dict) -> Any:
-        """Single attempt to call an MCP tool."""
-        result = await self._send_request("tools/call", {
-            "name": tool_name,
-            "arguments": arguments,
-        })
+            result = await self._post("tools/call", {
+                "name": tool_name,
+                "arguments": arguments,
+            })
+        except Exception as e:
+            # Mark as unavailable so next call re-checks
+            self._available = False
+            raise RuntimeError(f"MCP tool call failed: {e}") from e
 
         content = result.get("content", [])
         if content and isinstance(content, list):
@@ -272,58 +197,31 @@ class SupabaseMCPClient:
         user_role: str,
     ) -> Optional[dict]:
         """
-        MCP query with 3-attempt strategy before SQL fallback:
-          Attempt 1 — Gemini Flash  (fast, cheap)
-          Attempt 2 — Gemini Flash  (after MCP server restart)
-          Attempt 3 — DeepSeek-R1  (high-reasoning escalation)
-          → returns None → QueryAgent falls back to SQL pipeline
+        MCP query: LLM uses Edge Function tools to answer the query.
+        Returns None on failure → QueryAgent falls back to SQL pipeline.
         """
-        if not await self._ensure_started():
+        if not await self._ensure_configured():
             return None
 
         tools = await self.list_tools()
         if not tools:
+            logger.warning("[MCP] No tools available from Edge Function")
             return None
 
-        # ── Single attempt: Gemini Flash (fast, cheap) ────────────────────
-        # We do ONE attempt only. If it times out (15s) we fall back to SQL immediately.
-        # Previously 3 attempts × 60s each = up to 180s which exceeded the 120s frontend timeout.
-        result = await self._try_mcp_attempt(
-            nl_query, accessible_tables, schema_context, user_role,
-            tools, use_high_reasoning=False, attempt_num=1,
-        )
-        if result is not None:
-            return result
-
-        logger.warning("MCP single attempt failed — falling back to SQL pipeline")
-        return None
-
-    async def _try_mcp_attempt(
-        self,
-        nl_query: str,
-        accessible_tables: list[str],
-        schema_context: str,
-        user_role: str,
-        tools: list[dict],
-        use_high_reasoning: bool,
-        attempt_num: int,
-    ) -> Optional[dict]:
-        """Run one agentic loop attempt. Returns result dict or None on failure."""
-        model_label = "DeepSeek-R1" if use_high_reasoning else "Gemini Flash"
-        logger.info("MCP attempt %d using %s", attempt_num, model_label)
         try:
+            import asyncio
             return await asyncio.wait_for(
                 self._run_agentic_loop(
                     nl_query, accessible_tables, schema_context,
-                    user_role, tools, use_high_reasoning=use_high_reasoning,
+                    user_role, tools, use_high_reasoning=False,
                 ),
                 timeout=MCP_QUERY_TIMEOUT,
             )
         except asyncio.TimeoutError:
-            logger.warning("MCP attempt %d (%s) timed out", attempt_num, model_label)
+            logger.warning("[MCP] Agentic loop timed out after %ds", MCP_QUERY_TIMEOUT)
             return None
         except Exception as e:
-            logger.warning("MCP attempt %d (%s) failed: %s", attempt_num, model_label, e)
+            logger.warning("[MCP] Agentic loop failed: %s: %s", type(e).__name__, e)
             return None
 
     async def _run_agentic_loop(
@@ -335,23 +233,18 @@ class SupabaseMCPClient:
         tools: list[dict],
         use_high_reasoning: bool = False,
     ) -> Optional[dict]:
-        """
-        Core agentic loop: LLM picks MCP tools until it has a final answer.
-
-        use_high_reasoning=False → Gemini Flash (fast, cheap, default)
-        use_high_reasoning=True  → DeepSeek-R1 (escalation, better reasoning)
-        """
+        """Core LLM agentic loop: LLM picks tools → calls Edge Function → synthesises answer."""
         from app.config import settings
         import httpx
         import openai
 
         if use_high_reasoning:
-            api_key = settings.active_high_reasoning_api_key
-            model   = settings.active_high_reasoning_model
+            api_key  = settings.active_high_reasoning_api_key
+            model    = settings.active_high_reasoning_model
             base_url = settings.active_high_reasoning_base_url
         else:
-            api_key = settings.active_low_reasoning_api_key
-            model   = settings.active_low_reasoning_model
+            api_key  = settings.active_low_reasoning_api_key
+            model    = settings.active_low_reasoning_model
             base_url = settings.active_low_reasoning_base_url
 
         http_client = httpx.AsyncClient(timeout=12.0)
@@ -371,45 +264,19 @@ class SupabaseMCPClient:
             f"Database schema:\n{schema_context}\n\n"
             "RULES:\n"
             "1. Use execute_sql with SELECT queries ONLY — never INSERT/UPDATE/DELETE/DROP.\n"
-            "2. For 'how many' / 'count' / 'total' / 'number of' queries:\n"
-            "   - Use COUNT(*) or COUNT(column_name) to get exact counts\n"
-            "   - Do NOT use LIMIT - we need the full count\n"
-            "   - Example: 'How many beds are vacant?' → SELECT COUNT(*) as total FROM icubeds WHERE status ILIKE '%available%'\n"
-            "3. For listing/showing data queries:\n"
-            "   - Add LIMIT 50 to prevent overwhelming results\n"
-            "   - Example: 'Show me vacant beds' → SELECT * FROM icubeds WHERE status ILIKE '%available%' LIMIT 50\n"
-            "4. Use exact column and table names from the schema above.\n"
-            "5. After getting database results, respond in clear, friendly PROSE — "
-            "NOT raw JSON or SQL.\n"
-            "6. CRITICAL: If the query asks about a specific patient ID (e.g., P-0446), "
-            "ALWAYS include that exact patient ID in your response to confirm you're "
-            "talking about the correct patient.\n\n"
-            "STATUS FIELD MATCHING (CRITICAL):\n"
-            "- ALWAYS use ILIKE (case-insensitive) for status field comparisons\n"
-            "- Handle common synonyms:\n"
-            "  * 'vacant', 'free', 'empty' → status ILIKE '%available%'\n"
-            "  * 'occupied', 'in use', 'taken' → status ILIKE '%occupied%'\n"
-            "  * 'maintenance', 'repair', 'cleaning' → status ILIKE '%maintenance%' OR status ILIKE '%cleaning%'\n"
-            "- Examples:\n"
-            "  * 'How many beds are vacant?' → SELECT COUNT(*) as total FROM icubeds WHERE status ILIKE '%available%'\n"
-            "  * 'Show available beds' → SELECT * FROM icubeds WHERE status ILIKE '%available%' LIMIT 50\n"
-            "  * 'Beds under maintenance' → SELECT * FROM icubeds WHERE (status ILIKE '%maintenance%' OR status ILIKE '%cleaning%') LIMIT 50\n\n"
-            "SPECIAL RULE FOR 'ATTENDING PHYSICIAN' QUERIES:\n"
-            "- When asked 'who is the attending physician for patient X', retrieve ALL visits\n"
-            "- Add ORDER BY with datetime column DESC to show most recent first\n"
-            "- Example SQL: SELECT * FROM er WHERE patient_id = 'P-0381' ORDER BY admitted_at DESC LIMIT 50\n"
-            "- If patient has MULTIPLE visits with DIFFERENT physicians, respond conversationally:\n"
-            "  'Patient P-0381 has 2 ER visits on record.\n"
-            "  📋 Most recent attending physician: Dr. Patel\n"
-            "  📚 Previous visits: Dr. Davis\n"
-            "  Would you like to see details of all visits?'\n"
-            "- If patient has only ONE visit, respond normally:\n"
-            "  'The attending physician for patient P-0381 is Dr. Patel.'\n\n"
-            "RESPONSE FORMAT EXAMPLE:\n"
-            "'The attending physician for patient P-0446 in the ER is Dr. Johnson. "
-            "Patient P-0446 arrived on 2025-08-24 with a chief complaint of Dizziness, "
-            "diagnosed with Sepsis unspecified and was subsequently discharged.'\n\n"
-            "Always include all relevant fields from the result. Be concise and professional."
+            "2. CRITICAL: Only pass 'query' to execute_sql — no other parameters.\n"
+            "   Correct: execute_sql({\"query\": \"SELECT ...\"})\n"
+            "3. For 'how many' / 'count' / 'total' queries: use COUNT(*) with no LIMIT.\n"
+            "4. For listing queries: add LIMIT 50.\n"
+            "5. Use ILIKE for all text/status comparisons (case-insensitive).\n"
+            "6. Use exact column and table names from the schema above.\n"
+            "7. After getting results, respond in clear, friendly PROSE — not raw JSON or SQL.\n"
+            "8. If the query mentions a patient ID (e.g., P-0446), always confirm it in your response.\n\n"
+            "STATUS SYNONYMS:\n"
+            "  vacant/free/empty → ILIKE '%available%'\n"
+            "  occupied/in use   → ILIKE '%occupied%'\n"
+            "  maintenance       → ILIKE '%maintenance%' OR ILIKE '%cleaning%'\n\n"
+            "Always be concise and professional."
         )
 
         messages = [
@@ -434,23 +301,18 @@ class SupabaseMCPClient:
             msg = response.choices[0].message
 
             if not msg.tool_calls:
-                # LLM has synthesised a final answer — use it directly
                 final_text = (msg.content or "").strip()
-
-                # If the LLM gave a human-friendly answer, surface it
-                # as the explanation; otherwise fall back to raw tool result
                 explanation = final_text or last_tool_text[:300] or "Query completed."
-
                 return {
-                    "results":          last_tool_data,
-                    "row_count":        len(last_tool_data),
-                    "explanation":      explanation,
-                    "path":             "mcp",
-                    "model_used":       model,
-                    "raw_tool_result":  last_tool_text[:500],
+                    "results":         last_tool_data,
+                    "row_count":       len(last_tool_data),
+                    "explanation":     explanation,
+                    "path":            "mcp",
+                    "model_used":      model,
+                    "raw_tool_result": last_tool_text[:500],
                 }
 
-            # ── Execute tool calls ────────────────────────────────────────
+            # Append assistant tool-call message
             messages.append({
                 "role": "assistant",
                 "content": msg.content,
@@ -474,22 +336,24 @@ class SupabaseMCPClient:
                 except json.JSONDecodeError:
                     args = {}
 
-                logger.info("MCP tool call [iter %d]: %s(%s)",
+                # Safety: strip project_id in case LLM still generates it
+                args.pop("project_id", None)
+
+                logger.info("[MCP] Tool call [iter %d]: %s(%s)",
                             iteration + 1, tool_name, str(args)[:120])
 
                 try:
-                    tool_result = await self._call_tool_once(tool_name, args)
+                    tool_result = await self.call_tool(tool_name, args)
                     result_text = (
                         json.dumps(tool_result)
                         if not isinstance(tool_result, str)
                         else tool_result
                     )
-                    # Cache the latest successful tool result
                     last_tool_text = result_text
                     last_tool_data = _parse_tool_result_to_rows(result_text)
                 except Exception as e:
                     result_text = f"Tool error: {e}"
-                    logger.warning("MCP tool %s failed: %s", tool_name, e)
+                    logger.warning("[MCP] Tool %s failed: %s", tool_name, e)
 
                 messages.append({
                     "role":         "tool",
@@ -497,13 +361,12 @@ class SupabaseMCPClient:
                     "content":      result_text,
                 })
 
-        logger.warning("MCP agentic loop hit max iterations for: %s", nl_query[:60])
-        # Return whatever we gathered even at max iterations
+        logger.warning("[MCP] Agentic loop hit max iterations for: %s", nl_query[:60])
         if last_tool_data or last_tool_text:
             return {
                 "results":     last_tool_data,
                 "row_count":   len(last_tool_data),
-                "explanation": last_tool_text[:400] or "Query completed (max iterations reached).",
+                "explanation": last_tool_text[:400] or "Query completed.",
                 "path":        "mcp",
                 "model_used":  model,
             }
@@ -513,17 +376,11 @@ class SupabaseMCPClient:
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _parse_tool_result_to_rows(tool_text: str) -> list[dict]:
-    """
-    Parse the text returned by an MCP tool call into a list of row dicts.
-
-    The Supabase MCP server wraps results in an untrusted-data block:
-      <untrusted-data-...>[{"count":200}]</untrusted-data-...>
-    or returns plain JSON arrays.
-    """
+    """Parse MCP tool result text into a list of row dicts."""
     if not tool_text:
         return []
 
-    # Extract content from untrusted-data tags
+    # Strip untrusted-data wrapper tags if present
     tag_match = re.search(
         r'<untrusted-data-[^>]+>(.*?)</untrusted-data-[^>]+>',
         tool_text, re.DOTALL
@@ -542,38 +399,50 @@ def _parse_tool_result_to_rows(tool_text: str) -> list[dict]:
             return [parsed]
     except (json.JSONDecodeError, ValueError):
         pass
-
     return []
 
 
 def _mcp_tools_to_openai(mcp_tools: list[dict], accessible_tables: list[str]) -> list[dict]:
-    """
-    Convert MCP tool definitions to OpenAI function-calling format.
-    Only exposes read-only tools.
-    """
+    """Convert MCP tool definitions to OpenAI function-calling format. Read-only only."""
     READ_ONLY_TOOLS = {"query", "list_tables", "get_table", "execute_sql", "search"}
     result = []
 
     for tool in mcp_tools:
         name = tool.get("name", "")
-        if any(w in name.lower() for w in ["insert", "update", "delete", "drop", "create", "alter",
-                                             "apply_migration", "deploy", "merge", "reset", "rebase"]):
+        if any(w in name.lower() for w in [
+            "insert", "update", "delete", "drop", "create", "alter",
+            "apply_migration", "deploy", "merge", "reset", "rebase",
+        ]):
             continue
         if name not in READ_ONLY_TOOLS and not any(
             r in name.lower() for r in ["get", "list", "query", "search", "fetch", "read", "select"]
         ):
             continue
 
+        input_schema = _strip_project_id_from_schema(
+            tool.get("inputSchema", {"type": "object", "properties": {}})
+        )
         result.append({
             "type": "function",
             "function": {
-                "name": name,
+                "name":        name,
                 "description": tool.get("description", f"Call {name}"),
-                "parameters": tool.get("inputSchema", {"type": "object", "properties": {}}),
+                "parameters":  input_schema,
             },
         })
-
     return result
+
+
+def _strip_project_id_from_schema(schema: dict) -> dict:
+    """Remove project_id from JSON schema so LLM never generates it."""
+    schema = dict(schema)
+    props = schema.get("properties", {})
+    if "project_id" in props:
+        schema["properties"] = {k: v for k, v in props.items() if k != "project_id"}
+    required = schema.get("required", [])
+    if "project_id" in required:
+        schema["required"] = [r for r in required if r != "project_id"]
+    return schema
 
 
 # ── Singleton ─────────────────────────────────────────────────────────────────
@@ -586,3 +455,32 @@ def get_mcp_client() -> SupabaseMCPClient:
     if _mcp_client is None:
         _mcp_client = SupabaseMCPClient()
     return _mcp_client
+
+
+# Legacy stubs kept for compatibility with main.py lifespan
+def set_main_loop(loop) -> None:
+    """No-op: HTTP client doesn't need event loop registration."""
+    pass
+
+
+def get_main_loop():
+    """No-op: HTTP client doesn't use event loop directly."""
+    return None
+
+
+async def startup_mcp_client() -> None:
+    """Call from FastAPI lifespan — verifies Edge Function connectivity."""
+    client = get_mcp_client()
+    ok = await client._connect()
+    if ok:
+        logger.info("[MCP] HTTP client ready — Edge Function connected")
+    else:
+        logger.warning("[MCP] Edge Function unreachable at startup — SQL fallback will be used")
+
+
+async def shutdown_mcp_client() -> None:
+    """Call from FastAPI lifespan on shutdown."""
+    global _mcp_client
+    if _mcp_client is not None:
+        await _mcp_client.stop()
+        _mcp_client = None

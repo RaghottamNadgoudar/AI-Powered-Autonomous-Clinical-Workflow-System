@@ -3,8 +3,8 @@ FastAPI application entry point for the Clinical Workflow System.
 Sets up CORS, middleware, routes, and application lifespan events.
 """
 
-# Restart
 import logging
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -133,21 +133,23 @@ async def lifespan(app: FastAPI):
     else:
         print(f"[OK] System configured and operational.")
 
-    # Register uvicorn's event loop with the MCP client.
-    # This prevents the Windows IOCP conflict where two ProactorEventLoops
-    # would compete for the same I/O Completion Port handle.
-    import asyncio as _asyncio
-    from app.services.supabase_mcp_client import set_main_loop as _set_mcp_loop
-    _set_mcp_loop(_asyncio.get_event_loop())
+    # MCP HTTP client — connect to Supabase Edge Function.
+    # No subprocess, no event loop registration needed.
+    # set_main_loop is a no-op stub in the HTTP client.
+    from app.services.supabase_mcp_client import (
+        set_main_loop as _set_mcp_loop,
+        startup_mcp_client,
+        shutdown_mcp_client,
+    )
+    _set_mcp_loop(asyncio.get_running_loop())  # no-op, kept for API compat
+
+    # Verify Edge Function connectivity at startup
+    await startup_mcp_client()
 
     yield
     print("Shutting down Clinical Workflow System...")
-    # Stop the Supabase MCP server subprocess if it was started
-    try:
-        from app.services.supabase_mcp_client import get_mcp_client
-        await get_mcp_client().stop()
-    except Exception:
-        pass
+    # Cleanly stop the Supabase MCP server subprocess
+    await shutdown_mcp_client()
 
 
 app = FastAPI(

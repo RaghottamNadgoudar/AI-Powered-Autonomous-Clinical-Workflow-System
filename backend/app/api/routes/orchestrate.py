@@ -12,6 +12,7 @@ Flow:
 """
 
 import logging
+import traceback
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 from typing import Optional
@@ -197,6 +198,8 @@ async def orchestrate_endpoint(
         return _wrap(result, current_user, request)
 
     except Exception as e:
+        tb = traceback.format_exc()
+        logger.error("[Orchestrate] 500 ERROR: %s\n%s", e, tb)
         raise HTTPException(status_code=500, detail=str(e))
 
 

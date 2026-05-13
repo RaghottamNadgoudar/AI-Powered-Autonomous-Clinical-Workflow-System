@@ -6,6 +6,7 @@ Zero-trust: every endpoint re-validates the JWT, no session state.
 
 from fastapi import APIRouter, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from typing import Optional
 from datetime import timedelta
 
 import jwt
@@ -22,17 +23,28 @@ from app.services.audit_logger import audit_logger
 from app.models.audit import AuditLogCreate, EventType
 
 router = APIRouter()
-security = HTTPBearer()
+# auto_error=False → we raise a clear 401 (not 403) when the header is missing,
+# so the frontend knows to redirect to login rather than show "Access Denied".
+security = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> TokenPayload:
     """
     Dependency that validates the JWT on every protected endpoint.
     Extracts user identity + role for RBAC checks downstream.
     Zero-trust: no cached sessions — every request is validated.
+
+    Returns 401 (not 403) so the frontend knows to redirect to the login page
+    rather than displaying an unhelpful "Access Denied" screen.
     """
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated. Please log in to continue.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     try:
         token = credentials.credentials
         payload = decode_token(token)
@@ -40,12 +52,21 @@ async def get_current_user(
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has expired. Please log in again.",
+            detail="Session expired. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     except jwt.InvalidTokenError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication token.",
+            detail="Invalid authentication token. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except ValueError as e:
+        # Catches Department/Role enum parse errors for users with custom departments
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Token contains an invalid role or department. Please log in again. ({e})",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
 
