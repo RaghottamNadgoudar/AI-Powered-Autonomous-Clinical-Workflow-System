@@ -33,6 +33,28 @@ async def download_patient_statement(patient_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/bill/{patient_id}/pdf")
+async def download_patient_bill(patient_id: str):
+    """
+    Generate and download a comprehensive patient bill PDF.
+    Includes patient info, insurance breakdown, claim summary,
+    payment history, and total amount due.
+    """
+    try:
+        from app.services.billing_pdf_service import BillingPdfService
+        pdf_bytes = BillingPdfService().generate_patient_bill(patient_id)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="bill_{patient_id}.pdf"',
+            },
+        )
+    except Exception as e:
+        logger.error(f"[BillingForms] Patient bill generation failed for {patient_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.get("/eob/{claim_id}/pdf")
 async def download_eob(claim_id: str):
     """Generate and download an Explanation of Benefits PDF."""
