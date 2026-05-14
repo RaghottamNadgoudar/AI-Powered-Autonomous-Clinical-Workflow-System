@@ -87,12 +87,13 @@ class TestCustomRoleRecognition:
         agent = make_agent(mock_sb)
 
         sid, _ = start_onboarding(agent)
-        onboard_step(agent, sid, "Dr. Jane Smith")  # name
+        onboard_step(agent, sid, "Dr. Jane Smith")          # name
+        onboard_step(agent, sid, "jane.smith@gmail.com")    # email (NEW)
 
         with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             resp = onboard_step(agent, sid, "physician_assistant")  # role
 
-        assert resp["stage"] != "collect_role"  # Advanced past role stage
+        assert resp["stage"] != "collect_role"
         from app.agents.hr_agent import _HR_SESSIONS
         assert _HR_SESSIONS[sid]["data"]["role_type"] == "custom"
 
@@ -102,6 +103,7 @@ class TestCustomRoleRecognition:
 
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
+        onboard_step(agent, sid, "jane.smith@gmail.com")    # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             onboard_step(agent, sid, "physician_assistant")
@@ -115,6 +117,7 @@ class TestCustomRoleRecognition:
 
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
+        onboard_step(agent, sid, "jane.smith@gmail.com")    # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             onboard_step(agent, sid, "physician_assistant")
@@ -128,6 +131,7 @@ class TestCustomRoleRecognition:
 
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
+        onboard_step(agent, sid, "jane.smith@gmail.com")    # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             onboard_step(agent, sid, "physician_assistant")
@@ -142,11 +146,11 @@ class TestCustomRoleRecognition:
 
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
+        onboard_step(agent, sid, "jane.smith@gmail.com")    # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             resp = onboard_step(agent, sid, "physician_assistant")
 
-        # Should jump to allowed departments, not ask for department
         assert resp["stage"] != "collect_dept"
 
 
@@ -157,6 +161,7 @@ class TestStandardRoleOnboarding:
         agent = make_agent()
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. John Doe")
+        onboard_step(agent, sid, "john.doe@gmail.com")      # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=MagicMock()):
             resp = onboard_step(agent, sid, "doctor")
@@ -167,6 +172,7 @@ class TestStandardRoleOnboarding:
         agent = make_agent()
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. John Doe")
+        onboard_step(agent, sid, "john.doe@gmail.com")      # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=MagicMock()):
             onboard_step(agent, sid, "doctor")
@@ -179,6 +185,7 @@ class TestStandardRoleOnboarding:
         agent = make_agent()
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Nurse Mary")
+        onboard_step(agent, sid, "mary@gmail.com")          # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=MagicMock()):
             onboard_step(agent, sid, "nurse")
@@ -192,7 +199,6 @@ class TestStandardRoleOnboarding:
 class TestInvalidRoleHandling:
     def test_invalid_role_stays_on_role_stage(self):
         mock_sb = MagicMock()
-        # No custom roles found
         empty_result = MagicMock()
         empty_result.data = []
         mock_sb.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = empty_result
@@ -201,6 +207,7 @@ class TestInvalidRoleHandling:
         agent = make_agent(mock_sb)
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Test")
+        onboard_step(agent, sid, "test@gmail.com")          # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             resp = onboard_step(agent, sid, "wizard")
@@ -217,6 +224,7 @@ class TestInvalidRoleHandling:
         agent = make_agent(mock_sb)
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Test")
+        onboard_step(agent, sid, "test@gmail.com")          # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             resp = onboard_step(agent, sid, "wizard")
@@ -247,6 +255,7 @@ class TestCreateStaffInDB:
 
         data = {
             "full_name": "Dr. Jane Smith",
+            "personal_email": "jane.smith@gmail.com",       # required by new flow
             "role": "physician_assistant",
             "role_type": "custom",
             "custom_role_id": "custom-role-uuid-123",
@@ -260,6 +269,7 @@ class TestCreateStaffInDB:
             patch("app.core.auth.jwt_handler.create_user_in_db", side_effect=mock_create_user),
             patch("app.core.auth.jwt_handler.hash_password", return_value="hashed"),
             patch("app.core.auth.jwt_handler.set_persona_constraints"),
+            patch("app.services.email_service.send_credentials_email", return_value=True),
         ):
             result = agent._create_staff_in_db(data, "board-user-id")
 
@@ -286,6 +296,7 @@ class TestCreateStaffInDB:
 
         data = {
             "full_name": "Dr. John Doe",
+            "personal_email": "john.doe@gmail.com",         # required by new flow
             "role": "doctor",
             "role_type": "standard",
             "custom_role_id": None,
@@ -299,6 +310,7 @@ class TestCreateStaffInDB:
             patch("app.core.auth.jwt_handler.create_user_in_db", side_effect=mock_create_user),
             patch("app.core.auth.jwt_handler.hash_password", return_value="hashed"),
             patch("app.core.auth.jwt_handler.set_persona_constraints"),
+            patch("app.services.email_service.send_credentials_email", return_value=True),
         ):
             result = agent._create_staff_in_db(data, "board-user-id")
 
@@ -318,6 +330,7 @@ class TestCreateStaffInDB:
 
         data = {
             "full_name": "PA Test",
+            "personal_email": "pa.test@gmail.com",          # required by new flow
             "role": "physician_assistant",
             "role_type": "custom",
             "custom_role_id": "custom-role-uuid-123",
@@ -331,6 +344,7 @@ class TestCreateStaffInDB:
             patch("app.core.auth.jwt_handler.create_user_in_db", return_value=mock_new_user),
             patch("app.core.auth.jwt_handler.hash_password", return_value="hashed"),
             patch("app.core.auth.jwt_handler.set_persona_constraints"),
+            patch("app.services.email_service.send_credentials_email", return_value=True),
         ):
             result = agent._create_staff_in_db(data, "board-user-id")
 
@@ -347,6 +361,7 @@ class TestConfirmationSummary:
 
         sid, _ = start_onboarding(agent)
         onboard_step(agent, sid, "Dr. Jane Smith")
+        onboard_step(agent, sid, "jane.smith@gmail.com")    # email
 
         with patch("app.services.supabase_client.get_supabase", return_value=mock_sb):
             onboard_step(agent, sid, "physician_assistant")  # role
