@@ -35,6 +35,11 @@ class ConfigChatRequest(BaseModel):
     session_id: str | None = None
 
 
+class SetHospitalRequest(BaseModel):
+    hospital_name: str
+    hospital_domain: str  # e.g. "aiims.gov.in" or "aiims.com"
+
+
 # ── Auth Helper ────────────────────────────────────────────────────────────────
 
 def _get_board_user(credentials: HTTPAuthorizationCredentials | None):
@@ -75,12 +80,59 @@ async def get_config_status(
             "is_configured": config_row.get("is_configured", False),
             "phase": config_row.get("phase", "bootstrap"),
             "hospital_name": config_row.get("hospital_name", ""),
+            "hospital_domain": config_row.get("hospital_domain", ""),
             "departments": depts.data or [],
             "board_email": config_row.get("board_email") if credentials else None,
         }
     except Exception as e:
         logger.error(f"Config status error: {e}")
         return {"is_configured": False, "phase": "bootstrap", "departments": []}
+
+
+@router.post("/config/set-hospital")
+async def set_hospital(
+    body: SetHospitalRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Persist the hospital name and email domain to system_config.
+    Called from the Setup Wizard UI immediately after the Board logs in.
+    Requires Board role.
+    """
+    payload = _get_board_user(credentials)
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+
+        hospital_name = body.hospital_name.strip()
+        hospital_domain = body.hospital_domain.strip().lower().lstrip("@")
+
+        if not hospital_name:
+            raise HTTPException(status_code=400, detail="Hospital name cannot be empty.")
+        if not hospital_domain or "." not in hospital_domain:
+            raise HTTPException(
+                status_code=400,
+                detail="Please provide a valid domain (e.g. aiims.gov.in or myhospital.com)."
+            )
+
+        sb.table("system_config").update({
+            "hospital_name": hospital_name,
+            "hospital_domain": hospital_domain,
+        }).neq("phase", "bootstrap").execute()
+
+        logger.info(f"Hospital configured: '{hospital_name}' → domain '{hospital_domain}' by {payload.sub}")
+        return {
+            "status": "success",
+            "hospital_name": hospital_name,
+            "hospital_domain": hospital_domain,
+            "message": f"Hospital set to '{hospital_name}'. Login emails will be firstname.lastname@{hospital_domain}",
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"set_hospital error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 
 @router.post("/config/chat")

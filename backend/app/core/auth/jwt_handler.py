@@ -81,6 +81,25 @@ def create_access_token(
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
+def _safe_department(value: str) -> Department:
+    """
+    Convert a department slug string to a Department enum value.
+    Falls back to Department.GENERAL for any custom/dynamic department
+    slug not yet in the enum (e.g. 'clinical', 'cardiology', etc.).
+    This prevents ValueError from crashing authentication for users
+    whose department was created dynamically after deployment.
+    """
+    try:
+        return Department(value)
+    except ValueError:
+        logger.debug(
+            "Unknown department slug '%s' — falling back to GENERAL. "
+            "Add it to the Department enum if it is a permanent department.",
+            value,
+        )
+        return Department.GENERAL
+
+
 def decode_token(token: str) -> TokenPayload:
     """
     Decode and validate a JWT token.
@@ -96,7 +115,7 @@ def decode_token(token: str) -> TokenPayload:
         sub=payload["sub"],
         email=payload["email"],
         role=HospitalRole(payload["role"]),
-        department=Department(payload["department"]),
+        department=_safe_department(payload["department"]),
         full_name=payload["full_name"],
         restrictions=payload.get("restrictions", []),
         custom_role_id=payload.get("custom_role_id"),
@@ -116,10 +135,11 @@ def _row_to_user(row: dict) -> UserInDB:
         email=row["email"],
         full_name=row["full_name"],
         role=HospitalRole(row["role"]),
-        department=Department(row["department"]),
+        department=_safe_department(row["department"]),
         hashed_password=row["hashed_password"],
         employee_id=row.get("employee_id"),
         is_active=row.get("is_active", True),
+        must_change_password=row.get("must_change_password", False),
         created_at=row.get("created_at"),
         custom_role_id=row.get("custom_role_id"),
         role_type=row.get("role_type", "standard"),
@@ -226,25 +246,27 @@ _SEED_STORE: dict[str, UserInDB] = {}
 
 
 def _build_seed_store():
-    """Build a minimal in-memory fallback with hashed passwords matching demo credentials."""
-    demo = [
-        ("board@hospital.com",    "Board Director",       HospitalRole.BOARD,     Department.GENERAL, "EMP-001", "Board@1234"),
-        ("cmo@hospital.com",      "Dr. Sarah CMO",        HospitalRole.CMO,       Department.GENERAL, "EMP-002", "CMO@1234"),
-        ("icu.head@hospital.com", "Dr. James ICU Head",   HospitalRole.DEPT_HEAD, Department.ICU,     "EMP-003", "ICUHead@1234"),
-        ("doctor@hospital.com",   "Dr. Priya Sharma",     HospitalRole.DOCTOR,    Department.ICU,     "EMP-004", "Doctor@1234"),
-        ("nurse@hospital.com",    "Nurse Anita Roy",      HospitalRole.NURSE,     Department.ICU,     "EMP-005", "Nurse@1234"),
-        ("admin@hospital.com",    "Admin Staff",          HospitalRole.ADMIN,     Department.ADMIN,   "EMP-006", "Admin@1234"),
-    ]
-    for i, (email, name, role, dept, emp_id, password) in enumerate(demo, 1):
-        uid = f"00000000-0000-0000-0000-{i:012d}"
-        _SEED_STORE[email] = UserInDB(
-            id=uid,
-            email=email,
-            full_name=name,
-            role=role,
-            department=dept,
-            hashed_password=hash_password(password),
-            employee_id=emp_id,
+    """
+    Pre-populate a warm in-memory cache from Supabase at startup.
+    NO hardcoded credentials — all hashes come from the live DB.
+    If Supabase is unreachable at startup the cache stays empty;
+    get_user_by_email() will try the live DB on every request.
+    """
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        rows = sb.table("users").select("*").eq("is_active", True).execute().data or []
+        for row in rows:
+            try:
+                user = _row_to_user(row)
+                _SEED_STORE[user.email] = user
+            except Exception as parse_err:
+                logger.debug(f"Skipping user row during seed build: {parse_err}")
+        logger.info(f"Seed store populated with {len(_SEED_STORE)} users from Supabase.")
+    except Exception as e:
+        logger.warning(
+            f"Could not pre-populate user cache from Supabase: {e}. "
+            "Login will always require a live Supabase connection."
         )
 
 

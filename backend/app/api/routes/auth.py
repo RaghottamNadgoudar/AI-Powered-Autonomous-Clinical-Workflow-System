@@ -6,40 +6,45 @@ Zero-trust: every endpoint re-validates the JWT, no session state.
 
 from fastapi import APIRouter, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from typing import Optional
 from datetime import timedelta
-from pydantic import BaseModel, Field as PydanticField
 
 import jwt
 
+import re
+
 from app.core.auth.jwt_handler import (
-    verify_password, create_access_token, decode_token,
-    get_user_by_email, get_user_by_id, hash_password,
+    verify_password, hash_password, create_access_token, decode_token,
+    get_user_by_email, get_user_by_id,
 )
-from app.models.user import UserLogin, AuthResponse, UserPublic, TokenPayload
+from app.models.user import UserLogin, AuthResponse, UserPublic, TokenPayload, ChangePasswordRequest
 from app.config import settings
 from app.services.audit_logger import audit_logger
 from app.models.audit import AuditLogCreate, EventType
 
 router = APIRouter()
-security = HTTPBearer()
-
-
-class ChangePasswordRequest(BaseModel):
-    current_password: str = PydanticField(min_length=1)
-    new_password: str = PydanticField(min_length=8)
-    confirm_password: str = PydanticField(min_length=8)
-
-
+# auto_error=False → we raise a clear 401 (not 403) when the header is missing,
+# so the frontend knows to redirect to login rather than show "Access Denied".
+security = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> TokenPayload:
     """
     Dependency that validates the JWT on every protected endpoint.
     Extracts user identity + role for RBAC checks downstream.
     Zero-trust: no cached sessions — every request is validated.
+
+    Returns 401 (not 403) so the frontend knows to redirect to the login page
+    rather than displaying an unhelpful "Access Denied" screen.
     """
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated. Please log in to continue.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     try:
         token = credentials.credentials
         payload = decode_token(token)
@@ -47,12 +52,21 @@ async def get_current_user(
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has expired. Please log in again.",
+            detail="Session expired. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     except jwt.InvalidTokenError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication token.",
+            detail="Invalid authentication token. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except ValueError as e:
+        # Catches Department/Role enum parse errors for users with custom departments
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Token contains an invalid role or department. Please log in again. ({e})",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
 
@@ -116,6 +130,7 @@ async def login(credentials: UserLogin):
             role=user.role,
             department=user.department,
             is_active=user.is_active,
+            must_change_password=user.must_change_password,
         ),
     )
 
@@ -134,7 +149,95 @@ async def get_me(current_user: TokenPayload = Depends(get_current_user)):
         role=user.role,
         department=user.department,
         is_active=user.is_active,
+        must_change_password=user.must_change_password,
     )
+
+
+# Strong password rules (same rules enforced on the frontend too)
+_PW_RULES = [
+    (r".{8,}",       "At least 8 characters"),
+    (r"[A-Z]",       "At least one uppercase letter"),
+    (r"[a-z]",       "At least one lowercase letter"),
+    (r"[0-9]",       "At least one digit"),
+    (r"[!@#$%^&*]",  "At least one special character (!@#$%^&*)"),
+]
+
+
+def _validate_strong_password(password: str) -> list[str]:
+    """Return a list of unmet password rule messages."""
+    return [msg for pattern, msg in _PW_RULES if not re.search(pattern, password)]
+
+
+@router.post("/auth/change-password")
+async def change_password(
+    body: ChangePasswordRequest,
+    current_user: TokenPayload = Depends(get_current_user),
+):
+    """
+    Change the authenticated user's password.
+    - Verifies the current password.
+    - Enforces strong password rules on the new password.
+    - Hashes with bcrypt and writes to Supabase.
+    - Clears the must_change_password flag.
+    - Logs the event to the audit trail.
+    """
+    from app.services.supabase_client import get_supabase
+
+    # Fetch fresh user record (not from JWT to get current hashed_password)
+    user = get_user_by_id(current_user.sub)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    # 1. Verify current password
+    if not verify_password(body.current_password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current password is incorrect.",
+        )
+
+    # 2. New password must differ from current
+    if body.current_password == body.new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from your current password.",
+        )
+
+    # 3. Enforce strong password rules
+    failed_rules = _validate_strong_password(body.new_password)
+    if failed_rules:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "message": "Password does not meet strength requirements.",
+                "unmet_rules": failed_rules,
+            },
+        )
+
+    # 4. Hash and persist
+    new_hash = hash_password(body.new_password)
+    try:
+        sb = get_supabase()
+        sb.table("users").update({
+            "hashed_password": new_hash,
+            "must_change_password": False,
+        }).eq("id", current_user.sub).execute()
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to update password: {str(e)}",
+        )
+
+    # 5. Audit log
+    await audit_logger.log(AuditLogCreate(
+        event_type=EventType.AUTH_EVENT,
+        action="Password changed successfully",
+        actor_id=current_user.sub,
+        actor_role=current_user.role.value,
+        department=current_user.department.value,
+        details={"email": current_user.email},
+    ))
+
+    return {"message": "Password changed successfully."}
 
 
 @router.get("/auth/verify")
@@ -149,86 +252,3 @@ async def verify_token(current_user: TokenPayload = Depends(get_current_user)):
         "role": current_user.role,
         "department": current_user.department,
     }
-
-
-@router.post("/auth/change-password")
-async def change_password(
-    body: ChangePasswordRequest,
-    current_user: TokenPayload = Depends(get_current_user),
-):
-    """
-    Change the authenticated user's password.
-
-    Flow:
-    1. Fetch user from DB and verify current_password with bcrypt.
-    2. Validate new_password == confirm_password and length >= 8.
-    3. Hash new_password with the same hash_password() (bcrypt) used at creation.
-    4. Update hashed_password in Supabase users table.
-    5. Write an audit log entry.
-    """
-    # 1. Fetch the full user record (we need the stored hash)
-    user = get_user_by_id(current_user.sub)
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found.")
-
-    # 2. Verify current password
-    if not verify_password(body.current_password, user.hashed_password):
-        await audit_logger.log(AuditLogCreate(
-            event_type=EventType.AUTH_EVENT,
-            action="Change password failed — wrong current password",
-            actor_id=current_user.sub,
-            actor_role=current_user.role.value,
-            department=current_user.department.value,
-            details={"email": current_user.email},
-        ))
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Current password is incorrect.",
-        )
-
-    # 3. Confirm new passwords match
-    if body.new_password != body.confirm_password:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="New passwords do not match.",
-        )
-
-    # 4. Prevent reuse of the same password
-    if verify_password(body.new_password, user.hashed_password):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="New password must be different from the current password.",
-        )
-
-    # 5. Hash the new password using bcrypt (same as staff creation)
-    new_hash = hash_password(body.new_password)
-
-    # 6. Update in Supabase
-    try:
-        from app.services.supabase_client import get_supabase
-        sb = get_supabase()
-        res = (
-            sb.table("users")
-            .update({"hashed_password": new_hash})
-            .eq("id", current_user.sub)
-            .execute()
-        )
-        if not res.data:
-            raise RuntimeError("Supabase update returned no data.")
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to update password: {str(e)}",
-        )
-
-    # 7. Audit log
-    await audit_logger.log(AuditLogCreate(
-        event_type=EventType.AUTH_EVENT,
-        action="Password changed successfully",
-        actor_id=current_user.sub,
-        actor_role=current_user.role.value,
-        department=current_user.department.value,
-        details={"email": current_user.email},
-    ))
-
-    return {"message": "Password changed successfully."}

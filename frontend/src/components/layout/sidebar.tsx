@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth-store";
 import { useUIStore } from "@/store/ui-store";
+import { useSetupStore } from "@/store/setup-store";
 import { NAV_ITEMS } from "@/config/routes";
 import { ROLE_LABELS } from "@/lib/constants";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -18,6 +19,8 @@ export function AppSidebar() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const { sidebarCollapsed, toggleSidebar } = useUIStore();
+  const hospitalName = useSetupStore((s) => s.hospitalName);
+  const sidebarTitle = hospitalName || "Agentic Clinical";
 
   const visibleItems = NAV_ITEMS.filter(
     (item) => !item.roles || (user && item.roles.includes(user.role))
@@ -60,7 +63,7 @@ export function AppSidebar() {
               <HeartPulse className="h-5 w-5 text-primary" />
             </div>
             <div className="flex flex-col overflow-hidden">
-              <span className="text-sm font-bold tracking-tight truncate">Agentic Clinical</span>
+              <span className="text-sm font-bold tracking-tight truncate">{sidebarTitle}</span>
               <span className="text-[10px] text-muted-foreground">AI Hospital OS</span>
             </div>
             <Button

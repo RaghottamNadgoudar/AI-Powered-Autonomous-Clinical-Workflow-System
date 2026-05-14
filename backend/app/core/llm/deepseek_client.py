@@ -9,7 +9,7 @@ from app.core.llm.base_client import BaseLLMClient
 
 class DeepSeekClient(BaseLLMClient):
     """
-    Client for DeepSeek-R1 model via OpenRouter.
+    Client for DeepSeek-R1 model via OpenRouter or local LM Studio.
     Handles complex reasoning tasks like diagnosis support,
     workflow orchestration, and multi-department coordination.
     """
@@ -18,6 +18,7 @@ class DeepSeekClient(BaseLLMClient):
         super().__init__(
             api_key=api_key,
             model_id=kwargs.get("model_id", "deepseek/deepseek-r1"),
+            base_url=kwargs.get("base_url", "https://openrouter.ai/api/v1"),
             timeout=kwargs.get("timeout", 60),  # longer timeout for reasoning
             max_tokens=kwargs.get("max_tokens", 4096),
             tier="high_reasoning",

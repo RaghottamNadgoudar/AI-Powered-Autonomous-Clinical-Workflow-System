@@ -337,13 +337,16 @@ class ConfigAgent(BaseAgent):
             from app.config import settings
             import openai
 
-            api_key = settings.config_api_key or settings.high_reasoning_api_key
+            api_key = settings.active_config_api_key
+            base_url = settings.active_config_base_url
+            model = settings.active_config_model
+            
             if not api_key:
                 raise ValueError("No API key available for config agent")
 
             client = openai.OpenAI(
                 api_key=api_key,
-                base_url=settings.openrouter_base_url,
+                base_url=base_url,
             )
 
             known_list = ", ".join(f'"{k}" ({v})' for k, v in KNOWN_DEPARTMENTS.items())
@@ -358,7 +361,7 @@ class ConfigAgent(BaseAgent):
             )
 
             resp = client.chat.completions.create(
-                model=settings.config_model,
+                model=model,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": message},
@@ -523,26 +526,27 @@ class ConfigAgent(BaseAgent):
         stage = session["stage"]
 
         # Route to the right stage handler
-        if stage == "collect_role_name":
-            return self._handle_role_name(session_id, session, message)
-        elif stage == "collect_role_category":
-            return self._handle_role_category(session_id, session, message)
-        elif stage == "collect_role_description":
-            return self._handle_role_description(session_id, session, message)
-        elif stage == "collect_primary_dept":
-            return self._handle_primary_dept(session_id, session, message)
-        elif stage == "collect_multi_dept":
-            return self._handle_multi_dept(session_id, session, message)
-        elif stage == "collect_clinical_access":
-            return self._handle_clinical_access(session_id, session, message)
-        elif stage == "collect_hr_access":
-            return self._handle_hr_access(session_id, session, message)
-        elif stage == "collect_finance_access":
-            return self._handle_finance_access(session_id, session, message)
-        elif stage == "confirm_custom_role":
-            return self._handle_confirm_custom_role(session_id, session, message)
-        else:
+        handlers = {
+            "collect_role_name":        self._handle_role_name,
+            "collect_role_category":    self._handle_role_category,
+            "collect_role_description": self._handle_role_description,
+            "collect_primary_dept":     self._handle_primary_dept,
+            "collect_multi_dept":       self._handle_multi_dept,
+            "collect_clinical_access":  self._handle_clinical_access,
+            "collect_hr_access":        self._handle_hr_access,
+            "collect_finance_access":   self._handle_finance_access,
+            "confirm_custom_role":      self._handle_confirm_custom_role,
+        }
+        fn = handlers.get(stage)
+        if not fn:
             return self._error("Unknown conversation stage.")
+        result = fn(session_id, session, message)
+        # Write session back — WizardSessionStore returns copies, mutations
+        # must be persisted explicitly after each handler runs.
+        if session_id in _HR_SESSIONS:
+            _HR_SESSIONS[session_id] = session
+        return result
+
 
     def _handle_role_name(self, sid: str, session: dict, message: str) -> dict:
         if len(message) < 2:
@@ -682,7 +686,7 @@ class ConfigAgent(BaseAgent):
     def _handle_confirm_custom_role(self, sid: str, session: dict, message: str) -> dict:
         if message.lower().strip() not in ("yes", "y", "confirm"):
             from app.agents.hr_agent import _HR_SESSIONS
-            del _HR_SESSIONS[sid]
+            _HR_SESSIONS.pop(sid, None)
             return self._success(
                 {"session_id": sid, "cancelled": True},
                 "Custom role creation cancelled.",
@@ -694,7 +698,7 @@ class ConfigAgent(BaseAgent):
         try:
             result = self._create_custom_role_in_db(data, created_by)
             from app.agents.hr_agent import _HR_SESSIONS
-            del _HR_SESSIONS[sid]
+            _HR_SESSIONS.pop(sid, None)
             
             return self._success(
                 {

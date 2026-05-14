@@ -4,7 +4,10 @@ import { API_URL } from "./constants";
 const apiClient = axios.create({
   baseURL: API_URL,
   headers: { "Content-Type": "application/json" },
-  timeout: 30000,
+  // DeepSeek-R1 (high reasoning path) can take 30–40s on its own.
+  // Keep this well above llm_timeout_seconds in backend/app/config.py (30s)
+  // to avoid the frontend timing out before the backend responds.
+  timeout: 90000,
 });
 
 // Attach JWT token to every request

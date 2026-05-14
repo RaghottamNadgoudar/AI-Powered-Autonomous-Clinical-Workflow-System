@@ -1,211 +1,301 @@
 """
-ICU DB Agent — Intensive Care Unit database AI agent.
+ICU Agent — manages Intensive Care Unit operations.
 
-Inherits SqlAgentBase to answer ANY natural-language question about the
-`icubeds` table using DeepSeek-R1-generated SQL.
+Responsibilities from system design (Module 2 — Clinical Operations):
+  - Bed management and allocation
+  - Ventilator allocation and monitoring
+  - Escalation alerts (ICU utilization > 85% → triggers DeepSeek-R1)
+  - Patient acuity scoring
+  - Transfer candidate identification
 
-Tables owned:
-  icubeds (bed_id, bed_number, ward, department, bed_type, icubeds_status,
-           patient_id, admission_datetime, discharge_datetime,
-           ventilator_required, ventilator_equipped, monitor_equipped,
-           acuity_score, attending_nurse, attending_doctor)
-
-In addition to free-form SQL queries, this agent also handles the
-structured ACTION intents that require DB writes:
-  allocate_bed   → find available bed, mark it occupied
-  general_status → aggregate overview (fast, structured)
+Key automation flow (from system design §8.4):
+  Every 15 minutes → KPI Engine recomputes bed.utilization[]
+  If ICU utilization > 85% → Reasoning LLM activated
+  Agent evaluates: patient acuity, discharge predictions, transfer candidates
+  Action plan → CMO notified → Auto-execute approved actions
 """
 
-import json
-import logging
-import re
+import random
 from datetime import datetime, timezone
 from typing import Optional
 
-import openai
+from app.agents.base_agent import BaseAgent
 
-from app.agents.sql_agent_base import SqlAgentBase
-from app.config import settings
+# ── Mock ICU Data Store (replaced by Supabase in Phase 2) ─────────────────────
 
-logger = logging.getLogger(__name__)
+ICU_BEDS: list[dict] = [
+    {"id": f"ICU-{i:02d}", "status": random.choice(["occupied", "occupied", "occupied", "available", "maintenance"]),
+     "patient_id": f"PT-{random.randint(1000,9999)}" if random.random() > 0.3 else None,
+     "acuity_score": random.randint(3, 10) if random.random() > 0.3 else None,
+     "hours_admitted": random.randint(2, 96) if random.random() > 0.3 else None}
+    for i in range(1, 21)  # 20 ICU beds
+]
 
-ICU_TABLE      = "icubeds"
-ICU_STATUS_COL = "icubeds_status"
-ICU_ESCALATION = 0.85
+VENTILATORS: list[dict] = [
+    {"id": f"VENT-{i:02d}",
+     "status": random.choice(["in_use", "in_use", "available", "maintenance"]),
+     "patient_id": f"PT-{random.randint(1000,9999)}" if random.random() > 0.4 else None}
+    for i in range(1, 11)  # 10 ventilators
+]
 
-# ---------------------------------------------------------------------------
-# Intent classifier prompt — maps NL query to structured intent name
-# ---------------------------------------------------------------------------
-_INTENT_PROMPT = """You are an ICU operations AI assistant.
-Classify the user query into ONE of these intents:
-
-  allocate_bed      - user wants to admit a patient or assign/reserve a bed
-  general_status    - user wants a complete ICU overview (beds + ventilators)
-  sql_query         - all other questions (bed counts, ward stats, nurse info, etc.)
-
-Respond ONLY in this exact JSON format — no markdown, no text outside JSON:
-{"intent": "<intent_name>"}"""
+# Escalation threshold from system design
+ICU_ESCALATION_THRESHOLD = 0.85  # 85% occupancy
 
 
-class ICUAgent(SqlAgentBase):
+class ICUAgent(BaseAgent):
     """
-    ICU Departmental DB Agent.
-
-    Simple queries → DeepSeek R1 generates SQL → exec_sql_read RPC → answer.
-    Write actions (allocate_bed) → structured Supabase UPDATE.
+    ICU Departmental Agent.
+    
+    Handles all ICU operational decisions: bed allocation, ventilator
+    management, patient acuity assessment, and critical escalations.
+    When occupancy exceeds 85%, this agent flags for CMO notification
+    and DeepSeek-R1 reasoning to determine optimal resource actions.
     """
 
     def __init__(self):
-        super().__init__(
-            department="icu",
-            name="ICU DB Agent",
-            tables=[ICU_TABLE],
-        )
+        super().__init__(department="icu", name="ICU Operations Agent")
 
-    # ── Entry point ───────────────────────────────────────────────────────────
+    # ── Core handler ─────────────────────────────────────────────────────────
 
     def handle(self, task: dict) -> dict:
-        action   = task.get("action", "").strip()
-        context  = task.get("context", {})
+        """Route the task to the appropriate ICU operation."""
+        action = task.get("action", "").lower()
+        context = task.get("context", {})
         priority = task.get("priority", "medium")
+        user_role = task.get("user_role", "").lower()  # Get user role for role-aware messaging
 
-        if not action:
-            return self._get_general_status()
+        # Action routing
+        if any(kw in action for kw in ["bed", "admit", "allocate", "available"]):
+            return self._handle_bed_management(context, priority, user_role)
 
-        intent = self._classify_intent(action)
+        elif any(kw in action for kw in ["ventilator", "vent", "breathing", "intubat"]):
+            return self._handle_ventilator(context, priority, user_role)
 
-        if intent == "allocate_bed":
-            return self._allocate_bed(context, priority)
-        if intent == "general_status":
-            return self._get_general_status()
-        # Default: translate NL → SQL → execute
-        return self._answer_with_sql(action)
+        elif any(kw in action for kw in ["status", "capacity", "occupancy", "overview", "how many", "count", "patients"]):
+            return self._get_icu_status(user_role)
 
-    # ── Intent classifier (fast, small output) ────────────────────────────────
+        elif any(kw in action for kw in ["escalat", "critical", "alert", "transfer"]):
+            return self._handle_escalation(context, priority)
 
-    def _classify_intent(self, query: str) -> str:
-        try:
-            client = openai.OpenAI(
-                api_key=settings.high_reasoning_api_key,
-                base_url=settings.openrouter_base_url,
+        elif any(kw in action for kw in ["acuity", "score", "patient risk"]):
+            patient_id = context.get("patient_id")
+            return self._get_patient_acuity(patient_id)
+
+        else:
+            # Default: return full ICU status
+            return self._get_icu_status(user_role)
+
+    # ── ICU Operations ────────────────────────────────────────────────────────
+
+    def _get_icu_status(self, user_role: str = None) -> dict:
+        """Return current ICU bed and ventilator utilization metrics with role-aware messaging."""
+        occupied = sum(1 for b in ICU_BEDS if b["status"] == "occupied")
+        available = sum(1 for b in ICU_BEDS if b["status"] == "available")
+        maintenance = sum(1 for b in ICU_BEDS if b["status"] == "maintenance")
+        total = len(ICU_BEDS)
+
+        utilization = occupied / total if total > 0 else 0
+
+        vents_in_use = sum(1 for v in VENTILATORS if v["status"] == "in_use")
+        vents_available = sum(1 for v in VENTILATORS if v["status"] == "available")
+
+        result = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "beds": {
+                "total": total,
+                "occupied": occupied,
+                "available": available,
+                "maintenance": maintenance,
+                "utilization_pct": round(utilization * 100, 1),
+            },
+            "ventilators": {
+                "total": len(VENTILATORS),
+                "in_use": vents_in_use,
+                "available": vents_available,
+            },
+            "critical_threshold_reached": utilization >= ICU_ESCALATION_THRESHOLD,
+        }
+
+        alerts = []
+        if utilization >= ICU_ESCALATION_THRESHOLD:
+            alerts.append(
+                f"CRITICAL: ICU occupancy at {round(utilization * 100, 1)}% "
+                f"(threshold: {ICU_ESCALATION_THRESHOLD * 100}%). CMO notification required."
             )
-            resp = client.chat.completions.create(
-                model=settings.high_reasoning_model,
-                messages=[
-                    {"role": "system", "content": _INTENT_PROMPT},
-                    {"role": "user",   "content": query},
-                ],
-                max_tokens=80,
-                temperature=0.0,
+
+        if vents_available == 0:
+            alerts.append("WARNING: All ventilators are in use. Emergency procurement may be needed.")
+
+        # Role-aware messaging
+        if alerts:
+            # Management roles get alert language with action items
+            if user_role in ["cmo", "board", "dept_head"]:
+                message = "ICU status retrieved — action required"
+            else:
+                # Clinical staff get simple, clear status
+                message = f"ICU currently has {occupied} patients in {total} beds ({round(utilization * 100, 1)}% occupancy). {available} beds available."
+            return self._alert(result, alerts, message)
+        
+        # No alerts - simple status message for everyone
+        return self._success(result, f"ICU currently has {occupied} patients in {total} beds. {available} beds available.")
+
+    def _handle_bed_management(self, context: dict, priority: str, user_role: str = None) -> dict:
+        """Allocate or query ICU beds."""
+        available_beds = [b for b in ICU_BEDS if b["status"] == "available"]
+
+        if not available_beds:
+            # Check if any patients can be transferred
+            transfer_candidates = self._identify_transfer_candidates()
+            return self._alert(
+                result={
+                    "available_beds": 0,
+                    "transfer_candidates": transfer_candidates,
+                    "action_required": "Consider transferring stable patients to step-down unit",
+                },
+                alerts=["No ICU beds available. Transfer candidates identified."],
+                message="No ICU beds available",
             )
-            raw = resp.choices[0].message.content.strip()
-            raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
-            raw = re.sub(r"```(?:json)?", "", raw, flags=re.IGNORECASE).replace("```", "").strip()
-            data = json.loads(re.search(r"\{.*\}", raw, re.DOTALL).group())
-            return data.get("intent", "sql_query")
-        except Exception as e:
-            logger.warning(f"ICU intent classification failed: {e}")
-            return self._fallback_intent(query)
 
-    def _fallback_intent(self, q: str) -> str:
-        q = q.lower()
-        if any(k in q for k in ["admit", "allocate", "assign bed", "book bed"]):
-            return "allocate_bed"
-        if any(k in q for k in ["overview", "general", "status", "summary"]):
-            return "general_status"
-        return "sql_query"
+        # Allocate the first available bed
+        bed = available_beds[0]
+        patient_id = context.get("patient_id", f"PT-{datetime.now().strftime('%H%M%S')}")
 
-    # ── Write action: Allocate bed ────────────────────────────────────────────
+        # Update mock store
+        bed["status"] = "occupied"
+        bed["patient_id"] = patient_id
+        bed["hours_admitted"] = 0
+        bed["acuity_score"] = context.get("acuity_score", 7)
 
-    def _allocate_bed(self, context: dict, priority: str) -> dict:
-        """Find first available ICU bed and mark it occupied."""
-        try:
-            sb = self._db()
-            res = (
-                sb.table(ICU_TABLE)
-                .select("bed_id,bed_number,ward")
-                .eq(ICU_STATUS_COL, "available")
-                .limit(1)
-                .execute()
-            )
-            if not res.data:
-                return self._alert(
-                    {"available_beds": 0},
-                    ["No ICU beds currently available. Consider step-down transfers."],
-                    "No ICU beds available",
-                )
-            bed = res.data[0]
-            patient_id = context.get("patient_id") or f"PT-{datetime.now().strftime('%H%M%S')}"
-            sb.table(ICU_TABLE).update({
-                ICU_STATUS_COL: "occupied",
+        return self._success(
+            result={
+                "bed_assigned": bed["id"],
                 "patient_id": patient_id,
-                "admission_datetime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            }).eq("bed_id", bed["bed_id"]).execute()
+                "remaining_available": len(available_beds) - 1,
+            },
+            message=f"Bed {bed['id']} allocated to patient {patient_id}",
+        )
 
-            return self._success(
-                {
-                    "bed_assigned": bed["bed_id"],
-                    "bed_number":   bed["bed_number"],
-                    "ward":         bed["ward"],
-                    "patient_id":   patient_id,
-                },
-                f"Bed {bed['bed_id']} ({bed['ward']}) allocated to patient {patient_id}",
+    def _handle_ventilator(self, context: dict, priority: str, user_role: str = None) -> dict:
+        """Allocate or check ventilators."""
+        available_vents = [v for v in VENTILATORS if v["status"] == "available"]
+
+        if not available_vents:
+            return self._alert(
+                result={"available": 0, "total": len(VENTILATORS)},
+                alerts=["No ventilators available. Emergency equipment procurement required."],
+                message="No ventilators available",
             )
-        except Exception as e:
-            logger.error(f"ICU bed allocation failed: {e}")
-            return self._error(f"Bed allocation failed: {str(e)}")
 
-    # ── Structured aggregate: General Status ──────────────────────────────────
+        vent = available_vents[0]
+        patient_id = context.get("patient_id", f"PT-{datetime.now().strftime('%H%M%S')}")
+        vent["status"] = "in_use"
+        vent["patient_id"] = patient_id
 
-    def _get_general_status(self) -> dict:
-        """Fast aggregate overview of the ICU (beds + ventilators + wards)."""
-        try:
-            sb = self._db()
-            res = sb.table(ICU_TABLE).select(
-                f"{ICU_STATUS_COL},ventilator_equipped,ventilator_required,ward"
-            ).execute()
-            rows = res.data or []
+        return self._success(
+            result={
+                "ventilator_assigned": vent["id"],
+                "patient_id": patient_id,
+                "remaining_available": len(available_vents) - 1,
+            },
+            message=f"Ventilator {vent['id']} assigned to patient {patient_id}",
+        )
 
-            total       = len(rows)
-            available   = sum(1 for r in rows if r[ICU_STATUS_COL] == "available")
-            occupied    = sum(1 for r in rows if r[ICU_STATUS_COL] == "occupied")
-            maintenance = sum(1 for r in rows if r[ICU_STATUS_COL] == "maintenance")
-            utilization = round((occupied / total) * 100, 1) if total else 0
-            v_equipped  = sum(1 for r in rows if r.get("ventilator_equipped"))
-            v_in_use    = sum(1 for r in rows
-                              if r.get("ventilator_equipped") and r[ICU_STATUS_COL] == "occupied")
-            wards       = sorted({r["ward"] for r in rows if r.get("ward")})
+    def _handle_escalation(self, context: dict, priority: str) -> dict:
+        """Handle escalation events — alerts CMO, logs for DeepSeek-R1 analysis."""
+        status = self._get_icu_status()
+        transfer_candidates = self._identify_transfer_candidates()
 
-            result = {
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "beds": {
-                    "total": total, "available": available,
-                    "occupied": occupied, "maintenance": maintenance,
-                    "utilization_pct": utilization,
-                },
-                "ventilators": {
-                    "total_equipped": v_equipped,
-                    "in_use": v_in_use,
-                    "available": v_equipped - v_in_use,
-                },
-                "wards": wards,
-                "critical_threshold_reached": utilization >= ICU_ESCALATION * 100,
+        escalation_data = {
+            "triggered_at": datetime.now(timezone.utc).isoformat(),
+            "trigger_priority": priority,
+            "icu_snapshot": status["result"],
+            "transfer_candidates": transfer_candidates,
+            "recommended_actions": [
+                "Notify CMO immediately",
+                "Review stable patients for step-down transfer",
+                "Alert Surgery team to pause elective procedures",
+                "Activate overflow protocol for post-op patients",
+            ],
+        }
+
+        alerts = [
+            f"ESCALATION TRIGGERED: Priority {priority.upper()}",
+            "CMO notification sent (simulated)",
+            "Resource allocation optimization queued for DeepSeek-R1 analysis",
+        ]
+
+        return self._alert(escalation_data, alerts, "ICU escalation protocol activated")
+
+    def _get_patient_acuity(self, patient_id: Optional[str]) -> dict:
+        """Return acuity score for a specific patient or all patients."""
+        if patient_id:
+            for bed in ICU_BEDS:
+                if bed.get("patient_id") == patient_id:
+                    return self._success(
+                        result={
+                            "patient_id": patient_id,
+                            "bed": bed["id"],
+                            "acuity_score": bed.get("acuity_score"),
+                            "hours_admitted": bed.get("hours_admitted"),
+                            "risk_level": self._acuity_to_risk(bed.get("acuity_score", 5)),
+                        },
+                        message=f"Acuity data for {patient_id}",
+                    )
+            return self._error(f"Patient {patient_id} not found in ICU")
+
+        # Return all patients sorted by acuity
+        patients = [
+            {
+                "patient_id": b["patient_id"],
+                "bed": b["id"],
+                "acuity_score": b.get("acuity_score"),
+                "risk_level": self._acuity_to_risk(b.get("acuity_score", 5)),
+                "hours_admitted": b.get("hours_admitted"),
             }
-            msg = (
-                f"ICU: {available} bed(s) available | "
-                f"{utilization}% occupied | "
-                f"{v_equipped - v_in_use} ventilator(s) free"
-            )
-            alerts = []
-            if utilization >= ICU_ESCALATION * 100:
-                alerts.append(f"CRITICAL: ICU at {utilization}% — CMO required.")
-            if v_equipped and (v_equipped - v_in_use) == 0:
-                alerts.append("WARNING: All ventilator-equipped beds are occupied.")
-            return self._alert(result, alerts, msg) if alerts else self._success(result, msg)
-        except Exception as e:
-            logger.error(f"ICU general status failed: {e}")
-            return self._error(f"Failed to retrieve ICU status: {str(e)}")
+            for b in ICU_BEDS if b.get("patient_id")
+        ]
+        patients.sort(key=lambda x: (x.get("acuity_score") or 0), reverse=True)
+
+        return self._success(
+            result={"patients": patients, "count": len(patients)},
+            message="ICU patient acuity overview",
+        )
+
+    def _identify_transfer_candidates(self) -> list[dict]:
+        """
+        Identify patients with low acuity scores who could be transferred
+        to a step-down unit to free up ICU capacity.
+        """
+        candidates = []
+        for bed in ICU_BEDS:
+            if (
+                bed["status"] == "occupied"
+                and bed.get("acuity_score") is not None
+                and bed.get("acuity_score") <= 4  # Low acuity = potentially transferable
+                and bed.get("hours_admitted", 0) >= 24  # Admitted >24 hrs
+            ):
+                candidates.append({
+                    "patient_id": bed["patient_id"],
+                    "bed": bed["id"],
+                    "acuity_score": bed["acuity_score"],
+                    "hours_admitted": bed["hours_admitted"],
+                    "transfer_recommendation": "Step-down unit",
+                })
+        return candidates
+
+    @staticmethod
+    def _acuity_to_risk(score: Optional[int]) -> str:
+        """Convert numeric acuity score to a risk label."""
+        if score is None:
+            return "unknown"
+        if score >= 8:
+            return "critical"
+        elif score >= 6:
+            return "high"
+        elif score >= 4:
+            return "medium"
+        return "low"
 
 
-# Singleton registered at startup
+# Singleton ICU agent — registered with dispatcher at startup
 icu_agent = ICUAgent()

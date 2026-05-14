@@ -1,6 +1,7 @@
 # Core Framework
 fastapi==0.115.12
 uvicorn[standard]==0.34.2
+starlette==0.41.3
 python-dotenv==1.1.0
 
 # HTTP Client (for OpenRouter API calls)
@@ -16,6 +17,9 @@ python-multipart==0.0.26
 
 # OpenRouter / OpenAI-compatible client (for Config Agent + other LLM calls)
 openai>=1.30.0
+
+# MCP (Model Context Protocol) — Supabase MCP server integration
+mcp>=1.0.0
 
 # Data Validation
 pydantic==2.11.1

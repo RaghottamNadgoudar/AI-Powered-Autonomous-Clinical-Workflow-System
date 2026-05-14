@@ -7,6 +7,7 @@ export enum HospitalRole {
   DOCTOR = "doctor",
   NURSE = "nurse",
   ADMIN = "admin",
+  RECEPTIONIST = "receptionist",
 }
 
 export enum Department {
@@ -37,6 +38,7 @@ export interface UserPublic {
   role: HospitalRole;
   department: Department;
   is_active: boolean;
+  must_change_password?: boolean;
 }
 
 export interface AuthResponse {
@@ -135,9 +137,21 @@ export interface StaffMember {
 
 // ─── Chat ────────────────────────────────────────────────────────────────────
 
+export interface ConversationMessage {
+  user_message: string;
+  assistant_message: string;
+  routed_to?: string;
+  timestamp: string;
+}
+
 export interface ChatRequest {
   message: string;
   force_tier?: string;
+  session_id?: string;
+  conversation_history?: ConversationMessage[];
+  user_role?: string;
+  user_department?: string;
+  user_id?: string;
 }
 
 export interface ChatResponse {
@@ -157,11 +171,12 @@ export interface OrchestrateRequest {
   force_complex?: boolean;
   first_session?: boolean;
   session_id?: string;        // For multi-turn HR / DB agent conversations
+  conversation_history?: ConversationMessage[];  // For conversation context
 }
 
 export interface OrchestrateResponse {
   // Standard orchestrator fields
-  path?: "simple" | "complex" | "blocked";
+  path?: "simple" | "complex" | "blocked" | "early_route" | "mcp" | "sql_fallback";
   model_used?: string;
   tier?: string;
   complexity_score?: number;
@@ -191,6 +206,22 @@ export interface OrchestrateResponse {
   requested_department?: string;
   requested_action?: string;
   help?: string;
+  // Wizard form fields (injected on first conversation turn for wizard agents)
+  wizard_fields?: {
+    title: string;
+    description: string;
+    icon: string;
+    fields: Array<{
+      key: string;
+      label: string;
+      type: string;
+      options?: string[];
+      required?: boolean;
+      placeholder?: string;
+      group?: string;
+    }>;
+  };
+  department?: string;
 }
 
 // ─── Health ──────────────────────────────────────────────────────────────────

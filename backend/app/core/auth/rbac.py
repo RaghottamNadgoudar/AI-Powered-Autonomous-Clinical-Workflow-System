@@ -19,12 +19,16 @@ class HospitalRole(str, Enum):
     Hospital staff roles ordered from highest to lowest privilege.
     These map directly to the governance DAG in the system design.
     """
-    BOARD       = "board"         # Board of Directors — aggregate-only view
-    CMO         = "cmo"           # Chief Medical Officer — full system view
-    DEPT_HEAD   = "dept_head"     # Department Head — department-scoped
-    DOCTOR      = "doctor"        # Doctor — own patients' full records
-    NURSE       = "nurse"         # Nurse — assigned patients (vitals, orders)
-    ADMIN       = "admin"         # Admin Staff — scheduling, billing only
+    BOARD            = "board"             # Board of Directors — aggregate-only view
+    CMO              = "cmo"               # Chief Medical Officer — full system view
+    DEPT_HEAD        = "dept_head"         # Department Head — department-scoped
+    DOCTOR           = "doctor"            # Doctor — own patients' full records
+    NURSE            = "nurse"             # Nurse — assigned patients (vitals, orders)
+    ADMIN            = "admin"             # Admin Staff — scheduling, billing only
+    RECEPTIONIST     = "receptionist"      # Front-desk — encounters, admissions, billing charges
+    BILLING_STAFF    = "billing_staff"     # Billing Coordinator — charges, claims, PA
+    BILLING_ADMIN    = "billing_admin"     # Billing Manager — payments, denials, write-offs
+    BILLING_READONLY = "billing_readonly"  # Billing Auditor — read-only financial view
 
 
 class Department(str, Enum):
@@ -48,6 +52,7 @@ class Department(str, Enum):
     ADMIN       = "admin"
     GENERAL     = "general"      # Cross-department (CMO, Board)
     CONFIG      = "config"       # Configuration agent (setup phase only)
+    BILLING     = "billing"      # Billing & Revenue Cycle department
 
 
 def get_active_departments() -> list[dict]:
@@ -95,12 +100,16 @@ def is_valid_department(slug: str) -> bool:
 
 # Role hierarchy levels — higher number = more privilege
 ROLE_LEVELS: dict[HospitalRole, int] = {
-    HospitalRole.BOARD:     100,
-    HospitalRole.CMO:       90,
-    HospitalRole.DEPT_HEAD: 70,
-    HospitalRole.DOCTOR:    50,
-    HospitalRole.NURSE:     30,
-    HospitalRole.ADMIN:     20,
+    HospitalRole.BOARD:            100,
+    HospitalRole.CMO:              90,
+    HospitalRole.DEPT_HEAD:        70,
+    HospitalRole.DOCTOR:           50,
+    HospitalRole.BILLING_ADMIN:    35,
+    HospitalRole.NURSE:            30,
+    HospitalRole.BILLING_STAFF:    25,
+    HospitalRole.ADMIN:            20,
+    HospitalRole.RECEPTIONIST:     15,
+    HospitalRole.BILLING_READONLY: 10,
 }
 
 # What each role is allowed to do (permission scopes)
@@ -131,6 +140,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "read:staff_roster",
     },
     HospitalRole.DOCTOR: {
+        "read:department_data",
         "read:own_patients",
         "write:clinical_notes",
         "write:medication_order",
@@ -139,6 +149,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "read:radiology_reports",
     },
     HospitalRole.NURSE: {
+        "read:department_data",
         "read:assigned_patients",
         "read:vitals",
         "write:vitals",
@@ -146,11 +157,55 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "write:care_notes",
     },
     HospitalRole.ADMIN: {
+        "read:department_data",
         "read:schedules",
         "write:schedules",
         "read:billing",
         "write:billing",
         "read:staff_roster",
+    },
+    HospitalRole.RECEPTIONIST: {
+        "read:department_data",
+        "write:encounter_create",
+        "read:encounters",
+        "write:admission_create",
+        "read:patient_directory",
+        "read:billing",
+        "write:billing_charges",
+        "read:assigned_patients",
+        "read:vitals",
+    },
+    HospitalRole.BILLING_STAFF: {
+        "read:department_data",
+        "read:billing",
+        "write:billing",
+        "write:billing_charges",
+        "read:encounters",
+        "read:patient_directory",
+        "write:claim_submit",
+        "write:prior_auth",
+        "read:billing_reports",
+    },
+    HospitalRole.BILLING_ADMIN: {
+        "read:department_data",
+        "read:billing",
+        "write:billing",
+        "write:billing_charges",
+        "read:encounters",
+        "read:patient_directory",
+        "write:claim_submit",
+        "write:prior_auth",
+        "write:payment_post",
+        "write:denial_management",
+        "read:billing_reports",
+        "write:write_off",
+    },
+    HospitalRole.BILLING_READONLY: {
+        "read:department_data",
+        "read:billing",
+        "read:encounters",
+        "read:patient_directory",
+        "read:billing_reports",
     },
 }
 

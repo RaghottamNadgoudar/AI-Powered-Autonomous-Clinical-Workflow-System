@@ -4,24 +4,24 @@ Sets up CORS, middleware, routes, and application lifespan events.
 """
 
 import logging
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.api.routes import health, chat, audit, auth, orchestrate
+from app.api.routes import health, chat, audit, auth, orchestrate, dashboard
 from app.api.middleware.audit_middleware import AuditMiddleware
 from app.core.orchestrator.dispatcher import register_agent
-from app.agents.icu_agent import icu_agent
-from app.agents.hr_agent import hr_agent
-from app.agents.pharmacy_agent import pharmacy_agent
-from app.agents.surgery_agent import surgery_agent
-from app.agents.finance_agent import finance_agent
-from app.agents.er_agent import er_agent
+# System agents only - all departments are dynamic
 from app.agents.db_agent import db_agent
 from app.agents.config_agent import config_agent
 from app.agents.query_agent import query_agent
-from app.agents.patient_agent import patient_agent
+from app.agents.hr_agent import hr_agent  # Keep for conversational staff creation wizard
+from app.agents.admission_agent import admission_agent  # Conversational patient admission wizard
+from app.agents.encounter_agent import encounter_agent      # Clinical visit lifecycle agent
+from app.agents.billing_agent import billing_agent          # Billing, claims, and payments agent
+from app.agents.prescription_agent import prescription_agent  # Conversational prescription wizard
 from app.agents.dynamic_dept_agent import load_dynamic_dept_agents
 from app.api.routes import hr as hr_routes
 from app.api.routes import config as config_routes
@@ -95,41 +95,61 @@ def _check_and_bootstrap() -> bool:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Handle application startup and shutdown events."""
-    # Register core departmental agents
-    register_agent("icu",      icu_agent)
-    register_agent("er",       er_agent)
-    register_agent("hr",       hr_agent)
-    register_agent("pharmacy", pharmacy_agent)
-    register_agent("surgery",  surgery_agent)
-    register_agent("finance",  finance_agent)
-    register_agent("db",       db_agent)
-    register_agent("config",   config_agent)
-    register_agent("query",    query_agent)
-    register_agent("patient",  patient_agent)
+    # Register system agents only (db, config, query, hr)
+    # All departments (ICU, Pharmacy, Surgery, Finance, etc.) are loaded dynamically
+    register_agent("db",        db_agent)
+    register_agent("config",    config_agent)
+    register_agent("query",     query_agent)
+    register_agent("hr",        hr_agent)       # Conversational staff creation wizard
+    register_agent("admission",  admission_agent)  # Conversational patient admission wizard
+    register_agent("encounter",     encounter_agent)    # Clinical visit lifecycle
+    register_agent("billing",       billing_agent)      # Billing, claims, and payments
+    register_agent("prescription",  prescription_agent) # Conversational prescription wizard
 
     # Restore Admin-created dynamic DB agents from Supabase
     _load_dynamic_agents()
 
-    # Load hospital-defined department agents from departments table
+    # Load ALL hospital-defined departments from departments table
+    # This includes ICU, ER, Pharmacy, Surgery, Finance, and any custom departments
     dynamic_dept_slugs = load_dynamic_dept_agents()
 
     # Check system config and auto-bootstrap if first run
     is_configured = _check_and_bootstrap()
 
-    registered = ["icu", "er", "hr", "pharmacy", "surgery", "finance", "db", "config"] + dynamic_dept_slugs
+    # Log model configuration (local vs cloud)
+    from app.config import log_model_configuration
+    log_model_configuration()
+
+    registered = ["db", "config", "query", "hr", "admission", "encounter", "billing"] + dynamic_dept_slugs
     print(f"Starting {settings.app_name} v{settings.app_version}")
     print(f"Environment:          {settings.app_env}")
-    print(f"High reasoning model: {settings.high_reasoning_model}")
-    print(f"Low reasoning model:  {settings.low_reasoning_model}")
-    print(f"Config model:         {settings.config_model}")
+    print(f"High reasoning model: {settings.active_high_reasoning_model}")
+    print(f"Low reasoning model:  {settings.active_low_reasoning_model}")
+    print(f"Config model:         {settings.active_config_model}")
     print(f"Agents registered:    {', '.join(registered)}")
     print(f"Supabase project:     {settings.supabase_project_id}")
     if not is_configured:
-        print(f"⚠️  SETUP MODE: System not yet configured. Board must complete setup wizard.")
+        print(f"[!] SETUP MODE: System not yet configured. Board must complete setup wizard.")
     else:
-        print(f"✅ System configured and operational.")
+        print(f"[OK] System configured and operational.")
+
+    # MCP HTTP client — connect to Supabase Edge Function.
+    # No subprocess, no event loop registration needed.
+    # set_main_loop is a no-op stub in the HTTP client.
+    from app.services.supabase_mcp_client import (
+        set_main_loop as _set_mcp_loop,
+        startup_mcp_client,
+        shutdown_mcp_client,
+    )
+    _set_mcp_loop(asyncio.get_running_loop())  # no-op, kept for API compat
+
+    # Verify Edge Function connectivity at startup
+    await startup_mcp_client()
+
     yield
     print("Shutting down Clinical Workflow System...")
+    # Cleanly stop the Supabase MCP server subprocess
+    await shutdown_mcp_client()
 
 
 app = FastAPI(
@@ -157,9 +177,18 @@ app.include_router(auth.router,                      prefix="/api", tags=["Auth"
 app.include_router(chat.router,                      prefix="/api", tags=["Chat"])
 app.include_router(orchestrate.router,               prefix="/api", tags=["Orchestrate"])
 app.include_router(audit.router,                     prefix="/api", tags=["Audit"])
+app.include_router(dashboard.router,                 prefix="/api", tags=["Dashboard"])
 app.include_router(hr_routes.router,                 prefix="/api", tags=["HR"])
 app.include_router(config_routes.router,             prefix="/api", tags=["Setup"])
+from app.api.routes import prescriptions as rx_routes
+app.include_router(rx_routes.router,                 prefix="/api/prescriptions", tags=["Prescriptions"])
+from app.api.routes import patients as patient_routes
+app.include_router(patient_routes.router,            prefix="/api/patients", tags=["Patients"])
+from app.api.routes import wizard as wizard_routes
+app.include_router(wizard_routes.router,             prefix="/api/wizard", tags=["Wizard"])
 app.include_router(emergency_overrides.router,       tags=["Emergency Overrides"])
+from app.api.routes import billing_forms as billing_form_routes
+app.include_router(billing_form_routes.router,       tags=["Billing Forms"])
 
 
 @app.get("/", tags=["Root"])

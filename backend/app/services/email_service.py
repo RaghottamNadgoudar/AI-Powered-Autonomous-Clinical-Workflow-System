@@ -1,211 +1,276 @@
 """
-Email Service — Secure credential delivery for new staff accounts.
+Email Service — Send emails via Gmail SMTP.
 
-Uses Gmail SMTP with App Password (not regular password).
-Credentials are NEVER shown in chat — only emailed to the recipient.
-
-Setup:
-  1. Enable 2FA on the Gmail account
-  2. Generate an App Password: Google Account → Security → App Passwords
-  3. Set GMAIL_ADDRESS and GMAIL_APP_PASSWORD in .env
-
-For production: swap smtplib for SendGrid/AWS SES for reliability + deliverability.
+Used for:
+- Sending new user credentials
+- Password reset links
+- System notifications
 """
 
 import smtplib
-import ssl
-import secrets
-import string
 import logging
-from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 
-def generate_secure_password(length: int = 12) -> str:
-    """
-    Generate a cryptographically secure random password.
-    Guarantees at least one uppercase, lowercase, digit, and symbol.
-    Uses secrets module (CSPRNG) — never use random module for passwords.
-    """
-    uppercase = string.ascii_uppercase
-    lowercase = string.ascii_lowercase
-    digits = string.digits
-    symbols = "!@#$%^&*"
-    all_chars = uppercase + lowercase + digits + symbols
-
-    # Guarantee at least one of each required character class
-    password = [
-        secrets.choice(uppercase),
-        secrets.choice(lowercase),
-        secrets.choice(digits),
-        secrets.choice(symbols),
-    ]
-    # Fill remaining length with random chars from full set
-    password += [secrets.choice(all_chars) for _ in range(length - 4)]
-
-    # Shuffle to avoid predictable positions
-    secrets.SystemRandom().shuffle(password)
-    return "".join(password)
-
-
-def send_credentials_email(
-    recipient_email: str,
-    full_name: str,
-    login_email: str,
-    temp_password: str,
-    role: str,
-    department: str,
-    frontend_url: Optional[str] = None,
+def send_email(
+    to_email: str,
+    subject: str,
+    body_text: str,
+    body_html: Optional[str] = None,
 ) -> bool:
     """
-    Send account credentials to a new staff member via Gmail SMTP.
-
+    Send an email via Gmail SMTP.
+    
     Args:
-        recipient_email: The Gmail address to send credentials to
-        full_name: Staff member's full name
-        login_email: Their system login email (e.g. john.doe@hospital.com)
-        temp_password: The generated temporary password (plaintext, sent once)
-        role: Their assigned role
-        department: Their assigned department
-        frontend_url: Login URL for the system
-
+        to_email: Recipient email address
+        subject: Email subject
+        body_text: Plain text email body
+        body_html: Optional HTML email body
+        
     Returns:
         True if email sent successfully, False otherwise
     """
     from app.config import settings
-
-    gmail_address = getattr(settings, "gmail_address", None)
-    gmail_app_password = getattr(settings, "gmail_app_password", None)
-    login_url = frontend_url or getattr(settings, "frontend_url", "http://localhost:3000")
-
-    if not gmail_address or not gmail_app_password:
-        logger.warning(
-            "Email credentials not configured (GMAIL_ADDRESS / GMAIL_APP_PASSWORD). "
-            "Skipping email delivery."
-        )
+    
+    # Check if Gmail is configured
+    if not settings.gmail_address or not settings.gmail_app_password:
+        logger.warning("Gmail not configured - email not sent")
+        return False
+    
+    try:
+        # Create message
+        msg = MIMEMultipart('alternative')
+        msg['From'] = settings.gmail_address
+        msg['To'] = to_email
+        msg['Subject'] = subject
+        
+        # Attach plain text
+        part1 = MIMEText(body_text, 'plain')
+        msg.attach(part1)
+        
+        # Attach HTML if provided
+        if body_html:
+            part2 = MIMEText(body_html, 'html')
+            msg.attach(part2)
+        
+        # Connect to Gmail SMTP
+        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
+            server.login(settings.gmail_address, settings.gmail_app_password)
+            server.send_message(msg)
+        
+        logger.info(f"Email sent successfully to {to_email}")
+        return True
+        
+    except Exception as e:
+        logger.error(f"Failed to send email to {to_email}: {e}")
         return False
 
-    subject = "Your Clinical Workflow System Account Credentials"
 
-    # Plain text fallback
-    text_body = f"""
-Hi {full_name},
+def send_new_user_credentials(
+    to_email: str,
+    full_name: str,
+    role: str,
+    department: str,
+    employee_id: str,
+    temporary_password: str,
+    login_email: str | None = None,  # hospital-branded login email (may differ from to_email)
+) -> bool:
+    """
+    Send new user credentials via email.
+    
+    Args:
+        to_email: User's email address
+        full_name: User's full name
+        role: User's role
+        department: User's department
+        employee_id: User's employee ID
+        temporary_password: Temporary password (must be changed on first login)
+        
+    Returns:
+        True if email sent successfully, False otherwise
+    """
+    from app.config import settings
+    
+    subject = "Welcome to Clinical Workflow System - Your Account Credentials"
+    
+    # Use the provided login email, or fall back to to_email if not set
+    effective_login_email = login_email if login_email else to_email
 
-Your account has been created on the Clinical Workflow System.
+    # Plain text version
+    body_text = f"""
+Welcome to the Clinical Workflow System!
 
---- LOGIN CREDENTIALS ---
-System Email : {login_email}
-Password     : {temp_password}
-Login URL    : {login_url}/login
-Role         : {role.replace('_', ' ').title()}
-Department   : {department.upper()}
--------------------------
+Your account has been created with the following details:
 
-IMPORTANT:
-- You must change your password on first login.
-- Do not share this email or your credentials with anyone.
-- If you did not expect this email, contact your IT administrator immediately.
+Name: {full_name}
+Employee ID: {employee_id}
+Role: {role}
+Department: {department}
 
-This is an automated message. Do not reply to this email.
-Clinical Workflow System — Hospital IT
+LOGIN CREDENTIALS:
+Login Email (use this to sign in): {effective_login_email}
+Temporary Password: {temporary_password}
+
+IMPORTANT SECURITY NOTICE:
+⚠️ You MUST change your password on first login for security reasons.
+⚠️ Do not share your password with anyone.
+⚠️ If you did not request this account, please contact your administrator immediately.
+
+To access the system, visit:
+{settings.frontend_url}
+
+If you have any questions, please contact your department administrator.
+
+---
+This is an automated message from the Clinical Workflow System.
+Please do not reply to this email.
 """
-
+    
     # HTML version
-    html_body = f"""
+    body_html = f"""
 <!DOCTYPE html>
 <html>
 <head>
-  <meta charset="UTF-8">
-  <style>
-    body {{ font-family: Arial, sans-serif; background: #f4f4f4; margin: 0; padding: 20px; }}
-    .container {{ max-width: 560px; margin: 0 auto; background: white; border-radius: 8px;
-                  box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow: hidden; }}
-    .header {{ background: #1a56db; color: white; padding: 24px 32px; }}
-    .header h1 {{ margin: 0; font-size: 20px; }}
-    .header p {{ margin: 4px 0 0; font-size: 13px; opacity: 0.85; }}
-    .body {{ padding: 32px; }}
-    .greeting {{ font-size: 16px; color: #111; margin-bottom: 16px; }}
-    .credentials {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;
-                    padding: 20px; margin: 20px 0; }}
-    .credentials table {{ width: 100%; border-collapse: collapse; }}
-    .credentials td {{ padding: 6px 0; font-size: 14px; color: #374151; }}
-    .credentials td:first-child {{ font-weight: 600; width: 140px; color: #6b7280; }}
-    .credentials .password {{ font-family: monospace; font-size: 16px; color: #1a56db;
-                               font-weight: bold; letter-spacing: 1px; }}
-    .btn {{ display: inline-block; background: #1a56db; color: white; padding: 12px 24px;
-            border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 600;
-            margin: 16px 0; }}
-    .warning {{ background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px;
-                padding: 12px 16px; margin-top: 20px; font-size: 13px; color: #92400e; }}
-    .footer {{ padding: 16px 32px; background: #f8fafc; font-size: 12px; color: #9ca3af;
-               border-top: 1px solid #e5e7eb; }}
-  </style>
+    <style>
+        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
+        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
+        .header {{ background-color: #2563eb; color: white; padding: 20px; text-align: center; border-radius: 8px 8px 0 0; }}
+        .content {{ background-color: #f9fafb; padding: 30px; border: 1px solid #e5e7eb; }}
+        .credentials {{ background-color: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #2563eb; }}
+        .warning {{ background-color: #fef3c7; border-left: 4px solid #f59e0b; padding: 15px; margin: 20px 0; border-radius: 4px; }}
+        .button {{ display: inline-block; background-color: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 20px 0; }}
+        .footer {{ text-align: center; color: #6b7280; font-size: 12px; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; }}
+        .label {{ font-weight: bold; color: #4b5563; }}
+    </style>
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <h1>🏥 Clinical Workflow System</h1>
-      <p>Your account is ready</p>
+    <div class="container">
+        <div class="header">
+            <h1>🏥 Welcome to Clinical Workflow System</h1>
+        </div>
+        <div class="content">
+            <p>Hello <strong>{full_name}</strong>,</p>
+            
+            <p>Your account has been successfully created. Below are your login credentials:</p>
+            
+            <div class="credentials">
+                <p><span class="label">Name:</span> {full_name}</p>
+                <p><span class="label">Employee ID:</span> {employee_id}</p>
+                <p><span class="label">Role:</span> {role}</p>
+                <p><span class="label">Department:</span> {department}</p>
+                <hr style="margin: 15px 0; border: none; border-top: 1px solid #e5e7eb;">
+                <p><span class="label">Login Email:</span> <code style="background-color: #f3f4f6; padding: 4px 8px; border-radius: 4px; font-family: monospace;">{effective_login_email}</code></p>
+                <p><span class="label">Temporary Password:</span> <code style="background-color: #f3f4f6; padding: 4px 8px; border-radius: 4px; font-family: monospace;">{temporary_password}</code></p>
+            </div>
+            
+            <div class="warning">
+                <p style="margin: 0;"><strong>⚠️ IMPORTANT SECURITY NOTICE:</strong></p>
+                <ul style="margin: 10px 0 0 0; padding-left: 20px;">
+                    <li>You <strong>MUST</strong> change your password on first login</li>
+                    <li>Never share your password with anyone</li>
+                    <li>If you didn't request this account, contact your administrator immediately</li>
+                </ul>
+            </div>
+            
+            <div style="text-align: center;">
+                <a href="{settings.frontend_url}" class="button">Access System</a>
+            </div>
+            
+            <p>If you have any questions, please contact your department administrator.</p>
+        </div>
+        <div class="footer">
+            <p>This is an automated message from the Clinical Workflow System.</p>
+            <p>Please do not reply to this email.</p>
+        </div>
     </div>
-    <div class="body">
-      <p class="greeting">Hi <strong>{full_name}</strong>,</p>
-      <p style="color:#374151;font-size:14px;">
-        Your staff account has been created. Use the credentials below to log in.
-      </p>
-      <div class="credentials">
-        <table>
-          <tr><td>System Email</td><td>{login_email}</td></tr>
-          <tr><td>Password</td><td class="password">{temp_password}</td></tr>
-          <tr><td>Role</td><td>{role.replace('_', ' ').title()}</td></tr>
-          <tr><td>Department</td><td>{department.upper()}</td></tr>
-        </table>
-      </div>
-      <a href="{login_url}/login" class="btn">Login to System →</a>
-      <div class="warning">
-        ⚠️ <strong>You must change your password on first login.</strong><br>
-        Do not share this email or your credentials with anyone.
-        If you did not expect this, contact IT immediately.
-      </div>
-    </div>
-    <div class="footer">
-      This is an automated message from Clinical Workflow System. Do not reply.
-    </div>
-  </div>
 </body>
 </html>
 """
+    
+    return send_email(to_email, subject, body_text, body_html)
 
-    try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = subject
-        msg["From"] = gmail_address
-        msg["To"] = recipient_email
 
-        msg.attach(MIMEText(text_body, "plain"))
-        msg.attach(MIMEText(html_body, "html"))
+def send_password_reset(
+    to_email: str,
+    full_name: str,
+    reset_token: str,
+) -> bool:
+    """
+    Send password reset link via email.
+    
+    Args:
+        to_email: User's email address
+        full_name: User's full name
+        reset_token: Password reset token
+        
+    Returns:
+        True if email sent successfully, False otherwise
+    """
+    from app.config import settings
+    
+    reset_url = f"{settings.frontend_url}/reset-password?token={reset_token}"
+    
+    subject = "Password Reset Request - Clinical Workflow System"
+    
+    body_text = f"""
+Hello {full_name},
 
-        context = ssl.create_default_context()
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=context) as server:
-            server.login(gmail_address, gmail_app_password)
-            server.sendmail(gmail_address, recipient_email, msg.as_string())
+We received a request to reset your password for the Clinical Workflow System.
 
-        logger.info(f"Credentials email sent to {recipient_email} for {full_name}")
-        return True
+To reset your password, click the link below:
+{reset_url}
 
-    except smtplib.SMTPAuthenticationError:
-        logger.error(
-            "Gmail SMTP authentication failed. "
-            "Ensure GMAIL_APP_PASSWORD is an App Password (not your regular Gmail password). "
-            "Enable 2FA and generate an App Password at: "
-            "Google Account → Security → 2-Step Verification → App Passwords"
-        )
-        return False
-    except smtplib.SMTPException as e:
-        logger.error(f"SMTP error sending credentials email: {e}")
-        return False
-    except Exception as e:
-        logger.error(f"Unexpected error sending credentials email: {e}")
-        return False
+This link will expire in 1 hour for security reasons.
+
+If you did not request a password reset, please ignore this email and contact your administrator if you have concerns.
+
+---
+This is an automated message from the Clinical Workflow System.
+Please do not reply to this email.
+"""
+    
+    body_html = f"""
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
+        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
+        .header {{ background-color: #dc2626; color: white; padding: 20px; text-align: center; border-radius: 8px 8px 0 0; }}
+        .content {{ background-color: #f9fafb; padding: 30px; border: 1px solid #e5e7eb; }}
+        .button {{ display: inline-block; background-color: #dc2626; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 20px 0; }}
+        .footer {{ text-align: center; color: #6b7280; font-size: 12px; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; }}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔒 Password Reset Request</h1>
+        </div>
+        <div class="content">
+            <p>Hello <strong>{full_name}</strong>,</p>
+            
+            <p>We received a request to reset your password for the Clinical Workflow System.</p>
+            
+            <div style="text-align: center;">
+                <a href="{reset_url}" class="button">Reset Password</a>
+            </div>
+            
+            <p><strong>This link will expire in 1 hour</strong> for security reasons.</p>
+            
+            <p>If you did not request a password reset, please ignore this email and contact your administrator if you have concerns.</p>
+        </div>
+        <div class="footer">
+            <p>This is an automated message from the Clinical Workflow System.</p>
+            <p>Please do not reply to this email.</p>
+        </div>
+    </div>
+</body>
+</html>
+"""
+    
+    return send_email(to_email, subject, body_text, body_html)

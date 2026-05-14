@@ -35,7 +35,32 @@ from app.services.access_audit_logger import get_audit_logger
 logger = logging.getLogger(__name__)
 
 # System prompt for DeepSeek-R1 as the orchestrator brain
-ORCHESTRATOR_SYSTEM_PROMPT = """You are the central AI orchestrator for a hospital clinical workflow system.
+def _build_orchestrator_system_prompt() -> str:
+    """
+    Build dynamic orchestrator system prompt that loads departments from database.
+    This ensures the system is fully dynamic and not hardcoded.
+    """
+    # Get available departments from database
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        depts_result = sb.table("departments").select("slug, display_name").eq("is_active", True).execute()
+        departments = depts_result.data or []
+    except Exception as e:
+        logger.warning(f"Could not load departments from DB: {e}")
+        departments = []
+    
+    # Build department routing rules dynamically
+    dept_rules = []
+    for dept in departments:
+        slug = dept.get("slug", "")
+        display = dept.get("display_name", slug)
+        desc = dept.get("description") or f"{display} department"
+        dept_rules.append(f"**{display} ({slug})** - {desc}")
+    
+    dept_rules_text = "\n".join(dept_rules) if dept_rules else "No departments configured yet."
+    
+    return f"""You are the central AI orchestrator for a hospital clinical workflow system.
 
 Your job is to:
 1. Decompose the user's clinical query into a clear plan
@@ -44,71 +69,72 @@ Your job is to:
 4. Determine if escalation to a senior role is needed
 
 Respond ONLY in this exact JSON format:
-{
-  "department": "<department name>",
+{{
+  "department": "<department slug>",
   "action": "<specific action to take>",
   "priority": "<low|medium|high|critical>",
   "requires_escalation": <true|false>,
   "escalation_reason": "<reason if escalation needed, else null>",
-  "context": {
+  "context": {{
     "<key>": "<value>"
-  },
+  }},
   "plan_summary": "<one sentence describing what will happen>"
-}
+}}
 
 Department routing rules (CRITICAL - follow exactly):
 
-**Config Department** - Use "config" for:
+**SYSTEM DEPARTMENTS (Always available):**
+
+**Query Department (query)** - Use "query" for ALL data retrieval:
+- Looking up specific records, visits, patients by ID
+- Finding who is attending/treating/assigned to a specific patient or visit
+- Retrieving data from ANY department table (ICU, ER, pharmacy, radiology, lab, etc.)
+- Counting, listing, showing, getting any data
+- Keywords: "who is", "who was", "find", "get", "retrieve", "show me", "look up",
+  "how many", "count", "list", "status", "available", "attending physician"
+- Examples: "who is attending physician for ER-00001", "show me patients with sepsis",
+  "find all ER visits today", "how many ICU beds available", "list pharmacy drugs"
+
+**Config Department (config)** - Use "config" for:
 - Creating custom roles, defining new role types
+- System configuration and setup
 - Keywords: "create role", "custom role", "new role", "define role", "add role"
-- Examples: "create a physician assistant role", "define a new custom role", "add a medical technician role"
 
-**Query Department** - Use "query" ONLY for:
-- Lab results, radiology scans, cross-department hospital statistics
-- Keywords: "lab results", "radiology", "critical results", "scan status"
+**HR Department (hr)** - Use "hr" for:
+- Creating, adding, hiring, onboarding, registering ANY staff member (conversational wizard)
+- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard"
+- NOTE: For querying staff data (how many, list, available), use "query" department
 
-**ICU Department** - Use "icu" for:
-- ICU bed management, availability, capacity, occupancy, acuity scores
-- Ventilator allocation and monitoring, attending nurses/doctors in ICU
-- Keywords: "icu bed", "bed available", "bed capacity", "ventilator", "critical care", "icu status", "acuity", "ward"
-- Examples: "how many beds available", "icu bed status", "ventilator availability", "ward breakdown"
+**Admission Department (admission)** - Use "admission" for:
+- Admitting new or existing patients to any hospital department
+- Allocating beds in ICU, ER, or any department with beds
+- Processing patient admission requests from doctors and nurses
+- Keywords: "admit", "admission", "allocate bed", "assign bed", "new patient", "admit patient", "bed allocation"
+- NOTE: Only nurse and doctor roles can initiate admissions
 
-**ER Department** - Use "er" for:
-- Emergency room visits, triage, wait times, ER patient status, ER admissions
-- Keywords: "er patient", "emergency room", "triage", "wait time", "er visit", "er status", "emergency"
-- Examples: "how many ER patients", "average ER wait time", "show triage level 1 patients"
+**Encounter Department (encounter)** - Use "encounter" for:
+- Creating, viewing, or closing clinical visits/encounters
+- Adding ICD-10 diagnosis codes to a visit
+- Encounter history for a patient
+- Keywords: "create encounter", "close encounter", "encounter for", "add diagnosis", "encounter history", "ENC-" record IDs
+- NOTE: Doctors and nurses can create; only doctors can close
 
-**Pharmacy Department** - Use "pharmacy" for:
-- Drug availability, stock levels, expiry, reorder alerts, drug interactions
-- Medication queries, controlled substances, prescription requirements
-- Keywords: "drug", "medicine", "medication", "pharmacy", "in stock", "paracetamol", "reorder", "expiry"
-- Examples: "Is paracetamol available?", "which drugs need reordering?", "show expired medications"
+**Billing Department (billing)** - Use "billing" for:
+- Adding procedure charges (CPT codes) to an encounter
+- Generating invoices from encounter charges
+- Submitting insurance claims
+- Posting payments and adjustments
+- Managing patient insurance policies
+- Keywords: "add charge", "generate invoice", "submit claim", "post payment", "insurance coverage", CLM-/INV-/POL- record IDs
+- NOTE: Doctors can add charges; Admin/Board handle invoices, claims, and payments
 
-**Patient Department** - Use "patient" for:
-- Enrolling, registering, admitting new patients
-- Transferring patients between departments or beds
-- Discharging patients, viewing patient records
-- Keywords: "enroll patient", "register patient", "admit patient", "new patient", "transfer patient", "discharge patient", "allocate bed", "patient record", "shift to ICU"
-
-**HR Department** - Use "hr" for:
-- Creating, adding, hiring, onboarding, registering ANY staff member
-- Querying, listing, counting, or checking availability of doctors, nurses, or staff
-- Keywords: "create doctor", "add nurse", "hire staff", "new employee", "onboard", "register staff", "how many doctors", "list staff", "available nurses"
-
-**DB Department** - Use "db" for:
+**DB Department (db)** - Use "db" for:
 - Creating new database agents, connecting to external databases
 - Keywords: "create agent", "new database", "connect to database", "spawn agent"
 
-**Finance Department** - Use "finance" for:
-- Billing, budget, insurance claims, financial reports
-- Keywords: "billing", "budget", "finance", "insurance", "claim", "cost", "invoice"
+**HOSPITAL DEPARTMENTS (Configured by hospital):**
 
-**Surgery Department** - Use "surgery" for:
-- OR scheduling, surgical prep, operating room status, procedure scheduling
-- Keywords: "surgery", "operating room", "OR", "procedure", "surgical", "schedule surgery", "pre-op"
-
-**Admin Department** - Use "admin" ONLY for:
-- General administrative tasks that don't fit other categories
+{dept_rules_text}
 
 Priority rules:
 - critical: life-threatening, immediate action needed
@@ -116,29 +142,29 @@ Priority rules:
 - medium: scheduled clinical task or administrative action
 - low: routine administrative task
 
-IMPORTANT:
-- If the query mentions creating/adding/hiring/onboarding staff → "hr"
-- If the query asks about ICU beds, ventilators, acuity → "icu"
-- If the query asks about ER patients, wait times, triage → "er"
-- If the query asks about drugs, medications, pharmacy stock → "pharmacy"
-- If the query asks about surgery, OR rooms, procedures → "surgery"
-- If the query asks about billing or budgets → "finance"
-- Do NOT use "query" for department-specific data questions.
+CRITICAL ROUTING RULES:
+1. **ALL data queries → "query" department** (who is, find, get, show, retrieve, how many, count, list, status, available)
+2. **Creating/hiring staff → "hr" department** (conversational wizard)
+3. **System config → "config" department**
+4. **Database agents → "db" department**
+5. **Any query with record ID (ER-XXXXX, P-XXXXX, ICU-XX) → "query" department**
 
 Examples:
+- "Who is attending physician for ER-00001" → department: "query"
+- "Find all patients with sepsis" → department: "query"
+- "How many ICU beds available" → department: "query"
+- "Show me pharmacy inventory" → department: "query"
+- "List all staff on duty" → department: "query"
 - "Create doctor Saif" → department: "hr"
-- "How many nurses available" → department: "hr"
-- "Number of beds available" → department: "icu"
-- "ICU ventilator status" → department: "icu"
-- "How many ER patients waiting" → department: "er"
-- "Average ER wait time" → department: "er"
-- "Is paracetamol available?" → department: "pharmacy"
-- "Which drugs need reordering?" → department: "pharmacy"
-- "Schedule surgery for patient" → department: "surgery"
-- "OR room availability" → department: "surgery"
-- "Show me the budget" → department: "finance"
 - "Create a new database agent" → department: "db"
+- "Create custom role" → department: "config"
+- "Admit patient to ICU" → department: "admission"
+- "Allocate a bed for new patient" → department: "admission"
+- "Admit a new patient to ER" → department: "admission"
 """
+
+
+
 
 
 class ClinicalOrchestrator:
@@ -215,44 +241,6 @@ class ClinicalOrchestrator:
             "reason": decision.reason or "Access granted"
         }
 
-    async def _decompose_with_iterative_routing(
-        self, query: str, user: TokenPayload
-    ) -> dict:
-        """
-        Use iterative routing with multi-stage validation (production mode).
-        This provides the highest accuracy with self-consistency checking.
-        """
-        try:
-            from app.core.orchestrator.iterative_router import iterative_router
-            
-            logger.info(f"Using iterative routing for query: {query[:50]}")
-            
-            result = await iterative_router.route_with_validation(
-                query=query,
-                user=user,
-                enable_self_consistency=True,
-                num_samples=3,
-            )
-            
-            # Extract routing decision
-            plan = {
-                "department": result.get("department", user.department.value),
-                "action": result.get("action", query),
-                "priority": result.get("priority", "medium"),
-                "requires_escalation": result.get("requires_escalation", False),
-                "escalation_reason": result.get("escalation_reason"),
-                "context": result.get("context", {}),
-                "plan_summary": result.get("plan_summary", f"Processing: {query[:50]}"),
-                "confidence": result.get("confidence", 0.8),
-                "routing_metadata": result.get("routing_metadata", {}),
-            }
-            
-            return plan
-            
-        except Exception as e:
-            logger.error(f"Iterative routing failed: {e}, falling back to standard routing")
-            return await self._decompose_with_deepseek(query, user)
-
     async def _decompose_with_deepseek(
         self, query: str, user: TokenPayload
     ) -> dict:
@@ -271,16 +259,19 @@ class ClinicalOrchestrator:
             "Decompose this clinical query into a structured action plan."
         )
 
+        # Build dynamic system prompt with current departments
+        dynamic_prompt = _build_orchestrator_system_prompt()
+
         response = await self.router.route_query(
             query=context_prompt,
             messages=[{"role": "user", "content": context_prompt}],
             force_tier="high_reasoning",  # Always use DeepSeek-R1 for orchestration
-            system_prompt=ORCHESTRATOR_SYSTEM_PROMPT,
+            system_prompt=dynamic_prompt,
         )
 
         # Parse the JSON response from DeepSeek-R1
         try:
-            content = response.content.strip()
+            content = (response.content or "").strip()
             
             # Strip markdown code fences if present
             if "```json" in content:
@@ -303,7 +294,7 @@ class ClinicalOrchestrator:
                 
         except (json.JSONDecodeError, IndexError, KeyError, ValueError) as e:
             logger.warning(f"Could not parse DeepSeek-R1 JSON response: {e}")
-            logger.debug(f"Raw response: {response.content[:500]}")
+            logger.debug(f"Raw response: {(response.content or '')[:500]}")
             plan = {
                 "department": user.department.value,
                 "action": query,
@@ -327,17 +318,24 @@ class ClinicalOrchestrator:
         user: TokenPayload,
         force_complex: bool = False,
         first_session: bool = False,
-        use_iterative_routing: bool = True,
+        conversation_history: Optional[list[dict]] = None,
     ) -> dict:
         """
         Main entry point — process a clinical workflow request.
+
+        ROUTING ARCHITECTURE (Consensus Voting):
+        1. HIGH and LOW reasoning models BOTH vote on routing independently
+        2. If they AGREE → route immediately (high confidence)
+        3. If they DISAGREE → HIGH reasoning model gets a tiebreaker vote
+        4. RBAC check enforces access control after routing
+        5. Agent dispatcher sends to the correct departmental agent
 
         Args:
             query: The user's clinical query or request.
             user: JWT payload with role and department context.
             force_complex: Force DeepSeek-R1 path even for simple queries.
             first_session: If True, prepend a personalized greeting.
-            use_iterative_routing: If True, use multi-stage validation (production mode).
+            conversation_history: Previous messages for conversation context.
         """
         # Personalized greeting on first session init
         greeting = None
@@ -351,56 +349,40 @@ class ClinicalOrchestrator:
                 + "How can I assist you today?"
             )
 
-        # OPTIMIZATION: Check for obvious patterns BEFORE calling DeepSeek-R1
-        early_route = self._check_early_routing(query)
-        if early_route:
-            logger.info(f"Early routing: detected {early_route} pattern, skipping LLM classification")
-            return await self._dispatch_direct(early_route, query, user, greeting)
+        # ── Conversational follow-up check ────────────────────────────────────
+        # Very short yes/no follow-ups should continue in the same agent
+        if conversation_history and self._is_followup_query(query, conversation_history):
+            last_msg = conversation_history[-1] if conversation_history else None
+            if last_msg:
+                routed_to = last_msg.get("routed_to", "")
+                if routed_to:
+                    followup_phrases = ["yes", "yeah", "sure", "ok", "okay", "show me",
+                                        "tell me more", "all visits", "full details", "more info"]
+                    q_lower = query.lower().strip()
+                    if any(p in q_lower for p in followup_phrases) and len(query.split()) <= 5:
+                        logger.info(f"[Orchestrator] Follow-up detected, routing to previous: {routed_to}")
+                        return await self._dispatch_direct(routed_to, query, user, greeting, conversation_history)
 
-        # Step 1: Classify complexity using Gemini Flash-Lite
-        classification = self.router.classify_intent(query)
-        is_complex = force_complex or (
-            classification["tier"] == "high_reasoning"
+        # ── Step 1: Consensus routing — both models vote ──────────────────────
+        from app.core.llm.consensus_router import consensus_router
+
+        routing_result = await consensus_router.route(
+            query=query,
+            user_role=user.role.value,
+            user_department=user.department.value,
         )
 
-        # Step 2: Simple path — direct Gemini Flash-Lite response with persona
-        if not is_complex:
-            constraints = self._get_persona_constraints(user)
-            persona_header = self._build_persona_header(user, constraints)
-            personalized_query = f"{persona_header}\n\nUser query: {query}"
-            llm_response = await self.router.route_query(
-                query=personalized_query,
-                force_tier="low_reasoning",
-            )
-            result = {
-                "path": "simple",
-                "model_used": llm_response.model,
-                "tier": "low_reasoning",
-                "complexity_score": classification["complexity_score"],
-                "response": llm_response.content,
-                "latency_ms": llm_response.latency_ms,
-                "department_dispatched": None,
-                "agent_result": None,
-            }
-            if greeting:
-                result["greeting"] = greeting
-            return result
+        target_dept = routing_result["department"]
+        routing_method = routing_result["method"]
 
-        # Step 3: Complex path — Use iterative routing or standard routing
-        if use_iterative_routing:
-            # Production mode: Multi-stage validation
-            plan = await self._decompose_with_iterative_routing(query, user)
-        else:
-            # Standard mode: Single DeepSeek-R1 call
-            plan = await self._decompose_with_deepseek(query, user)
+        logger.info(
+            f"[Orchestrator] Consensus routing: dept={target_dept}, "
+            f"method={routing_method}, latency={routing_result['total_latency_ms']:.0f}ms"
+        )
 
-        target_dept = plan.get("department", user.department.value)
-        action = plan.get("action", query)
-        priority = plan.get("priority", "medium")
+        # ── Step 2: RBAC check before dispatching ─────────────────────────────
+        access_check = self._check_access(user, target_dept, query)
 
-        # Step 4: RBAC check before dispatching using Access Control Engine
-        access_check = self._check_access(user, target_dept, action)
-        
         if not access_check["granted"]:
             # Log access denial
             self.audit_logger.log_access_denied_sync(
@@ -409,7 +391,7 @@ class ClinicalOrchestrator:
                 resource_type="department_data",
                 denial_reason=access_check["reason"]
             )
-            
+
             return {
                 "path": "blocked",
                 "status": "access_denied",
@@ -417,10 +399,10 @@ class ClinicalOrchestrator:
                 "your_role": user.role.value,
                 "your_department": user.department.value,
                 "requested_department": target_dept,
-                "requested_action": action,
+                "routing": routing_result,
                 "help": "Contact your department head or CMO if you need access to this information",
             }
-        
+
         # Log access granted
         self.audit_logger.log_access_granted_sync(
             user=user,
@@ -429,200 +411,118 @@ class ClinicalOrchestrator:
             access_level=access_check["decision"].access_level
         )
 
-        # Step 5: Dispatch to the appropriate departmental agent
+        # ── Step 3: Dispatch to the departmental agent ────────────────────────
+        # IMPORTANT: dispatch() → agent.handle() is synchronous and may internally
+        # call asyncio.run_coroutine_threadsafe().result() (e.g., MCP path in QueryAgent).
+        # If we call dispatch() directly in this async function, it blocks the event loop
+        # thread, preventing the scheduled MCP coroutine from running → deadlock.
+        # Fix: run dispatch() in a thread via run_in_executor so the event loop stays free.
+        import asyncio as _aio
         task_payload = {
-            "action": action,
-            "priority": priority,
-            "context": plan.get("context", {}),
+            "action": query,
+            "priority": "medium",
+            "context": {
+                "conversation_history": conversation_history,
+            },
             "user_role": user.role.value,
             "user_id": user.sub,
             "user_department": user.department.value,
-            "requires_escalation": plan.get("requires_escalation", False),
+            "requires_escalation": False,
         }
 
-        agent_result = dispatch(target_dept, task_payload)
+        loop = _aio.get_event_loop()
+        agent_result = await loop.run_in_executor(
+            None, lambda: dispatch(target_dept, task_payload)
+        )
 
         # If the agent returned a conversation status, bubble it up to the frontend
         if isinstance(agent_result, dict):
+            # Direct conversation status
             if agent_result.get("status") == "conversation":
-                return {
+                result = {
                     "status": "conversation",
                     "session_id": agent_result.get("session_id"),
                     "stage": agent_result.get("stage"),
                     "message": agent_result.get("message"),
                     "department": target_dept,
+                    "routing": routing_result,
                     "agent_result": agent_result,
                 }
+                # Inject wizard field metadata on the very first wizard turn
+                # (stage == the initial stage that starts the wizard)
+                try:
+                    from app.services.wizard_fields import get_wizard_fields
+                    wizard_def = get_wizard_fields(target_dept)
+                    if wizard_def:
+                        result["wizard_fields"] = wizard_def
+                except Exception:
+                    pass
+                if greeting:
+                    result["greeting"] = greeting
+                return result
+            # Nested session_id in result (HR agent pattern)
             elif agent_result.get("result", {}).get("session_id"):
-                return {
+                result = {
                     "status": "conversation",
                     "session_id": agent_result["result"]["session_id"],
                     "stage": agent_result["result"].get("stage"),
                     "message": agent_result["result"].get("question") or agent_result.get("message"),
                     "department": target_dept,
+                    "routing": routing_result,
                     "agent_result": agent_result,
                 }
+                try:
+                    from app.services.wizard_fields import get_wizard_fields
+                    wizard_def = get_wizard_fields(target_dept)
+                    if wizard_def:
+                        result["wizard_fields"] = wizard_def
+                except Exception:
+                    pass
+                if greeting:
+                    result["greeting"] = greeting
+                return result
 
+        # ── Step 4: Build final response ─────────────────────────────────────
         result = {
-            "path": "complex",
-            "model_used": settings.high_reasoning_model,
-            "tier": "high_reasoning",
-            "complexity_score": classification["complexity_score"],
-            "plan": plan,
+            "path": f"consensus_{routing_method}",
+            "model_used": routing_result.get("high_vote", {}).get("model", "consensus"),
+            "tier": "consensus",
             "department_dispatched": target_dept,
+            "routing": routing_result,
             "agent_result": agent_result,
-            "escalated": plan.get("requires_escalation", False),
-            "escalation_reason": plan.get("escalation_reason"),
         }
+        # Bubble up agent message/status/path so frontend finds them directly
+        if isinstance(agent_result, dict):
+            if agent_result.get("message"):
+                result["message"] = agent_result["message"]
+            if agent_result.get("status"):
+                result["status"] = agent_result["status"]
+            inner_path = agent_result.get("result", {}).get("path")
+            if inner_path:
+                result["path"] = inner_path
         if greeting:
             result["greeting"] = greeting
         return result
 
-    def _check_early_routing(self, query: str) -> Optional[str]:
-        """
-        Fast pattern-matching routing. Covers 70%+ of queries without LLM.
-        Returns department name if matched, None to fall through to LLM routing.
-        """
-        query_lower = query.lower()
 
-        # ── Patient management ────────────────────────────────────────────────
-        patient_enroll_patterns = [
-            "enroll patient", "register patient", "new patient", "admit patient",
-            "add patient", "create patient",
-        ]
-        if any(p in query_lower for p in patient_enroll_patterns):
-            return "patient"
 
-        patient_action_patterns = [
-            "transfer patient", "discharge patient", "shift patient",
-            "move patient to", "shift to icu", "allocate bed", "assign bed",
-        ]
-        if any(p in query_lower for p in patient_action_patterns):
-            return "patient"
-
-        # ── Config: custom role creation ──────────────────────────────────────
-        config_patterns = [
-            "create role", "custom role", "new role", "define role",
-            "add role", "create custom",
-        ]
-        if any(p in query_lower for p in config_patterns):
-            return "config"
-
-        # ── ER patterns ───────────────────────────────────────────────────────
-        er_specific = [
-            "er patient", "emergency room", "triage level", "er wait",
-            "er visit", "er bed", "er status", "er overview",
-            "emergency department", "emergency admission",
-        ]
-        if any(p in query_lower for p in er_specific):
-            return "er"
-
-        er_subject = ["triage", "emergency"]
-        er_qualifier = ["how many", "number of", "status", "available", "wait"]
-        if any(s in query_lower for s in er_subject) and \
-           any(q in query_lower for q in er_qualifier):
-            return "er"
-
-        # ── Pharmacy patterns ─────────────────────────────────────────────────
-        drug_name_keywords = [
-            "paracetamol", "ibuprofen", "amoxicillin", "morphine", "insulin",
-            "vancomycin", "heparin", "fentanyl", "metformin", "aspirin",
-        ]
-        if any(kw in query_lower for kw in drug_name_keywords):
-            return "pharmacy"
-
-        pharmacy_patterns = [
-            "drug", "medicine", "medication", "pharmacy", "formulary",
-            "reorder", "low stock", "expiry", "controlled substance",
-            "requires prescription",
-        ]
-        if any(p in query_lower for p in pharmacy_patterns) and \
-           any(q in query_lower for q in ["available", "stock", "check", "how many",
-                                           "list", "show", "expir", "reorder"]):
-            return "pharmacy"
-
-        # ── Surgery patterns ──────────────────────────────────────────────────
-        surgery_patterns = [
-            "operating room", "or room", "schedule surgery", "surgical",
-            "operation", "procedure scheduled", "or status", "or availability",
-        ]
-        if any(p in query_lower for p in surgery_patterns):
-            return "surgery"
-
-        # ── ICU patterns (before generic 'how many') ───────────────────────────
-        icu_vacant_phrases = [
-            "vacant bed", "vacant beds", "empty bed", "empty beds",
-            "free bed", "free beds", "available bed", "available beds",
-        ]
-        if any(p in query_lower for p in icu_vacant_phrases):
-            return "icu"
-
-        icu_subject_words = [
-            "icu", "ventilator", "ventilators", "intensive care",
-            "critical care", "acuity", "occupancy",
-        ]
-        icu_qualifier_words = [
-            "vacant", "empty", "free", "available", "how many",
-            "number of", "status", "capacity", "occupied", "utilization",
-        ]
-        if any(s in query_lower for s in icu_subject_words) and \
-           any(q in query_lower for q in icu_qualifier_words):
-            return "icu"
-
-        # Beds without explicit ICU qualifier could still be ICU
-        if "bed" in query_lower and any(q in query_lower for q in icu_qualifier_words):
-            return "icu"
-
-        # ── HR patterns (before generic 'how many') ────────────────────────────
-        hr_create_patterns = [
-            ("create", "doctor"), ("create", "nurse"), ("create", "staff"),
-            ("add", "doctor"), ("add", "nurse"), ("add", "staff"),
-            ("hire", "doctor"), ("hire", "nurse"), ("hire", "staff"),
-            ("onboard", "doctor"), ("onboard", "nurse"), ("onboard", "staff"),
-            ("register", "doctor"), ("register", "nurse"), ("register", "staff"),
-        ]
-        for word1, word2 in hr_create_patterns:
-            if word1 in query_lower and word2 in query_lower:
-                return "hr"
-
-        if any(s in query_lower for s in ["nurse", "doctor", "staff"]) and \
-           any(q in query_lower for q in ["how many", "available", "number of", "count"]):
-            return "hr"
-
-        # ── Finance patterns ──────────────────────────────────────────────────
-        finance_patterns = ["billing", "budget", "insurance claim", "financial report",
-                             "cost analysis", "invoice", "expenditure"]
-        if any(p in query_lower for p in finance_patterns):
-            return "finance"
-
-        # ── ICU bare keyword fallback ─────────────────────────────────────────
-        icu_bare_keywords = [
-            "icu bed", "icu status", "icu overview",
-            "ventilator status", "intensive care unit",
-        ]
-        if any(kw in query_lower for kw in icu_bare_keywords):
-            return "icu"
-
-        # ── DB patterns ───────────────────────────────────────────────────────
-        db_patterns = [
-            "create agent", "new agent", "spawn agent",
-            "create db", "new database",
-        ]
-        if any(p in query_lower for p in db_patterns):
-            return "db"
-
-        # ── Fallback to generic query agent for lab/radiology cross-dept data ─
-        generic_query_patterns = [
-            "lab results", "critical results", "radiology", "scan status",
-            "find patient",
-        ]
-        if any(p in query_lower for p in generic_query_patterns):
-            return "query"
-
-        return None
+    def _is_followup_query(self, message: str, conversation_history: list[dict]) -> bool:
+        """Check if this message is a follow-up to a previous query."""
+        if not conversation_history:
+            return False
+        
+        q = message.lower().strip()
+        
+        # Very short responses are likely follow-ups
+        if len(q.split()) <= 3:
+            followup_words = ["yes", "yeah", "yep", "sure", "ok", "okay", "no", "nope"]
+            if any(q.startswith(w) for w in followup_words):
+                return True
+        
+        return False
 
     async def _dispatch_direct(
-        self, department: str, query: str, user: TokenPayload, greeting: Optional[str]
+        self, department: str, query: str, user: TokenPayload, greeting: Optional[str], conversation_history: Optional[list[dict]] = None
     ) -> dict:
         """
         Dispatch directly to an agent without LLM classification.
@@ -630,7 +530,6 @@ class ClinicalOrchestrator:
         """
         # RBAC check using Access Control Engine
         access_check = self._check_access(user, department, query)
-
         
         if not access_check["granted"]:
             # Log access denial
@@ -663,14 +562,22 @@ class ClinicalOrchestrator:
         task_payload = {
             "action": query,
             "priority": "medium",
-            "context": {},
+            "context": {
+                "conversation_history": conversation_history,  # Pass conversation context
+            },
             "user_role": user.role.value,
             "user_id": user.sub,
             "user_department": user.department.value,
             "requires_escalation": False,
         }
 
-        agent_result = dispatch(department, task_payload)
+        # Run dispatch in executor to prevent event loop deadlocks
+        # (QueryAgent's MCP path creates a new event loop in a thread)
+        import asyncio as _aio
+        loop = _aio.get_event_loop()
+        agent_result = await loop.run_in_executor(
+            None, lambda: dispatch(department, task_payload)
+        )
 
         # Check for conversation status
         if isinstance(agent_result, dict) and agent_result.get("status") == "conversation":
@@ -682,19 +589,36 @@ class ClinicalOrchestrator:
                 "department": department,
                 "agent_result": agent_result,
             }
+            try:
+                from app.services.wizard_fields import get_wizard_fields
+                wizard_def = get_wizard_fields(department)
+                if wizard_def:
+                    result["wizard_fields"] = wizard_def
+            except Exception:
+                pass
             if greeting:
                 result["greeting"] = greeting
             return result
 
-        # Standard response
+        # Standard response — bubble up agent message/status for direct access
         result = {
-            "path": "early_route",
+            "path": agent_result.get("result", {}).get("path") or "early_route" if isinstance(agent_result, dict) else "early_route",
             "model_used": "pattern_match",
             "tier": "direct",
             "complexity_score": 1.0,
             "department_dispatched": department,
             "agent_result": agent_result,
         }
+        # Bubble up key fields so frontend doesn't have to dig into agent_result
+        if isinstance(agent_result, dict):
+            if agent_result.get("message"):
+                result["message"] = agent_result["message"]
+            if agent_result.get("status"):
+                result["status"] = agent_result["status"]
+            # Bubble up the data path (gemini_flash / deepseek_r1)
+            inner_path = agent_result.get("result", {}).get("path")
+            if inner_path:
+                result["path"] = inner_path
         if greeting:
             result["greeting"] = greeting
         return result

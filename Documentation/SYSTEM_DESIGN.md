@@ -21,9 +21,9 @@ A **modular, AI-first hospital operating system** that replaces fragmented, silo
 
 ---
 
-## 3. Dual-Model AI Strategy (Cost Optimization Core)
+## 3. Dual-Tier Query Architecture (Cost & Latency Optimization Core)
 
-This is the central cost-control mechanism. **95%+ of hospital queries are simple** and should never reach an expensive model.
+This is the central optimization mechanism for data queries. **95%+ of hospital queries are simple** and should be resolved with ultra-low latency, while complex reporting requires high-reasoning models.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -32,50 +32,43 @@ This is the central cost-control mechanism. **95%+ of hospital queries are simpl
                        │
                        ▼
          ┌─────────────────────────┐
-         │   LIGHTWEIGHT ROUTER    │  ← Low-cost, fast model
-         │   (GPT-4o-mini / Gemini │    (e.g., Gemini Flash 2.0,
-         │    Flash / Llama-3-8B)  │     GPT-4o-mini, Mistral 7B)
+         │       Query Agent       │
          └──────────┬──────────────┘
                     │
          ┌──────────┴──────────────────────────────────┐
          │                                             │
          ▼                                             ▼
   ┌─────────────┐                           ┌──────────────────────┐
-  │  SIMPLE PATH│                           │  COMPLEX PATH        │
-  │  (80-90%)   │                           │  (10-20%)            │
+  │   TIER 1    │                           │       TIER 2         │
+  │ (Fast MCP)  │                           │  (SQL Fallback)      │
   │             │                           │                      │
-  │ - Status Q  │                           │ - Diagnosis support  │
-  │ - Scheduling│                           │ - Multi-dept coord   │
-  │ - Lookups   │                           │ - Risk assessment    │
-  │ - Alerts    │                           │ - Policy exceptions  │
-  │             │                           │ - Anomaly analysis   │
+  │ - Status Q  │                           │ - Complex joins      │
+  │ - Metrics   │                           │ - Multi-dept coord   │
+  │ - Lookups   │                           │ - Analytical reports │
   └──────┬──────┘                           └──────────┬───────────┘
          │                                             │
          ▼                                             ▼
   ┌─────────────┐                           ┌──────────────────────┐
-  │  Rule Engine│                           │  HIGH REASONING LLM  │
-  │  + Cached   │                           │  (GPT-o1, Claude     │
-  │  KPI Store  │                           │   Opus, Gemini Ultra)│
+  │Supabase Edge│                           │   DeepSeek-R1 LLM    │
+  │  Function   │                           │  + Supabase SDK      │
   └─────────────┘                           └──────────────────────┘
 ```
 
-### Model Tier Mapping
+### Architectural Tiers
 
-| Tier | Model Examples | Use Cases | Estimated Cost Ratio |
+| Tier | Engine/Model | Use Cases | Latency Profile |
 |---|---|---|---|
-| **Routing** | Gemini Flash 2.0, GPT-4o-mini | Intent classification, simple Q&A | 1x (baseline) |
-| **Operational** | Claude Sonnet, GPT-4o | Report generation, KPI analysis, scheduling | 5-10x |
-| **Reasoning** | Claude Opus, GPT-o1, Gemini Ultra | Diagnosis support, complex multi-agent coordination, anomaly detection | 50-100x |
-| **Local/Edge** | Llama 3.1 8B, Mistral 7B (self-hosted) | PHI-sensitive on-prem operations, offline fallback | ~0x (compute only) |
+| **Tier 1 (MCP)** | Supabase Edge Function via MCP | Immediate metric lookups, simple table filters | Ultra-fast (< 500ms) |
+| **Tier 2 (Fallback)** | DeepSeek-R1 / Gemini Flash | Complex SQL generation, multi-table joins | Slower (2-10s) |
+| **Formatting** | Gemini Flash Lite | Deterministic JSON formatting of final results | Extremely fast |
 
-### AI Cost Optimization Tactics
+### Optimization Tactics
 
-1. **Semantic Cache** — Redis stores embeddings of past queries; similar queries hit the cache (no LLM call)
-2. **Token Budget Enforcement** — System prompts are compressed per tier; routing model gets ~200 tokens max
-3. **Streaming Aggregation** — Progressive rendering so long-running reasoning doesn't block the UI
-4. **Batch Scheduling** — Non-urgent tasks (reports, summaries) are batched and sent to cheaper models at off-peak hours
-5. **Pre-computed KPIs** — Most dashboards never call an LLM; data is pre-aggregated by the KPI Engine
-6. **Model Fallback Chain** — If Reasoning model is over budget/timeout, falls back to Operational tier with a disclaimer
+1. **Schema Introspection** — The system actively pulls table definitions, enums, and nullability to provide precise context to the LLM, reducing hallucinations.
+2. **Zero-Trust RBAC Enforcement** — Access rules are enforced at the agent level (`_get_accessible_tables`); the LLM never sees tables the user is not authorized to query.
+3. **Double-LLM Avoidance** — If an MCP execution fails, the SQL query generated during Tier 1 is reused in Tier 2 to prevent redundant reasoning overhead.
+4. **Result Grounding** — Result arrays and `COUNT(*)` boolean derivatives are structurally validated before being returned to the user.
+5. **Thread-Safe Dispatch** — Agents operate within a synchronous FASTAPI thread pool using `run_in_executor` to decouple from the async I/O loop.
 
 ---
 
@@ -113,13 +106,12 @@ This is the central cost-control mechanism. **95%+ of hospital queries are simpl
 ║                    DEPARTMENTAL AGENT LAYER (Modules)                     ║
 ║                                                                           ║
 ║  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────┐  ║
-║  │  ICU     │ │ Surgery  │ │  Admin   │ │ Pharmacy │ │  Radiology   │  ║
-║  │  Agent   │ │  Agent   │ │  Agent   │ │  Agent   │ │  Agent       │  ║
+║  │ Dynamic  │ │ Dynamic  │ │ Dynamic  │ │ Dynamic  │ │ Dynamic      │  ║
+║  │ Dept     │ │ Dept     │ │ Dept     │ │ Dept     │ │ Dept         │  ║
+║  │ Agent    │ │ Agent    │ │ Agent    │ │ Agent    │ │ Agent        │  ║
 ║  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └──────────────┘  ║
-║  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────┐  ║
-║  │  ER      │ │  Lab     │ │  HR/     │ │ Finance  │ │  Compliance  │  ║
-║  │  Agent   │ │  Agent   │ │  Staff   │ │  Agent   │ │  Agent       │  ║
-║  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └──────────────┘  ║
+║  All departments (ICU, ER, Pharmacy, etc.) are loaded dynamically from    ║
+║  the database at startup. There are NO hardcoded department agents.       ║
 ╚══════════════════════════════════════════════════════════════════════════╝
                               │
 ╔══════════════════════════════════════════════════════════════════════════╗
@@ -157,6 +149,23 @@ This is the central cost-control mechanism. **95%+ of hospital queries are simpl
 ║  MinIO (DICOM/files)   │  TimescaleDB (metrics) │  Weaviate (vectors)   ║
 ╚══════════════════════════════════════════════════════════════════════════╝
 ```
+
+---
+
+## 4.1 Fully Dynamic Architecture
+
+The system operates on a **100% dynamic architecture** with no hardcoded departments. This ensures true multi-tenancy and simplified maintenance.
+
+### System Agents (Always Present)
+1. **db** - Database agent creation wizard
+2. **config** - System configuration wizard
+3. **query** - Universal data query agent (handles ALL department data with dynamic RBAC)
+4. **hr** - Staff creation wizard (conversational flow)
+
+### Dynamic Department Agents (Loaded from DB)
+- All hospital departments (ICU, ER, Pharmacy, Surgery, Finance, Custom) are loaded from the `departments` table at startup.
+- A single `DynamicDeptAgent` class handles department-specific logic for any department.
+- The `QueryAgent` routes and handles all data queries seamlessly, using schema introspection and database-driven RBAC to ensure users only see data they are authorized to access.
 
 ---
 

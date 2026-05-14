@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useTheme } from "next-themes";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
 import { useUIStore } from "@/store/ui-store";
+import { useSetupStore } from "@/store/setup-store";
 import { ROLE_LABELS, DEPARTMENT_LABELS } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,10 +13,9 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
-import { Bell, Moon, Sun, Menu, LogOut, User, Bot, KeyRound } from "lucide-react";
+import { Bell, Moon, Sun, Menu, LogOut, User, Bot, HeartPulse } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { MobileNav } from "./mobile-nav";
-import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 
 export function AppHeader() {
   const { theme, setTheme } = useTheme();
@@ -25,7 +24,7 @@ export function AppHeader() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const { setMobileNavOpen } = useUIStore();
-  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const hospitalName = useSetupStore((s) => s.hospitalName);
 
   const handleLogout = () => {
     logout();
@@ -63,6 +62,12 @@ export function AppHeader() {
       {/* Page title + breadcrumb */}
       <div className="flex-1 flex items-center gap-3">
         <h1 className="text-lg font-semibold tracking-tight">{pageTitle}</h1>
+        {hospitalName && (
+          <Badge variant="secondary" className="hidden sm:inline-flex text-[10px] gap-1 font-semibold">
+            <HeartPulse className="h-3 w-3 text-primary" />
+            {hospitalName}
+          </Badge>
+        )}
         <Badge variant="secondary" className="hidden sm:inline-flex text-[10px] gap-1">
           <Bot className="h-3 w-3" /> AI-Powered
         </Badge>
@@ -109,25 +114,12 @@ export function AppHeader() {
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => router.push("/settings/profile")}><User className="mr-2 h-4 w-4" />Profile</DropdownMenuItem>
-            <DropdownMenuItem
-              id="change-password-trigger"
-              onClick={() => setChangePasswordOpen(true)}
-            >
-              <KeyRound className="mr-2 h-4 w-4" />
-              Change Password
-            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive" onClick={handleLogout}>
               <LogOut className="mr-2 h-4 w-4" />Sign Out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-
-        {/* Change Password Modal — rendered outside DropdownMenu to avoid Radix focus conflicts */}
-        <ChangePasswordModal
-          open={changePasswordOpen}
-          onOpenChange={setChangePasswordOpen}
-        />
       </div>
     </header>
   );
