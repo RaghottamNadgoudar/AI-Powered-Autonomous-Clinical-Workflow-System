@@ -120,4 +120,4 @@ To test the system, you can follow this step-by-step verification script. You mu
 When a user submits a prompt, the system routes the message intelligently:
 1.  **Session Passthrough:** If a user is mid-wizard (e.g., creating an encounter), the message bypasses normal routing and goes straight to the active `EncounterAgent`.
 2.  **Early Pattern Routing:** For specific actions (e.g., `"add charge"`), regex patterns ensure the message hits the `BillingAgent` before the LLM attempts generic classification.
-3.  **LLM Classification:** For complex questions, the `DeepSeek-R1` high-reasoning model breaks down the request and determines the target department dynamically.
+3.  **Dual-Tier Query Resolution:** For complex data questions, the `QueryAgent` takes over. It first attempts to resolve the query via **Tier 1 (Supabase MCP)** for ultra-fast, secure execution. If the query requires complex reasoning (e.g., multi-table joins), it automatically falls back to **Tier 2 (DeepSeek-R1 SQL generation)** to fulfill the request. All data access during this phase is strictly filtered by the user's RBAC scope.
