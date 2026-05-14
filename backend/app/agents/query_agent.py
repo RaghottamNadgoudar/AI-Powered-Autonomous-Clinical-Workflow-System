@@ -35,55 +35,145 @@ FORBIDDEN_SQL_KEYWORDS = [
 ]
 
 ROLE_DEPT_ACCESS: dict[str, str | list[str]] = {
-    HospitalRole.BOARD.value:        "all",
-    HospitalRole.CMO.value:          "all",
-    HospitalRole.DEPT_HEAD.value:    "own",
-    HospitalRole.DOCTOR.value:       "clinical",
-    HospitalRole.NURSE.value:        "clinical",
-    HospitalRole.ADMIN.value:        "admin",
-    HospitalRole.RECEPTIONIST.value: "clinical",
+    HospitalRole.BOARD.value:          "all",
+    HospitalRole.CMO.value:            "all",
+    HospitalRole.DEPT_HEAD.value:      "own",
+    HospitalRole.DOCTOR.value:         "clinical",
+    HospitalRole.NURSE.value:          "clinical",
+    HospitalRole.ADMIN.value:          "admin",
+    HospitalRole.RECEPTIONIST.value:   "clinical",
+    HospitalRole.BILLING_STAFF.value:  "billing",
+    HospitalRole.BILLING_ADMIN.value:  "billing",
+    HospitalRole.BILLING_READONLY.value: "billing",
 }
 
 # ── Persistent last-known-good department cache ───────────────────────────────
-# On Supabase transient errors (EAGAIN, DNS blip), we return the last successful
-# fetch instead of hardcoded strings or empty lists.
-_DEPT_CACHE: dict = {"clinical": [], "admin": [], "all": [], "expires": 0.0}
+# Stores dept slugs grouped by their department_type from the DB.
+# On Supabase transient errors, we return the last successful fetch.
+_DEPT_CACHE: dict = {
+    "clinical": [],   # type = "clinical" (ICU, ER, Gynaecology, Cardiology...)
+    "admin":    [],   # type = "admin"    (HR, Administration, Compliance...)
+    "billing":  [],   # type = "billing"  (Billing, Finance, Revenue...)
+    "system":   [],   # type = "system"   (General, Config, Query...)
+    "all":      [],   # all active slugs
+    "expires":  0.0,
+}
 _DEPT_CACHE_TTL = 120.0   # refresh every 2 min when Supabase is healthy
 
 def _refresh_dept_cache_if_needed() -> None:
-    """Refresh department slug lists from Supabase if TTL expired."""
+    """
+    Refresh department slug lists from Supabase.
+
+    Two-tier strategy:
+      Tier 1 — Try to select slug + department_type column (post-migration).
+               This is the authoritative path once the column exists.
+      Tier 2 — If Tier 1 fails (column doesn't exist yet, pre-migration),
+               fall back to slug-only query and classify with
+               _classify_dept_by_slug(). This keeps the system working
+               correctly before the SQL migration is applied.
+
+    If both DB calls fail entirely, keep the stale cache (last known good).
+    """
     import time
     if time.time() < _DEPT_CACHE["expires"]:
         return
     try:
         from app.services.supabase_client import get_supabase
+        from app.core.auth.rbac import DepartmentType, _classify_dept_by_slug
         sb = get_supabase()
-        rows = sb.table("departments").select("slug").eq("is_active", True).execute().data or []
-        admin_kw = {"admin", "finance", "billing", "hr", "compliance"}
-        all_slugs     = [r["slug"] for r in rows if r.get("slug")]
-        clinical_slugs = [s for s in all_slugs if not any(kw in s.lower() for kw in admin_kw)]
-        admin_slugs    = [s for s in all_slugs if any(kw in s.lower() for kw in admin_kw)]
+
+        # ── Tier 1: query with department_type column ─────────────────────────
+        rows = []
+        try:
+            rows = (
+                sb.table("departments")
+                .select("slug, department_type")
+                .eq("is_active", True)
+                .execute()
+                .data or []
+            )
+            logger.debug("[QueryAgent] Dept cache: using department_type column")
+        except Exception as col_err:
+            # Column doesn't exist yet — migration not run — fall to Tier 2
+            logger.info(
+                "[QueryAgent] department_type column missing (%s) — "
+                "falling back to slug-only query with keyword classification",
+                col_err,
+            )
+            # ── Tier 2: slug-only, keyword-based classification ───────────────
+            try:
+                slug_rows = (
+                    sb.table("departments")
+                    .select("slug")
+                    .eq("is_active", True)
+                    .execute()
+                    .data or []
+                )
+                rows = [
+                    {"slug": r["slug"], "department_type": None}
+                    for r in slug_rows if r.get("slug")
+                ]
+            except Exception as slug_err:
+                logger.warning(
+                    "[QueryAgent] Slug-only dept query also failed: %s", slug_err
+                )
+                # Keep stale cache and retry soon
+                _DEPT_CACHE["expires"] = time.time() + 15.0
+                return
+
+        # ── Classify each row ─────────────────────────────────────────────────
+        clinical, admin, billing, system, all_slugs = [], [], [], [], []
+        for r in rows:
+            slug = (r.get("slug") or "").strip()
+            if not slug:
+                continue
+            # Use DB value if present; fall back to keyword classification
+            dept_type = (r.get("department_type") or _classify_dept_by_slug(slug)).lower()
+            all_slugs.append(slug)
+            if dept_type == DepartmentType.CLINICAL.value:
+                clinical.append(slug)
+            elif dept_type == DepartmentType.ADMIN.value:
+                admin.append(slug)
+            elif dept_type == DepartmentType.BILLING.value:
+                billing.append(slug)
+            else:  # system / unknown
+                system.append(slug)
+
+        _DEPT_CACHE["clinical"] = clinical
+        _DEPT_CACHE["admin"]    = admin
+        _DEPT_CACHE["billing"]  = billing
+        _DEPT_CACHE["system"]   = system
         _DEPT_CACHE["all"]      = all_slugs
-        _DEPT_CACHE["clinical"] = clinical_slugs
-        _DEPT_CACHE["admin"]    = admin_slugs
         _DEPT_CACHE["expires"]  = time.time() + _DEPT_CACHE_TTL
-        logger.info(f"[QueryAgent] Dept cache refreshed: {len(all_slugs)} depts, {len(clinical_slugs)} clinical")
+        logger.info(
+            "[QueryAgent] Dept cache refreshed: %d total (%d clinical, %d admin, %d billing)",
+            len(all_slugs), len(clinical), len(admin), len(billing),
+        )
     except Exception as e:
         # Keep stale cache — do NOT overwrite with empty/hardcoded values
-        logger.warning(f"[QueryAgent] Could not refresh dept cache (using last known good): {e}")
+        logger.warning("[QueryAgent] Could not refresh dept cache (using last known good): %s", e)
         _DEPT_CACHE["expires"] = time.time() + 15.0  # retry in 15s
 
 def _get_clinical_departments() -> list[str]:
+    """Return slugs of type 'clinical' from the DB (any patient-care dept)."""
     _refresh_dept_cache_if_needed()
     return _DEPT_CACHE["clinical"]
 
 def _get_admin_departments() -> list[str]:
+    """Return slugs of type 'admin' from the DB (HR, Admin, Compliance...)."""
     _refresh_dept_cache_if_needed()
     return _DEPT_CACHE["admin"]
 
+def _get_billing_departments() -> list[str]:
+    """Return slugs of type 'billing' from the DB (Billing, Finance...)."""
+    _refresh_dept_cache_if_needed()
+    return _DEPT_CACHE["billing"]
+
 def _get_all_department_slugs() -> list[str]:
+    """Return all active dept slugs."""
     _refresh_dept_cache_if_needed()
     return _DEPT_CACHE["all"]
+
 
 
 # ── Persistent table cache ────────────────────────────────────────────────────
@@ -157,6 +247,112 @@ def validate_sql(sql: str) -> tuple[bool, str]:
 
 
 
+# ── RBAC Graceful Denial Message Generator ───────────────────────────────────
+
+_RBAC_ROLE_LABELS = {
+    "doctor":           "Doctor",
+    "nurse":            "Nurse",
+    "billing_staff":    "Billing Coordinator",
+    "billing_admin":    "Billing Manager",
+    "billing_readonly": "Billing Auditor",
+    "admin":            "Administrator",
+    "receptionist":     "Receptionist",
+    "dept_head":        "Department Head",
+    "cmo":              "Chief Medical Officer",
+    "board":            "Board Member",
+}
+
+_RBAC_DENIAL_PROMPTS = {
+    "no_tables": (
+        "You are a HIPAA-compliant clinical AI assistant. A hospital staff member was denied "
+        "access because their role gives no read access to any database tables. "
+        "Generate a short, professional, empathetic message (2-3 sentences) that: "
+        "1) Acknowledges their request. "
+        "2) Explains clearly that their role does not include data access. "
+        "3) Tells them to contact IT or system administrator. "
+        "Do NOT say 'I was unable'. Do NOT use technical jargon. Be warm and professional. "
+        "Role: {role_label}. Department: {dept}. Their question: \"{query}\""
+    ),
+    "query_failed": (
+        "You are a HIPAA-compliant clinical AI assistant. A hospital staff member asked a "
+        "question that could not be answered. This may be because: the data does not exist, "
+        "the query is outside their permitted data scope, or the question was unclear. "
+        "Generate a short, helpful message (2-3 sentences) that: "
+        "1) Acknowledges their specific question. "
+        "2) Suggests a more specific rephrasing or an alternative approach. "
+        "3) If the question seems to be about data outside their role's scope, "
+        "   gently explain their access is limited to {scope_label} data. "
+        "Do NOT say 'I was unable to answer'. Do NOT use technical jargon. "
+        "Role: {role_label}. Department: {dept}. Their question: \"{query}\""
+    ),
+}
+
+_ROLE_SCOPE_LABELS = {
+    "all":      "all hospital",
+    "own":      "your own department's",
+    "clinical": "clinical patient care",
+    "billing":  "billing and financial",
+    "admin":    "administrative (non-clinical)",
+}
+
+
+def _generate_rbac_denial_message(
+    query: str,
+    user_role: str,
+    user_dept: str,
+    reason: str = "query_failed",
+) -> str:
+    """
+    Use Gemini Flash to generate a context-aware, empathetic RBAC denial message.
+    Falls back to a clear static message if the LLM call fails.
+    """
+    from app.core.auth.rbac import HospitalRole  # noqa: ensure rbac is loaded
+    role_label  = _RBAC_ROLE_LABELS.get(user_role, user_role.replace("_", " ").title())
+    scope_tier  = ROLE_DEPT_ACCESS.get(user_role, "limited")
+    scope_label = _ROLE_SCOPE_LABELS.get(str(scope_tier), "your department's")
+
+    prompt_template = _RBAC_DENIAL_PROMPTS.get(reason, _RBAC_DENIAL_PROMPTS["query_failed"])
+    prompt = prompt_template.format(
+        role_label=role_label,
+        dept=user_dept,
+        query=query[:300],
+        scope_label=scope_label,
+    )
+
+    try:
+        import google.generativeai as genai
+        from app.config import settings
+        genai.configure(api_key=settings.google_api_key)
+        model = genai.GenerativeModel("gemini-2.0-flash-lite")
+        response = model.generate_content(
+            prompt,
+            generation_config=genai.types.GenerationConfig(
+                temperature=0.4,
+                max_output_tokens=150,
+            ),
+        )
+        msg = response.text.strip()
+        if msg:
+            logger.info("[QueryAgent] RBAC denial message generated via Gemini")
+            return msg
+    except Exception as e:
+        logger.debug("[QueryAgent] Gemini denial message failed (%s), using static fallback", e)
+
+    # Static fallback — clear and role-specific
+    if reason == "no_tables":
+        return (
+            f"As a {role_label} in the {user_dept.upper()} department, your account does not "
+            f"currently have read access to any data tables. Please contact your system "
+            f"administrator or IT support to verify your access permissions."
+        )
+    return (
+        f"As a {role_label}, your data access is limited to {scope_label} data. "
+        f"The information you requested may be outside your permitted scope, or the question "
+        f"may need to be rephrased. Try asking for a specific patient ID, date range, or "
+        f"department name for better results."
+    )
+
+
 class QueryAgent(BaseAgent):
 
     """
@@ -210,8 +406,7 @@ class QueryAgent(BaseAgent):
 
         if not accessible_tables:
             return self._error(
-                f"Your role ({user_role}) in department ({user_dept}) does not have read "
-                "access to any data tables. Contact your system administrator.",
+                _generate_rbac_denial_message(nl_query, user_role, user_dept, reason="no_tables"),
                 {"your_role": user_role, "your_department": user_dept},
             )
 
@@ -249,7 +444,7 @@ class QueryAgent(BaseAgent):
                 return result
 
         return self._error(
-            "I was unable to answer that question. Please try rephrasing it.",
+            _generate_rbac_denial_message(nl_query, user_role, user_dept, reason="query_failed"),
             {"query": nl_query, "accessible_tables": table_names},
         )
 
@@ -318,6 +513,55 @@ class QueryAgent(BaseAgent):
             else:
                 corrected.append(tok)
         return " ".join(corrected)
+
+    def _simplify_union_sql(
+        self,
+        sql: str,
+        table_names: list[str],
+        schema: Optional[dict],
+    ) -> Optional[str]:
+        """
+        Fix a UNION SQL that has mismatched column counts (Postgres error 42601).
+
+        Strategy: Extract only the FIRST SELECT subquery from the UNION chain.
+        This is safe because:
+          - The LLM usually generates UNION to combine results from multiple tables
+          - The first SELECT branch typically contains the most relevant table
+          - We verify the extracted query still references allowed tables
+
+        Returns a simplified single-SELECT query, or None if extraction fails.
+        """
+        import re
+
+        sql_upper = sql.upper()
+        if "UNION" not in sql_upper:
+            return None
+
+        # Split on UNION / UNION ALL — keep only the first branch
+        union_pattern = re.compile(r'\bUNION\s+ALL\b|\bUNION\b', re.IGNORECASE)
+        parts = union_pattern.split(sql)
+        if len(parts) < 2:
+            return None
+
+        first_branch = parts[0].strip().rstrip(";").strip()
+        if not first_branch.upper().startswith("SELECT"):
+            return None
+
+        # Ensure the simplified query still references only allowed tables
+        referenced = self._extract_table_names_from_sql(first_branch)
+        unauthorized = [t for t in referenced if t not in table_names]
+        if unauthorized:
+            logger.warning(
+                "[QueryAgent] UNION simplified query references unauthorized tables: %s",
+                unauthorized,
+            )
+            return None
+
+        logger.info(
+            "[QueryAgent] UNION simplified: %d branches → 1 (kept: %s)",
+            len(parts), first_branch[:80],
+        )
+        return first_branch + ";"
 
     def _try_mcp_query(
         self,
@@ -439,7 +683,7 @@ class QueryAgent(BaseAgent):
             logger.warning("Unauthorized tables in SQL: %s", unauthorized)
             return None
 
-        # Execute with one schema-based column correction retry
+        # Execute with one schema-based column correction retry + UNION fix retry
         results, row_count = None, 0
         for attempt in range(2):
             try:
@@ -454,12 +698,25 @@ class QueryAgent(BaseAgent):
                 else:
                     error_str = str(e)
                 logger.warning("SQL execution failed attempt %d (%s): %s", attempt + 1, path, error_str)
-                if attempt == 0 and schema:
-                    fixed = self._auto_correct_sql_columns(sql, error_str, table_names, schema)
-                    if fixed and fixed != sql:
-                        sql = fixed
-                        logger.info("[QueryAgent] Tier2 retrying with corrected SQL")
-                        continue
+
+                if attempt == 0:
+                    # Fix 1: UNION column-count mismatch — strip UNION and retry
+                    # with single-table query instead of a full schema re-gen call
+                    if "each UNION query must have the same number of columns" in error_str:
+                        logger.info("[QueryAgent] UNION column mismatch — simplifying to single-table query")
+                        fixed = self._simplify_union_sql(sql, table_names, schema)
+                        if fixed and fixed != sql:
+                            sql = fixed
+                            continue
+
+                    # Fix 2: Column-not-found — auto-correct from live schema
+                    if schema:
+                        fixed = self._auto_correct_sql_columns(sql, error_str, table_names, schema)
+                        if fixed and fixed != sql:
+                            sql = fixed
+                            logger.info("[QueryAgent] Tier2 retrying with corrected SQL")
+                            continue
+
                 return None
         else:
             return None
@@ -485,7 +742,19 @@ class QueryAgent(BaseAgent):
     def _get_accessible_tables(self, user_role: str, user_dept: str) -> list[dict]:
         """
         Returns the list of {table_name, department_slug} rows this role may query.
-        This IS the RBAC gate. No keyword matching anywhere.
+        This IS the RBAC gate for the QueryAgent — the single point where
+        table-level access is decided per role.
+
+        Access tiers:
+          - "all"      → Board, CMO — all tables in the system
+          - "own"      → Dept Head  — only tables in their own department
+          - "clinical"  → Doctor, Nurse, Receptionist — clinical dept tables ONLY
+                         (excludes billing, finance, hr, admin, compliance)
+          - "billing"   → Billing Staff/Admin/Readonly — billing + encounter tables
+                         (they need encounter context for claims, but NO clinical
+                          patient data like vitals, prescriptions, or diagnoses)
+          - "admin"     → Admin — admin + billing + finance + hr tables
+          - list[str]   → Custom roles — explicit department slugs
         """
         all_tables  = _get_all_tables_cached()
         access_rule = ROLE_DEPT_ACCESS.get(user_role, [])
@@ -497,12 +766,20 @@ class QueryAgent(BaseAgent):
         if access_rule == "clinical":
             clinical_slugs = set(_get_clinical_departments())
             return [t for t in all_tables if t["department_slug"] in clinical_slugs]
+        if access_rule == "billing":
+            # Billing roles see billing-type tables (from DB) + virtual
+            # encounter/admission slugs needed for claims context.
+            # NO clinical patient data — type-driven, not slug-driven.
+            billing_slugs = set(_get_billing_departments())
+            system_needed = {"encounter", "admission"}   # virtual routing slugs
+            allowed = billing_slugs | system_needed
+            return [t for t in all_tables if t["department_slug"] in allowed]
         if access_rule == "admin":
-            admin_slugs    = set(_get_admin_departments())
+            # Admin sees all non-clinical tables (admin + billing + system).
+            # Driven by DB type — any new admin/billing dept is picked up automatically.
             clinical_slugs = set(_get_clinical_departments())
             return [t for t in all_tables
-                    if t["department_slug"] in admin_slugs
-                    or t["department_slug"] not in clinical_slugs]
+                    if t["department_slug"] not in clinical_slugs]
         # Custom role: list of allowed department slugs
         if isinstance(access_rule, list):
             return [t for t in all_tables if t["department_slug"] in access_rule]
