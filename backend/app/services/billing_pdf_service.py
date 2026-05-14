@@ -29,6 +29,22 @@ def _safe_float(val, default=0.0) -> float:
         return default
 
 
+def _pdf_bytes(pdf: FPDF) -> bytes:
+    """
+    Return the PDF content as clean bytes, compatible with fpdf 1.7.x and fpdf2.
+
+    fpdf 1.7.2 bug: pdf.output() with no args defaults to dest='I' (inline),
+    which calls print(self.buffer) — dumping raw PDF to stdout — and may return
+    an unreliable value.  Using dest='S' suppresses the stdout dump and returns
+    the PDF as a latin-1 str.  fpdf2 returns bytearray from output(dest='S').
+    """
+    raw = pdf.output(dest="S")
+    if isinstance(raw, (bytes, bytearray)):
+        return bytes(raw)
+    # fpdf 1.7.x returns a latin-1 str
+    return raw.encode("latin-1")
+
+
 class BillingPdfService:
     """Generate billing-related PDF documents."""
 
@@ -120,7 +136,7 @@ class BillingPdfService:
         pdf.set_text_color(128, 128, 128)
         pdf.cell(0, 5, "This is a computer-generated statement. Please contact billing for questions.", 0, ln=True, align="C")
 
-        return pdf.output()
+        return _pdf_bytes(pdf)
 
     # ── EOB / Remittance Advice ──────────────────────────────────────────────
 
@@ -228,7 +244,7 @@ class BillingPdfService:
         pdf.set_text_color(128, 128, 128)
         pdf.cell(0, 5, "This is not a bill. It is an explanation of how your benefits were applied.", 0, ln=True, align="C")
 
-        return pdf.output()
+        return _pdf_bytes(pdf)
 
     # ── CMS-1500 Professional Claim ──────────────────────────────────────────
 
@@ -324,7 +340,7 @@ class BillingPdfService:
         pdf.cell(0, 6, f"33. PROVIDER NPI: {_sanitize(claim.get('provider_npi', 'N/A'))}", ln=True)
         pdf.cell(0, 6, f"    Auth #: {_sanitize(claim.get('auth_number', 'N/A'))}", ln=True)
 
-        return pdf.output()
+        return _pdf_bytes(pdf)
 
     # ── UB-04 Institutional Claim ────────────────────────────────────────────
 
@@ -418,7 +434,310 @@ class BillingPdfService:
             codes_str = " | ".join(f"{chr(65+i)}. {c}" for i, c in enumerate(icd_codes[:8]))
             pdf.cell(0, 5, codes_str, ln=True)
 
-        return pdf.output()
+        return _pdf_bytes(pdf)
+
+    # ── Comprehensive Patient Bill ────────────────────────────────────────────
+
+    def generate_patient_bill(self, patient_id: str) -> bytes:
+        """
+        Generate a comprehensive patient-facing bill PDF.
+
+        Pulls live data from:
+          - patients          (name, DOB, address)
+          - system_config     (hospital name)
+          - insurance_policies (provider, policy number, copay, coverage)
+          - claims            (charge, paid, adjusted, balance, status)
+          - encounter_billing (CPT line items per encounter)
+          - claim_transactions (payment history)
+        """
+        from app.services.supabase_client import get_supabase
+        from app.services.billing_service import BillingService
+        sb = get_supabase()
+        svc = BillingService()
+
+        # ── 1. Patient info ────────────────────────────────────────────────
+        pat_res = sb.table("patients").select(
+            "patient_id, full_name, dob, gender, address, phone"
+        ).eq("patient_id", patient_id).execute()
+        patient = pat_res.data[0] if pat_res.data else {}
+
+        # ── 2. Hospital name from system_config ────────────────────────────
+        cfg_res = sb.table("system_config").select("hospital_name").execute()
+        hospital_name = (
+            (cfg_res.data[0].get("hospital_name") or "").strip()
+            if cfg_res.data else "Hospital Billing Department"
+        ) or "Hospital Billing Department"
+
+        # ── 3. Primary insurance policy ────────────────────────────────────
+        pol_res = (
+            sb.table("insurance_policies")
+            .select("*")
+            .eq("patient_id", patient_id)
+            .eq("is_active", True)
+            .order("type")  # primary first
+            .limit(1)
+            .execute()
+        )
+        policy = pol_res.data[0] if pol_res.data else {}
+
+        # ── 4. All claims for patient ──────────────────────────────────────
+        claims_res = (
+            sb.table("claims")
+            .select("*")
+            .eq("patient_id", patient_id)
+            .order("created_at", desc=True)
+            .execute()
+        )
+        claims = claims_res.data or []
+
+        # ── 5. All line items grouped by encounter ─────────────────────────
+        enc_ids = list({c["encounter_id"] for c in claims if c.get("encounter_id")})
+        line_items_all: dict[str, list] = {}
+        if enc_ids:
+            for eid in enc_ids:
+                items = svc.get_line_items(eid)
+                if items:
+                    line_items_all[eid] = items
+
+        # ── 6. All payment transactions ────────────────────────────────────
+        all_txns: list[dict] = []
+        for c in claims:
+            txns = svc.get_claim_transactions(c["claim_id"])
+            for t in txns:
+                t["_claim_id"] = c["claim_id"]
+            all_txns.extend(txns)
+
+        # ── Totals across all claims ───────────────────────────────────────
+        grand_charge    = sum(_safe_float(c.get("total_charge"))   for c in claims)
+        grand_paid      = sum(_safe_float(c.get("total_paid"))     for c in claims)
+        grand_adjusted  = sum(_safe_float(c.get("total_adjusted")) for c in claims)
+        grand_balance   = grand_charge - grand_paid - grand_adjusted
+
+        # ── Build PDF ─────────────────────────────────────────────────────
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_auto_page_break(auto=True, margin=15)
+
+        # Header bar
+        pdf.set_fill_color(15, 52, 96)
+        pdf.rect(0, 0, 210, 38, "F")
+        pdf.set_text_color(255, 255, 255)
+        pdf.set_font("Helvetica", "B", 17)
+        pdf.set_xy(0, 6)
+        pdf.cell(0, 9, _sanitize(hospital_name), ln=True, align="C")
+        pdf.set_font("Helvetica", "B", 13)
+        pdf.cell(0, 8, "PATIENT BILLING STATEMENT", ln=True, align="C")
+        pdf.set_font("Helvetica", "", 9)
+        pdf.cell(0, 7, _sanitize(
+            f"Generated: {datetime.now().strftime('%B %d, %Y at %I:%M %p')}"
+            f"  |  Patient ID: {patient_id}"
+        ), ln=True, align="C")
+        pdf.ln(8)
+
+        pdf.set_text_color(0, 0, 0)
+
+        # ── Patient Information ────────────────────────────────────────────
+        self._section_header(pdf, "PATIENT INFORMATION")
+        pdf.set_font("Helvetica", "", 10)
+        cols = [
+            ("Name",    patient.get("full_name", "N/A")),
+            ("Date of Birth", patient.get("dob", "N/A")),
+            ("Gender",  patient.get("gender", "N/A")),
+            ("Phone",   patient.get("phone", "N/A")),
+            ("Address", patient.get("address", "N/A")),
+        ]
+        for label, val in cols:
+            pdf.set_font("Helvetica", "B", 10)
+            pdf.cell(45, 6, f"{label}:", 0)
+            pdf.set_font("Helvetica", "", 10)
+            pdf.cell(0, 6, _sanitize(str(val)), 0, ln=True)
+        pdf.ln(4)
+
+        # ── Insurance Information ──────────────────────────────────────────
+        self._section_header(pdf, "INSURANCE INFORMATION")
+        if policy:
+            ins_cols = [
+                ("Provider",      policy.get("provider_name", "N/A")),
+                ("Policy Number", policy.get("policy_number", "N/A")),
+                ("Plan Type",     policy.get("coverage_type", "N/A")),
+                ("Policy Type",   policy.get("type", "primary").title()),
+                ("Copay",         f"${_safe_float(policy.get('copay')):,.2f}"),
+                ("Deductible",    f"${_safe_float(policy.get('deductible')):,.2f}"),
+                ("Coinsurance",   f"{_safe_float(policy.get('coinsurance_pct', 20)):.0f}% patient share"),
+                ("Network",       "In-Network" if policy.get("in_network", True) else "Out-of-Network"),
+                ("Status",        "Active" if policy.get("is_active") else "Inactive"),
+            ]
+            for label, val in ins_cols:
+                pdf.set_font("Helvetica", "B", 10)
+                pdf.cell(45, 6, f"{label}:", 0)
+                pdf.set_font("Helvetica", "", 10)
+                pdf.cell(0, 6, _sanitize(str(val)), 0, ln=True)
+        else:
+            pdf.set_font("Helvetica", "I", 10)
+            pdf.cell(0, 6, "No active insurance policy on file. Self-pay applies.", ln=True)
+        pdf.ln(4)
+
+        # ── Services Provided (line items) ─────────────────────────────────
+        self._section_header(pdf, "SERVICES PROVIDED")
+        if line_items_all:
+            pdf.set_font("Helvetica", "B", 8)
+            pdf.set_fill_color(230, 236, 248)
+            pdf.cell(28, 6, "CPT Code",   1, 0, "C", True)
+            pdf.cell(15, 6, "Units",      1, 0, "C", True)
+            pdf.cell(75, 6, "Description",1, 0, "C", True)
+            pdf.cell(30, 6, "Unit Fee",   1, 0, "C", True)
+            pdf.cell(32, 6, "Total",      1, 0, "C", True)
+            pdf.ln()
+            pdf.set_font("Helvetica", "", 8)
+            for eid, items in line_items_all.items():
+                for item in items:
+                    fee   = _safe_float(item.get("fee"))
+                    units = int(item.get("units", 1) or 1)
+                    pdf.cell(28, 5, _sanitize(item.get("code", "")),       1, 0, "C")
+                    pdf.cell(15, 5, str(units),                            1, 0, "C")
+                    pdf.cell(75, 5, _sanitize(item.get("code_text", "")[:40]), 1, 0, "L")
+                    pdf.cell(30, 5, f"${fee:,.2f}",                        1, 0, "R")
+                    pdf.cell(32, 5, f"${fee * units:,.2f}",                1, 0, "R")
+                    pdf.ln()
+        else:
+            pdf.set_font("Helvetica", "I", 10)
+            pdf.cell(0, 6, "No service line items found.", ln=True)
+        pdf.ln(4)
+
+        # ── Claim Summary ──────────────────────────────────────────────────
+        self._section_header(pdf, "CLAIM SUMMARY")
+        if claims:
+            pdf.set_font("Helvetica", "B", 8)
+            pdf.set_fill_color(230, 236, 248)
+            pdf.cell(42, 6, "Claim ID",     1, 0, "C", True)
+            pdf.cell(22, 6, "Date",         1, 0, "C", True)
+            pdf.cell(28, 6, "Total Charge", 1, 0, "C", True)
+            pdf.cell(28, 6, "Ins. Paid",    1, 0, "C", True)
+            pdf.cell(28, 6, "Adjusted",     1, 0, "C", True)
+            pdf.cell(28, 6, "Balance",      1, 0, "C", True)
+            pdf.cell(20, 6, "Status",       1, 0, "C", True)
+            pdf.ln()
+            pdf.set_font("Helvetica", "", 8)
+            for c in claims:
+                charge   = _safe_float(c.get("total_charge"))
+                paid     = _safe_float(c.get("total_paid"))
+                adjusted = _safe_float(c.get("total_adjusted"))
+                balance  = charge - paid - adjusted
+                status   = c.get("status", "").upper()
+                dos      = str(c.get("date_of_service") or c.get("created_at", ""))[:10]
+                pdf.cell(42, 5, _sanitize(c["claim_id"]),  1, 0, "C")
+                pdf.cell(22, 5, dos,                        1, 0, "C")
+                pdf.cell(28, 5, f"${charge:,.2f}",          1, 0, "R")
+                pdf.cell(28, 5, f"${paid:,.2f}",            1, 0, "R")
+                pdf.cell(28, 5, f"${adjusted:,.2f}",        1, 0, "R")
+                # Highlight balance > 0 in amber
+                if balance > 0:
+                    pdf.set_text_color(180, 80, 0)
+                pdf.cell(28, 5, f"${max(0, balance):,.2f}", 1, 0, "R")
+                pdf.set_text_color(0, 0, 0)
+                pdf.cell(20, 5, _sanitize(status),          1, 0, "C")
+                pdf.ln()
+        else:
+            pdf.set_font("Helvetica", "I", 10)
+            pdf.cell(0, 6, "No insurance claims on file.", ln=True)
+        pdf.ln(4)
+
+        # ── Payment History ────────────────────────────────────────────────
+        self._section_header(pdf, "PAYMENT HISTORY")
+        if all_txns:
+            pdf.set_font("Helvetica", "B", 8)
+            pdf.set_fill_color(230, 236, 248)
+            pdf.cell(30, 6, "Date",         1, 0, "C", True)
+            pdf.cell(40, 6, "Claim",        1, 0, "C", True)
+            pdf.cell(30, 6, "Type",         1, 0, "C", True)
+            pdf.cell(30, 6, "Payer",        1, 0, "C", True)
+            pdf.cell(30, 6, "Amount",       1, 0, "C", True)
+            pdf.cell(30, 6, "Reason Code",  1, 0, "C", True)
+            pdf.ln()
+            pdf.set_font("Helvetica", "", 8)
+            for t in all_txns:
+                pdf.cell(30, 5, _sanitize(str(t.get("posted_at", ""))[:10]),       1, 0, "C")
+                pdf.cell(40, 5, _sanitize(t.get("_claim_id", "")),                 1, 0, "C")
+                pdf.cell(30, 5, _sanitize(t.get("transaction_type", "").title()),  1, 0, "C")
+                pdf.cell(30, 5, _sanitize(t.get("payer_type", "").title()),        1, 0, "C")
+                pdf.cell(30, 5, f"${_safe_float(t.get('amount')):,.2f}",           1, 0, "R")
+                pdf.cell(30, 5, _sanitize(t.get("reason_code", "") or "-"),        1, 0, "C")
+                pdf.ln()
+        else:
+            pdf.set_font("Helvetica", "I", 10)
+            pdf.cell(0, 6, "No payment transactions recorded yet.", ln=True)
+        pdf.ln(6)
+
+        # ── Financial Summary Box ──────────────────────────────────────────
+        box_x, box_y = 55, pdf.get_y()
+        box_w = 100
+        # ensure we have room; add page if needed handled by auto_page_break
+        pdf.set_draw_color(15, 52, 96)
+        pdf.set_line_width(0.8)
+        pdf.rect(box_x, box_y, box_w, 52, "D")
+        pdf.set_line_width(0.2)
+
+        pdf.set_xy(box_x, box_y + 2)
+        pdf.set_fill_color(15, 52, 96)
+        pdf.set_text_color(255, 255, 255)
+        pdf.set_font("Helvetica", "B", 10)
+        pdf.cell(box_w, 8, "FINANCIAL SUMMARY", 0, ln=True, align="C")
+        pdf.set_text_color(0, 0, 0)
+
+        summary_rows = [
+            ("Total Charges:",    f"${grand_charge:,.2f}"),
+            ("Insurance Paid:",   f"-${grand_paid:,.2f}"),
+            ("Adjustments:",      f"-${grand_adjusted:,.2f}"),
+        ]
+        for label, val in summary_rows:
+            pdf.set_xy(box_x + 4, pdf.get_y())
+            pdf.set_font("Helvetica", "", 10)
+            pdf.cell(60, 7, label, 0)
+            pdf.cell(box_w - 68, 7, val, 0, ln=True, align="R")
+
+        # Divider line
+        y_div = pdf.get_y()
+        pdf.set_draw_color(15, 52, 96)
+        pdf.line(box_x + 4, y_div, box_x + box_w - 4, y_div)
+        pdf.ln(1)
+
+        # Amount due — red if > 0, green if 0
+        amount_due = max(0, grand_balance)
+        pdf.set_xy(box_x + 4, pdf.get_y())
+        pdf.set_font("Helvetica", "B", 12)
+        if amount_due > 0:
+            pdf.set_text_color(180, 30, 30)
+        else:
+            pdf.set_text_color(20, 130, 60)
+        pdf.cell(60, 8, "AMOUNT DUE:", 0)
+        pdf.cell(box_w - 68, 8, f"${amount_due:,.2f}", 0, ln=True, align="R")
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(16)
+
+        # ── Footer ────────────────────────────────────────────────────────
+        pdf.set_font("Helvetica", "I", 8)
+        pdf.set_text_color(120, 120, 120)
+        pdf.cell(0, 5,
+            "This is a computer-generated billing statement. "
+            "For billing questions, contact the Billing Department.",
+            ln=True, align="C"
+        )
+        pdf.cell(0, 5,
+            f"Statement generated by {_sanitize(hospital_name)} Clinical OS",
+            ln=True, align="C"
+        )
+
+        return _pdf_bytes(pdf)
+
+    def _section_header(self, pdf: FPDF, title: str):
+        """Draw a bold section header with an underline rule."""
+        pdf.set_font("Helvetica", "B", 11)
+        pdf.set_text_color(15, 52, 96)
+        pdf.cell(0, 7, title, ln=True)
+        pdf.set_draw_color(15, 52, 96)
+        pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(2)
 
     # ── Helpers ──────────────────────────────────────────────────────────────
 

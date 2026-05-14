@@ -237,9 +237,23 @@ class BillingService:
             "status": "billed",
         }).eq("encounter_id", encounter_id).in_("status", ["pending", "billed"]).execute()
 
+        # Populate insurance vs. patient responsibility split on the claim
+        try:
+            resp = self.calculate_patient_responsibility(encounter_id)
+            self._sb.table("claims").update({
+                "insurance_responsibility": resp.get("insurance_pays", 0),
+                "patient_responsibility":   resp.get("patient_pays", 0),
+            }).eq("claim_id", claim_id).execute()
+        except Exception as resp_err:
+            logger.warning(
+                "[BillingService] Could not compute patient responsibility for claim %s: %s",
+                claim_id, resp_err,
+            )
+
         logger.info("[BillingService] Claim %s submitted for encounter %s ($%.2f)",
                     claim_id, encounter_id, total_charge)
         return res.data[0]
+
 
     def get_claims_for_patient(self, patient_id: str) -> list:
         res = (

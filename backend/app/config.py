@@ -175,6 +175,7 @@ class Settings(BaseSettings):
     gmail_address: str = ""
     gmail_app_password: str = ""
     frontend_url: str = "http://localhost:3000"
+    backend_url: str = "http://localhost:8000"
 
     # LLM Settings
     max_tokens_routing: int = 150    # routing JSON only needs ~80 tokens
