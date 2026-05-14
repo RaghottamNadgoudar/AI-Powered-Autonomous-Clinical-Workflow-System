@@ -80,7 +80,7 @@ class BillingAgent(BaseAgent):
                 {"name": "add_charge",        "description": "Add a procedure charge or line item to an encounter"},
                 {"name": "generate_invoice",  "description": "Generate/create/finalize an invoice for an encounter"},
                 {"name": "submit_claim",      "description": "Submit/file an insurance claim for an encounter"},
-                {"name": "post_payment",      "description": "Post/record a payment received against a claim"},
+                {"name": "post_payment",      "description": "Post/record a payment received against a claim. Extract payer_type as 'patient' if the person/patient is paying, or 'insurance' if the insurer is paying. Extract transaction_type as 'adjustment' if it is an adjustment, otherwise 'payment'."},
                 {"name": "view_claims",       "description": "Show/list/check status of insurance claims"},
                 {"name": "insurance",         "description": "Add or view insurance policy/coverage for a patient"},
                 {"name": "verify_eligibility","description": "Verify/check insurance eligibility for a patient"},
@@ -88,6 +88,7 @@ class BillingAgent(BaseAgent):
                 {"name": "update_claim_status","description": "Update/transition claim status (approve, deny, appeal, close)"},
                 {"name": "record_denial",     "description": "Record a claim denial with a denial reason code"},
                 {"name": "generate_eob",      "description": "Generate EOB/Explanation of Benefits or Remittance Advice for a claim"},
+                {"name": "generate_bill",     "description": "Generate/create a downloadable patient bill or billing statement showing all charges, insurance payments, and remaining balance due"},
             ],
             rbac_rules=[
                 {"intent": "view",              "allowed_roles": list(CAN_VIEW)},
@@ -102,6 +103,7 @@ class BillingAgent(BaseAgent):
                 {"intent": "update_claim_status","allowed_roles": list(CAN_INVOICE)},
                 {"intent": "record_denial",     "allowed_roles": list(CAN_DENIAL)},
                 {"intent": "generate_eob",      "allowed_roles": list(CAN_FORMS)},
+                {"intent": "generate_bill",     "allowed_roles": list(CAN_FORMS)},
             ],
         )
 
@@ -122,6 +124,7 @@ class BillingAgent(BaseAgent):
         if intent == "submit_claim":
             return self._handle_submit_claim(entities, context, user_id)
         if intent == "post_payment":
+            context["action"] = action   # carry raw text for payer detection
             return self._handle_post_payment(entities, context, user_id)
         if intent == "view_claims":
             return self._handle_claims_view(entities, context, user_role)
@@ -137,6 +140,8 @@ class BillingAgent(BaseAgent):
             return self._handle_record_denial(entities, context, user_id)
         if intent == "generate_eob":
             return self._handle_generate_eob(entities, context)
+        if intent == "generate_bill":
+            return self._handle_generate_bill(entities, context, user_id)
 
         return self._success(
             {"hint": "Try: 'show billing for ENC-...', 'verify eligibility for P-...', 'generate invoice', 'submit claim', 'post payment', 'initiate PA'"},
@@ -369,9 +374,29 @@ class BillingAgent(BaseAgent):
         if not clm_id:
             return self._error("Please specify the claim ID (e.g. CLM-20260508-XXXX).")
         amount     = float(entities.get("amount") or context.get("amount", 0))
-        free_text  = (entities.get("free_text") or "").lower()
-        payer_type = "patient" if "patient" in free_text else "insurance"
-        txn_type   = "adjustment" if "adjust" in free_text else "payment"
+
+        # Payer detection: check structured entity first (LLM may extract it),
+        # then fall back to scanning the raw action string and free_text.
+        raw_action = (context.get("action") or "").lower()
+        free_text  = (entities.get("free_text") or context.get("free_text") or "").lower()
+        scan_text  = " ".join([raw_action, free_text])
+
+        explicit_payer = (entities.get("payer_type") or context.get("payer_type") or "").lower()
+        if explicit_payer in ("patient", "insurance"):
+            payer_type = explicit_payer
+        elif "patient" in scan_text:
+            payer_type = "patient"
+        else:
+            payer_type = "insurance"
+
+        # Adjustment detection
+        explicit_txn = (entities.get("transaction_type") or context.get("transaction_type") or "").lower()
+        if explicit_txn in ("adjustment", "payment"):
+            txn_type = explicit_txn
+        elif "adjust" in scan_text:
+            txn_type = "adjustment"
+        else:
+            txn_type = "payment"
 
         try:
             from app.services.billing_service import BillingService
@@ -656,6 +681,96 @@ class BillingAgent(BaseAgent):
             return self._success(eob, msg)
         except (ValueError, RuntimeError) as e:
             return self._error(str(e))
+
+    # ── Generate Patient Bill ─────────────────────────────────────────────────
+
+    def _handle_generate_bill(self, entities: dict, context: dict, user_id: str) -> dict:
+        pid = entities.get("patient_id") or context.get("patient_id")
+        if not pid:
+            return self._error("Please specify a patient ID.\nExample: 'Generate bill for patient P-1004'")
+
+        try:
+            from app.services.supabase_client import get_supabase
+            from app.config import settings
+
+            sb = get_supabase()
+
+            # Validate patient exists
+            pat_res = (
+                sb.table("patients")
+                .select("patient_id, full_name")
+                .eq("patient_id", pid)
+                .execute()
+            )
+            if not pat_res.data:
+                return self._error(f"Patient {pid} not found in the system.")
+            patient_name = pat_res.data[0].get("full_name", pid)
+
+            # Pull claim data for the chat summary
+            claims_res = (
+                sb.table("claims")
+                .select("claim_id, total_charge, total_paid, total_adjusted, balance, status")
+                .eq("patient_id", pid)
+                .execute()
+            )
+            claims = claims_res.data or []
+
+            grand_charge   = sum(float(c.get("total_charge",   0) or 0) for c in claims)
+            grand_paid     = sum(float(c.get("total_paid",     0) or 0) for c in claims)
+            grand_adjusted = sum(float(c.get("total_adjusted", 0) or 0) for c in claims)
+            amount_due     = max(0, grand_charge - grand_paid - grand_adjusted)
+
+            # Full backend URL so the link works when opened from the frontend
+            backend_url  = getattr(settings, "backend_url", "http://localhost:8000")
+            download_url = f"{backend_url}/api/billing/forms/bill/{pid}/pdf"
+
+            # Build per-claim breakdown for chat
+            claim_lines = ""
+            for c in claims[:5]:
+                bal = float(c.get("balance") or (
+                    float(c.get("total_charge", 0) or 0)
+                    - float(c.get("total_paid", 0) or 0)
+                    - float(c.get("total_adjusted", 0) or 0)
+                ))
+                claim_lines += (
+                    f"  • {c.get('claim_id', 'N/A')} | "
+                    f"Status: {c.get('status', 'unknown').upper()} | "
+                    f"Charged: ${float(c.get('total_charge', 0) or 0):,.2f} | "
+                    f"Paid: ${float(c.get('total_paid', 0) or 0):,.2f} | "
+                    f"Balance: ${max(0, bal):,.2f}\n"
+                )
+
+            _sep = "\u2500" * 29
+            msg = (
+                f"\u2705 Bill ready for {patient_name} ({pid})\n\n"
+                f"  Total Charges   : ${grand_charge:,.2f}\n"
+                f"  Insurance Paid  : ${grand_paid:,.2f}\n"
+                f"  Adjustments     : ${grand_adjusted:,.2f}\n"
+                f"  {_sep}\n"
+                f"  AMOUNT DUE      : ${amount_due:,.2f}\n"
+            )
+            if claim_lines:
+                msg += f"\nClaim Breakdown:\n{claim_lines}"
+            msg += f"\n[\U0001f4c4 Download Bill (PDF)]({download_url})"
+
+            return self._success(
+                {
+                    "patient_id":     pid,
+                    "patient_name":   patient_name,
+                    "download_url":   download_url,
+                    "total_charges":  grand_charge,
+                    "insurance_paid": grand_paid,
+                    "amount_due":     amount_due,
+                    "claim_count":    len(claims),
+                },
+                msg,
+            )
+
+        except (ValueError, RuntimeError) as e:
+            return self._error(str(e))
+        except Exception as e:
+            logger.error("[BillingAgent] generate_bill failed for %s: %s", pid, e)
+            return self._error(f"Could not generate bill for patient {pid}: {e}")
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 
