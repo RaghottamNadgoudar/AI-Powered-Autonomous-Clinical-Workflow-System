@@ -109,4 +109,21 @@ export const configService = {
     );
     return data.result?.departments ?? [];
   },
+
+  /** Delete a department during setup (before finalize) */
+  async deleteDepartment(slug: string, token: string): Promise<{ status: string; message: string }> {
+    const { data } = await apiClient.delete(`/config/departments/${slug}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return data;
+  },
+
+  /** Mark board password as changed — call after successful password update */
+  async confirmPasswordChanged(token: string): Promise<void> {
+    await apiClient.post(
+      "/config/board-password-changed",
+      {},
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+  },
 };
