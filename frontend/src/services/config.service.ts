@@ -126,4 +126,14 @@ export const configService = {
       { headers: { Authorization: `Bearer ${token}` } }
     );
   },
+
+  /**
+   * Trigger Phase 0 bootstrap — creates board account + advances to dept_setup.
+   * Called automatically by the Setup Wizard when it detects phase=bootstrap.
+   * Safe to call multiple times (idempotent).
+   */
+  async triggerBootstrap(): Promise<{ phase: string; board_email: string; board_password: string }> {
+    const { data } = await apiClient.post("/config/bootstrap", {});
+    return data?.result ?? data;
+  },
 };
