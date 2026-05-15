@@ -221,37 +221,49 @@ class AccessControlEngine:
                 accessible = access_rules.departments.get("accessible", [])
                 return target_dept in accessible
         
-        # Check standard role cross-department permissions
+        # Check standard role cross-department permissions using DEPARTMENT TYPE
+        # — not slug names. This makes the system fully adaptive to any custom
+        # department (Gynaecology, Cardiology, Oncology, Neonatal, etc.).
+        # The department_type column in the `departments` DB table is the
+        # authoritative source. Adding a new dept with type='clinical' immediately
+        # makes it accessible to Doctors/Nurses with zero code changes.
+        from app.core.auth.rbac import get_department_type, DepartmentType
+
+        target_type = get_department_type(target_dept)
+
         if user_role == "dept_head":
-            # Dept heads can view limited data from other clinical departments
-            clinical_depts = ["icu", "er", "surgery", "pharmacy", "radiology", "lab",
-                              "query", "encounter", "billing", "prescription"]
-            return target_dept in clinical_depts
-        
+            # Dept heads access all clinical departments (any type='clinical' in DB)
+            # plus system virtual routing agents — but NOT billing or admin depts
+            return target_type in (DepartmentType.CLINICAL, DepartmentType.SYSTEM)
+
         if user_role == "doctor":
-            # Doctors can view clinical data from other clinical departments
-            # "query"     — virtual routing dept; real RBAC is inside QueryAgent
-            # "admission" — virtual routing dept; real RBAC is inside AdmissionAgent
-            # "encounter" — virtual routing dept; real RBAC is inside EncounterAgent
-            # "billing"   — virtual routing dept; real RBAC is inside BillingAgent
-            return target_dept in ["icu", "er", "surgery", "pharmacy", "radiology", "lab",
-                                   "query", "admission", "encounter", "billing", "prescription"]
-        
+            # Doctors: clinical departments ONLY — NO billing, admin, or HR.
+            # System slugs (query, admission, encounter, prescription) are virtual
+            # routing agents, not data stores, so Doctors pass through them.
+            return target_type in (DepartmentType.CLINICAL, DepartmentType.SYSTEM)
+
         if user_role == "nurse":
-            # Nurses can access pharmacy and clinical transfers, plus data queries
-            # "encounter" — nurses can VIEW encounters (create/close blocked inside agent)
-            return target_dept in ["icu", "er", "surgery", "pharmacy",
-                                   "query", "admission", "encounter", "prescription"]
-        
+            # Nurses: same routing scope as doctors — clinical + system virtual agents.
+            # NO billing access; financial data is off-limits for clinical staff.
+            return target_type in (DepartmentType.CLINICAL, DepartmentType.SYSTEM)
+
         if user_role == "admin":
-            # Admins have read access to all departments including billing
+            # Admins have read access across all department types
             return True
-        
+
         if user_role == "receptionist":
-            # Receptionist has nurse-equivalent clinical access PLUS billing
-            return target_dept in ["icu", "er", "surgery", "pharmacy",
-                                   "query", "admission", "encounter", "billing", "prescription"]
-        
+            # Receptionist: clinical access PLUS billing (to register charges)
+            return target_type in (DepartmentType.CLINICAL, DepartmentType.BILLING,
+                                   DepartmentType.SYSTEM)
+
+        # Billing roles: billing + system virtual agents for claims context
+        # but NOT clinical depts (ICU, ER, Gynaecology, Cardiology...)
+        if user_role in ("billing_admin", "billing_staff"):
+            return target_type in (DepartmentType.BILLING, DepartmentType.SYSTEM)
+
+        if user_role == "billing_readonly":
+            return target_type in (DepartmentType.BILLING, DepartmentType.SYSTEM)
+
         return False
     
     def evaluate_resource_access(
@@ -286,6 +298,21 @@ class AccessControlEngine:
         # Pharmacy Department access
         if target_dept == "pharmacy":
             return self._evaluate_pharmacy_access(user_role, action, access_rules)
+
+        # Board/CMO already passed department access. For dynamic departments
+        # without explicit resource rules, preserve their oversight visibility.
+        if user_role == "board" and action in ["view", "read", "query", "status", "metrics"]:
+            return {
+                "granted": True,
+                "access_level": AccessLevel.READ,
+                "reason": "Board can view department metrics and status",
+            }
+        if user_role == "cmo":
+            return {
+                "granted": True,
+                "access_level": AccessLevel.ADMIN,
+                "reason": "CMO has full clinical oversight access",
+            }
         
         # Clinical departments (ICU, ER, Surgery) + virtual routing depts
         # encounter and billing are routing slugs — real RBAC lives inside each agent
@@ -541,7 +568,7 @@ class AccessControlEngine:
             rbac_rules = dept_info.data.get("rbac_rules", {})
             
             # If no RBAC rules defined, use default clinical access pattern
-            if not rbac_rules:
+            if not rbac_rules or not isinstance(rbac_rules, dict):
                 return self._evaluate_clinical_access(user_role, action, access_rules)
             
             # Check if user's role is in the allowed roles for this department

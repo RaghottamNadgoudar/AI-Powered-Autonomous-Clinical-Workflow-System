@@ -18,13 +18,15 @@ export const authService = {
   },
 
   async changePassword(
-    current_password: string,
-    new_password: string
+    body: { current_password: string; new_password: string },
+    token: string
   ): Promise<{ message: string }> {
-    const { data } = await apiClient.post<{ message: string }>("/auth/change-password", {
-      current_password,
-      new_password,
-    });
+    const { data } = await apiClient.post<{ message: string }>(
+      "/auth/change-password",
+      body,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
     return data;
   },
 };
+

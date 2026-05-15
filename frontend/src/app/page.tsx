@@ -25,7 +25,10 @@ export default function LandingPage() {
           setCheckingSetup(false);
         }
       })
-      .catch(() => setCheckingSetup(false)); // Allow landing page if API unreachable
+      .catch(() => {
+        // If API errors (e.g. new DB with no tables), treat as unconfigured → show setup wizard
+        router.replace("/setup");
+      });
   }, [router]);
 
   useEffect(() => {

@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_sql_model: str = "llama-3.3-70b-versatile"
 
+    # Groq Config (Setup Wizard tool-calling — isolated budget from SQL path)
+    groq_config_api_key: str = ""
+    groq_config_model: str = "llama-3.3-70b-versatile"
+    groq_config_base_url: str = "https://api.groq.com/openai/v1"
+
     # ============================================
     # ACTIVE MODEL CONFIGURATION (Auto-selected)
     # ============================================
@@ -152,6 +157,33 @@ class Settings(BaseSettings):
         """Get active config model name (local or cloud)."""
         return self.local_config_model if self.use_local_config else self.openrouter_config_model
 
+    # ============================================
+    # WIZARD MODEL (Groq tool-calling — Setup Wizard)
+    # ============================================
+    @property
+    def use_groq_for_wizard(self) -> bool:
+        """Use Groq for setup wizard when a dedicated key is configured."""
+        return bool(self.groq_config_api_key)
+
+    @property
+    def active_wizard_api_key(self) -> str:
+        """Groq key for wizard tool-calling. Falls back to OpenRouter config key."""
+        if self.groq_config_api_key:
+            logger.info("Using GROQ wizard model: %s", self.groq_config_model)
+            return self.groq_config_api_key
+        logger.info("Using CLOUD wizard model (fallback): %s", self.openrouter_config_model)
+        return self.config_api_key
+
+    @property
+    def active_wizard_base_url(self) -> str:
+        """Base URL for wizard LLM."""
+        return self.groq_config_base_url if self.groq_config_api_key else self.openrouter_base_url
+
+    @property
+    def active_wizard_model(self) -> str:
+        """Model name for wizard LLM."""
+        return self.groq_config_model if self.groq_config_api_key else self.openrouter_config_model
+
     # Supabase
     supabase_url: str = ""
     supabase_anon_key: str = ""
@@ -186,7 +218,7 @@ class Settings(BaseSettings):
     max_tokens_routing: int = 150    # routing JSON only needs ~80 tokens
     max_tokens_reasoning: int = 400  # orchestration planning JSON needs ~200-300 tokens
     max_tokens_simple: int = 1024
-    llm_timeout_seconds: int = 75
+    llm_timeout_seconds: int = 20  # 20s per call; 2 parallel + tiebreaker = 60s max → under 120s frontend limit
     complexity_threshold: float = 0.6
 
     class Config:

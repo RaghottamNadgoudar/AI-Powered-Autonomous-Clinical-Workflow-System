@@ -241,6 +241,20 @@ class ClinicalOrchestrator:
             "reason": decision.reason or "Access granted"
         }
 
+    def _check_early_routing(self, query: str) -> Optional[str]:
+        """
+        Minimal deterministic routing for unmistakable lookup queries.
+
+        Kept intentionally narrow; the consensus router handles broader cases.
+        """
+        q = (query or "").lower().strip()
+        if any(term in q for term in ("available", "status", "show me", "list ")):
+            if any(domain in q for domain in ("drug", "medication", "pharmacy", "patient", "bed", "paracetamol")):
+                return "query"
+        if any(prefix in q for prefix in ("p-", "enc-", "clm-", "inv-", "pol-")):
+            return "query"
+        return None
+
     async def _decompose_with_deepseek(
         self, query: str, user: TokenPayload
     ) -> dict:
@@ -363,7 +377,7 @@ class ClinicalOrchestrator:
                         logger.info(f"[Orchestrator] Follow-up detected, routing to previous: {routed_to}")
                         return await self._dispatch_direct(routed_to, query, user, greeting, conversation_history)
 
-        # ── Step 1: Consensus routing — both models vote ──────────────────────
+        # ── Step 1: Consensus routing — both models vote in parallel ──────────
         from app.core.llm.consensus_router import consensus_router
 
         routing_result = await consensus_router.route(

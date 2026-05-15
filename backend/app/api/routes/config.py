@@ -142,13 +142,16 @@ async def config_chat(
 ):
     """
     Conversational endpoint for Phase 1 (dept setup).
-    Board sends natural language like 'We have ICU, Pharmacy, and Dialysis'
-    and the Config Agent extracts + registers departments.
+    Detects deletion intent automatically and routes accordingly.
     """
     payload = _get_board_user(credentials)
+    msg_lower = body.message.lower()
+    action = "delete_department_by_nlp" if any(
+        kw in msg_lower for kw in ["remove", "delete", "drop", "get rid", "don't need"]
+    ) else "setup_departments"
 
     result = config_agent.handle({
-        "action": "setup_departments",
+        "action": action,
         "context": {"message": body.message, "session_id": body.session_id},
         "user_role": payload.role.value,
         "user_id": str(payload.sub),
@@ -268,12 +271,39 @@ async def list_departments(
     return result
 
 
+@router.delete("/config/departments/{slug}")
+async def delete_department(
+    slug: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Remove a department during setup (before finalize)."""
+    payload = _get_board_user(credentials)
+    result = config_agent.handle({
+        "action": "delete_department",
+        "context": {"slug": slug},
+        "user_role": payload.role.value,
+        "user_id": str(payload.sub),
+    })
+    return result
+
+
+@router.post("/config/board-password-changed")
+async def board_password_changed(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Mark board password as changed during setup."""
+    _get_board_user(credentials)
+    result = config_agent.handle({
+        "action": "mark_password_changed",
+        "context": {},
+        "user_role": HospitalRole.BOARD.value,
+        "user_id": "system",
+    })
+    return result
+
+
 @router.post("/config/bootstrap")
 async def trigger_bootstrap():
-    """
-    Internal endpoint to trigger Phase 0 bootstrap.
-    Called automatically by main.py on startup if phase == 'bootstrap'.
-    Not exposed to clients in production.
-    """
+    """Internal: trigger Phase 0 bootstrap. Called by main.py on startup."""
     result = config_agent.bootstrap()
     return result

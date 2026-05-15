@@ -1,0 +1,31 @@
+id,bed_id,bed_number,zone,department,bed_type,er_bed_status,patient_id,admission_datetime,discharge_datetime,monitor_equipped,triage_level,attending_nurse,attending_doctor,created_at
+1,ER-BED-001,ER-001,Triage A,er,er,occupied,P-10002,2026-05-11 11:19:02.491336+00,,true,,,,2026-05-06 05:02:04.529464+00
+2,ER-BED-002,ER-002,Triage A,er,er,occupied,P-10005,2026-05-13 19:01:35.914391+00,,true,,,,2026-05-06 05:02:04.529464+00
+3,ER-BED-003,ER-003,Triage A,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+4,ER-BED-004,ER-004,Triage A,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+5,ER-BED-005,ER-005,Triage A,er,er,maintenance,,,,true,,,,2026-05-06 05:02:04.529464+00
+6,ER-BED-006,ER-006,Triage A,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+7,ER-BED-007,ER-007,Triage A,er,er,cleaning,,,,true,,,,2026-05-06 05:02:04.529464+00
+8,ER-BED-008,ER-008,Triage A,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+9,ER-BED-009,ER-009,Triage B,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+10,ER-BED-010,ER-010,Triage B,er,er,maintenance,,,,true,,,,2026-05-06 05:02:04.529464+00
+11,ER-BED-011,ER-011,Triage B,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+12,ER-BED-012,ER-012,Triage B,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+13,ER-BED-013,ER-013,Triage B,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+14,ER-BED-014,ER-014,Triage B,er,er,cleaning,,,,true,,,,2026-05-06 05:02:04.529464+00
+15,ER-BED-015,ER-015,Triage B,er,er,maintenance,,,,true,,,,2026-05-06 05:02:04.529464+00
+16,ER-BED-016,ER-016,Triage B,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+17,ER-BED-017,ER-017,Trauma Bay,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+18,ER-BED-018,ER-018,Trauma Bay,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+19,ER-BED-019,ER-019,Trauma Bay,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+20,ER-BED-020,ER-020,Trauma Bay,er,er,maintenance,,,,true,,,,2026-05-06 05:02:04.529464+00
+21,ER-BED-021,ER-021,Trauma Bay,er,er,cleaning,,,,true,,,,2026-05-06 05:02:04.529464+00
+22,ER-BED-022,ER-022,Trauma Bay,er,er,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+23,ER-BED-023,ER-023,Observation,er,observation,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+24,ER-BED-024,ER-024,Observation,er,observation,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+25,ER-BED-025,ER-025,Observation,er,observation,maintenance,,,,true,,,,2026-05-06 05:02:04.529464+00
+26,ER-BED-026,ER-026,Observation,er,observation,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+27,ER-BED-027,ER-027,Observation,er,observation,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+28,ER-BED-028,ER-028,Observation,er,observation,cleaning,,,,true,,,,2026-05-06 05:02:04.529464+00
+29,ER-BED-029,ER-029,Observation,er,observation,available,,,,true,,,,2026-05-06 05:02:04.529464+00
+30,ER-BED-030,ER-030,Observation,er,observation,maintenance,,,,true,,,,2026-05-06 05:02:04.529464+00

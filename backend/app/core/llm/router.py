@@ -48,6 +48,7 @@ class IntentRouter:
     def __init__(self):
         self.high_reasoning_client: Optional[DeepSeekClient] = None
         self.low_reasoning_client: Optional[GeminiClient] = None
+        self.groq_fallback_client: Optional[GeminiClient] = None
         self._initialized = False
 
     def initialize(self):
@@ -71,6 +72,17 @@ class IntentRouter:
                 max_tokens=settings.max_tokens_simple,
                 timeout=settings.llm_timeout_seconds,
                 base_url=settings.active_low_reasoning_base_url,
+            )
+
+        # ── Groq fallback for low-reasoning (free tier, fast LPU) ────────────
+        # Used automatically when the primary low-reasoning call fails (402, timeout, etc.)
+        if settings.groq_api_key:
+            self.groq_fallback_client = GeminiClient(
+                api_key=settings.groq_api_key,
+                model_id="llama-3.1-8b-instant",   # fast & free on Groq
+                max_tokens=settings.max_tokens_simple,
+                timeout=settings.llm_timeout_seconds,
+                base_url=settings.groq_base_url,
             )
 
         self._initialized = True
@@ -242,12 +254,25 @@ class IntentRouter:
         else:
             raise RuntimeError("No LLM clients configured. Check API keys in .env")
 
-        # Get response with the model's system prompt
-        response = await client.chat(
-            messages=chat_messages,
-            system_prompt=system_prompt or client.get_system_prompt(),
-            use_structured_output=use_structured_output,
-        )
+        # Get response; fall back to Groq if primary fails (402, timeout, etc.)
+        try:
+            response = await client.chat(
+                messages=chat_messages,
+                system_prompt=system_prompt or client.get_system_prompt(),
+                use_structured_output=use_structured_output,
+            )
+        except RuntimeError as primary_err:
+            if self.groq_fallback_client and client is not self.groq_fallback_client:
+                import logging as _log
+                _log.getLogger(__name__).warning(
+                    f"[Router] Primary LLM failed ({primary_err}), retrying with Groq fallback"
+                )
+                response = await self.groq_fallback_client.chat(
+                    messages=chat_messages,
+                    system_prompt=system_prompt or self.groq_fallback_client.get_system_prompt(),
+                )
+            else:
+                raise
 
         return response
 

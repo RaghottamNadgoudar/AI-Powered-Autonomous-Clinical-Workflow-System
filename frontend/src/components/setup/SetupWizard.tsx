@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   HeartPulse, LogIn, Eye, EyeOff, Loader2, ArrowRight,
-  CheckCircle2, Users, Database, Building2, Sparkles, Globe
+  CheckCircle2, Users, Database, Building2, Sparkles, Globe,
+  ShieldCheck, KeyRound
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -98,6 +99,98 @@ function BoardLoginPanel({
         <Button className="w-full gap-2" onClick={submit} disabled={loading}>
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
           Sign In as Board
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ── Board Password Change Panel ───────────────────────────────────────────────
+function BoardPasswordChangePanel({ token, onChanged }: { token: string; onChanged: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [show, setShow] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  /** Safely extract a human-readable string from any FastAPI error shape */
+  const extractErrorMsg = (e: unknown): string => {
+    const detail = (e as { response?: { data?: { detail?: unknown } } })
+      ?.response?.data?.detail;
+    if (!detail) return "Password change failed. Check your current password.";
+    // Plain string error
+    if (typeof detail === "string") return detail;
+    // Password strength dict: {message, unmet_rules}
+    if (typeof detail === "object" && !Array.isArray(detail) && detail !== null) {
+      const d = detail as Record<string, unknown>;
+      if (d.message) {
+        const rules = Array.isArray(d.unmet_rules) ? ` (${(d.unmet_rules as string[]).join(", ")})` : "";
+        return `${d.message}${rules}`;
+      }
+      return JSON.stringify(detail);
+    }
+    // Pydantic v2 validation array: [{type, loc, msg, input}]
+    if (Array.isArray(detail)) {
+      return detail
+        .map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as {msg: unknown}).msg) : JSON.stringify(d)))
+        .join("; ");
+    }
+    return String(detail);
+  };
+
+  const handleChange = async () => {
+    setError("");
+    if (!current || !next || !confirm) { setError("All fields are required."); return; }
+    if (next.length < 8) { setError("New password must be at least 8 characters."); return; }
+    if (next !== confirm) { setError("Passwords do not match."); return; }
+    if (next === "Board@1234") { setError("Please choose a different password from the default."); return; }
+    setLoading(true);
+    try {
+      await authService.changePassword({ current_password: current, new_password: next }, token);
+      await configService.confirmPasswordChanged(token);
+      onChanged();
+    } catch (e: unknown) {
+      setError(extractErrorMsg(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-1">
+        <p className="text-sm font-semibold text-amber-600 flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4" /> Default Password Active
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Your current password is the system default. Set a strong password before configuring your hospital.
+        </p>
+      </div>
+      <div className="space-y-3">
+        {[
+          { label: "Current Password (Board@1234)", val: current, set: setCurrent },
+          { label: "New Password", val: next, set: setNext },
+          { label: "Confirm New Password", val: confirm, set: setConfirm },
+        ].map(({ label, val, set }) => (
+          <div key={label}>
+            <label className="text-xs font-medium text-muted-foreground">{label}</label>
+            <input
+              type={show ? "text" : "password"}
+              value={val}
+              onChange={(e) => set(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleChange()}
+              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+        ))}
+        <button type="button" onClick={() => setShow((v) => !v)} className="text-xs text-muted-foreground flex items-center gap-1">
+          {show ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />} {show ? "Hide" : "Show"} passwords
+        </button>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+        <Button className="w-full gap-2" onClick={handleChange} disabled={loading}>
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+          Change Password & Continue
         </Button>
       </div>
     </div>
@@ -286,38 +379,63 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
   const [token, setToken] = useState<string | null>(null);
   const [departments, setLocalDepts] = useState<Department[]>([]);
   const [boardEmail, setBoardEmail] = useState<string | null>(null);
+  const [boardPassword, setBoardPassword] = useState<string | null>(null);
   const [isTransitioning, setIsTransitioning] = useState(false);
-  // Whether the hospital name step has been completed this session
   const [hospitalSaved, setHospitalSaved] = useState(false);
   const [hospitalName, setHospitalName] = useState("");
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const [isBootstrapping, setIsBootstrapping] = useState(false);
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
 
-  // Fetch full status on mount
+  // On mount: fetch status, then auto-bootstrap if needed
   useEffect(() => {
-    configService.getStatus().then((status) => {
-      setConfigStatus(status);
-      setLocalPhase(status.phase);
-      setLocalDepts(status.departments ?? []);
-      setBoardEmail(status.board_email ?? null);
-      // If hospital_name already saved in DB, skip the hospital step
-      if (status.hospital_name) {
-        setHospitalSaved(true);
-        setHospitalName(status.hospital_name);
+    const init = async () => {
+      let currentPhase = initialPhase;
+      try {
+        const status = await configService.getStatus();
+        setConfigStatus(status);
+        currentPhase = status.phase;
+        setLocalPhase(status.phase);
+        setLocalDepts(status.departments ?? []);
+        if (status.board_email) setBoardEmail(status.board_email);
+        if (status.hospital_name) {
+          setHospitalSaved(true);
+          setHospitalName(status.hospital_name);
+        }
+      } catch {
+        // Tables missing or backend unreachable — assume bootstrap needed
+        currentPhase = "bootstrap";
       }
-    });
-  }, [setConfigStatus]);
+
+      // Auto-trigger bootstrap if still in bootstrap phase
+      if (currentPhase === "bootstrap") {
+        setIsBootstrapping(true);
+        try {
+          const result = await configService.triggerBootstrap();
+          setBoardEmail(result.board_email ?? "board@hospital.com");
+          setBoardPassword(result.board_password ?? "Board@1234");
+          setLocalPhase("dept_setup");
+        } catch (err: unknown) {
+          const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+          setBootstrapError(msg ?? "Bootstrap failed. Please refresh the page and try again.");
+        } finally {
+          setIsBootstrapping(false);
+        }
+      }
+    };
+    init();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleLogin = async (tok: string) => {
     setToken(tok);
-    // Only advance to dept_setup if we're still at the initial bootstrap phase.
-    // For data_import, role_setup, etc., preserve the phase from the DB.
     if (phase === "bootstrap") {
       setLocalPhase("dept_setup");
     }
-    // Re-fetch status after login to get the latest departments from the DB.
     try {
       const fresh = await configService.getStatus();
       setLocalDepts(fresh.departments ?? []);
-      // If hospital already configured in DB, mark as saved
       if (fresh.hospital_name) {
         setHospitalSaved(true);
         setHospitalName(fresh.hospital_name);
@@ -327,8 +445,16 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
       } else if (fresh.phase !== "bootstrap") {
         setLocalPhase(fresh.phase);
       }
+      // Check if board password was already changed
+      const configRow = (fresh as unknown as { board_password_changed?: boolean });
+      if (!configRow.board_password_changed) {
+        setMustChangePassword(true);
+      } else {
+        setPasswordChanged(true);
+      }
     } catch {
-      // Ignore — proceed with whatever state we have
+      // Proceed with whatever state we have
+      setMustChangePassword(true); // default to requiring change
     }
   };
 
@@ -426,8 +552,31 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
           {/* Phase content */}
           <div className="rounded-2xl border border-border/60 bg-card/80 backdrop-blur-sm p-6 space-y-4">
 
-            {/* PHASE: login gate — show whenever user is not authenticated, regardless of phase */}
-            {!token && phase !== "complete" && (
+          {/* BOOTSTRAPPING: show spinner while creating board account */}
+            {isBootstrapping && (
+              <div className="flex flex-col items-center gap-4 py-8">
+                <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center">
+                  <Sparkles className="h-6 w-6 text-primary animate-pulse" />
+                </div>
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                <div className="text-center">
+                  <p className="text-sm font-medium">Initializing hospital system…</p>
+                  <p className="text-xs text-muted-foreground mt-1">Creating Board administrator account</p>
+                </div>
+              </div>
+            )}
+
+            {/* BOOTSTRAP ERROR */}
+            {bootstrapError && !isBootstrapping && (
+              <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 space-y-2">
+                <p className="text-sm font-semibold text-destructive">Initialization Failed</p>
+                <p className="text-xs text-muted-foreground">{bootstrapError}</p>
+                <Button size="sm" variant="outline" onClick={() => window.location.reload()}>Retry</Button>
+              </div>
+            )}
+
+            {/* PHASE: login gate — show when not bootstrapping and user not yet logged in */}
+            {!isBootstrapping && !bootstrapError && !token && phase !== "complete" && (
               <>
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold flex items-center gap-2">
@@ -435,22 +584,60 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
                     Board Administrator Sign-In
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    {phase === "bootstrap"
-                      ? "Your Board account was created automatically. Sign in to begin setting up departments."
+                    {phase === "dept_setup" && boardPassword
+                      ? "System initialized. Sign in with the credentials below to begin configuring your hospital."
                       : `Setup is at the ${phase.replace("_", " ")} phase. Sign in to continue.`}
                   </p>
                 </div>
+                {/* Show auto-generated credentials after bootstrap */}
+                {boardEmail && boardPassword && (
+                  <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2">
+                    <p className="text-xs font-semibold text-primary flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5" /> Auto-generated Board Credentials
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <span className="text-muted-foreground">Email:</span>
+                        <code className="ml-1 font-mono text-foreground">{boardEmail}</code>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Password:</span>
+                        <code className="ml-1 font-mono text-foreground">{boardPassword}</code>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-amber-600">⚠ You will be required to change this password after login.</p>
+                  </div>
+                )}
                 <BoardLoginPanel boardEmail={boardEmail} onLogin={handleLogin} />
               </>
             )}
 
-            {/* PHASE: dept_setup — hospital name step first, then department builder */}
-            {phase === "dept_setup" && token && !hospitalSaved && (
+            {/* PHASE: dept_setup — password change gate (enforced before anything else) */}
+            {phase === "dept_setup" && token && mustChangePassword && !passwordChanged && (
+              <>
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-amber-500" />
+                    Secure Your Board Account
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Change the default password before configuring your hospital system.
+                  </p>
+                </div>
+                <BoardPasswordChangePanel
+                  token={token}
+                  onChanged={() => { setMustChangePassword(false); setPasswordChanged(true); }}
+                />
+              </>
+            )}
+
+            {/* PHASE: dept_setup — hospital name step (after password is changed) */}
+            {phase === "dept_setup" && token && !mustChangePassword && !hospitalSaved && (
               <>
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold flex items-center gap-2">
                     <Globe className="h-4 w-4 text-primary" />
-                    Set Hospital Name & Email Domain
+                    Set Hospital Name &amp; Email Domain
                   </h2>
                   <p className="text-xs text-muted-foreground">
                     This branding will appear across all dashboards and be used to generate staff login emails.
@@ -460,16 +647,16 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
               </>
             )}
 
-            {/* PHASE: dept_setup — department builder (after hospital name is saved) */}
-            {phase === "dept_setup" && token && hospitalSaved && (
+            {/* PHASE: dept_setup — department builder (after password + hospital name) */}
+            {phase === "dept_setup" && token && !mustChangePassword && hospitalSaved && (
               <>
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold flex items-center gap-2">
                     <Building2 className="h-4 w-4 text-primary" />
-                    Define Hospital Departments
+                    Configure Hospital Departments
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Tell the AI which departments your hospital operates. Both standard and custom departments are supported.
+                    Describe your hospital and every department will get its own AI agent, data tables, and dashboard.
                   </p>
                 </div>
                 <DeptBuilder

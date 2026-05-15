@@ -1,65 +1,203 @@
 "use client";
+
+import { useState, useEffect, useCallback } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { mockBeds, mockEquipment } from "@/services/mock-data.service";
-import { BED_STATUS_COLORS } from "@/lib/constants";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Bed, Wrench, Ambulance, Package } from "lucide-react";
+import {
+  Bed, AlertTriangle, RefreshCw, Loader2, Bot,
+  MessageSquare, Database, LayoutGrid,
+} from "lucide-react";
+import apiClient from "@/lib/api-client";
+
+const BED_COLORS: Record<string, string> = {
+  occupied: "bg-blue-500",
+  available: "bg-emerald-500",
+  cleaning: "bg-yellow-500",
+  reserved: "bg-purple-500",
+  maintenance: "bg-gray-400",
+};
+
+const AI_QUERIES = [
+  "How many beds are available?",
+  "ICU bed status",
+  "Available beds in ER",
+  "Which beds are in maintenance?",
+  "Admit patient to available bed",
+];
 
 export default function ResourcesPage() {
-  const bedsByStatus = { available: 0, occupied: 0, cleaning: 0, reserved: 0, maintenance: 0 };
-  mockBeds.forEach((b) => { bedsByStatus[b.status]++; });
+  const [stats, setStats] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetch = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { data } = await apiClient.get("/dashboard/stats");
+      setStats(data);
+    } catch (e: any) {
+      setError(e?.response?.data?.detail || e?.message || "Failed to load resource data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetch(); }, [fetch]);
+
+  const kpis = stats?.kpis || [];
+  const departments = stats?.departments || [];
+
+  // Extract bed-related KPIs
+  const bedKpis = kpis.filter((k: any) =>
+    k.label.toLowerCase().includes("bed") || k.label.toLowerCase().includes("icu") || k.label.toLowerCase().includes("occupan")
+  );
+  const allKpis = bedKpis.length > 0 ? bedKpis : kpis.slice(0, 4);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Resource Management" description="Beds, equipment, and ambulance allocation" />
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          { label: "Total Beds", value: mockBeds.length, icon: Bed, color: "text-primary" },
-          { label: "Available", value: bedsByStatus.available, icon: Bed, color: "text-emerald-400" },
-          { label: "Equipment", value: mockEquipment.length, icon: Wrench, color: "text-blue-400" },
-          { label: "Ambulances", value: 4, icon: Ambulance, color: "text-yellow-400" },
-        ].map((s) => (
-          <Card key={s.label}><CardContent className="p-4 flex items-center gap-3"><s.icon className={`h-8 w-8 ${s.color}`} /><div><p className="text-xs text-muted-foreground">{s.label}</p><p className="text-2xl font-bold">{s.value}</p></div></CardContent></Card>
-        ))}
-      </div>
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">All Beds</CardTitle></CardHeader>
+      <PageHeader
+        title="Resource Management"
+        description="Live bed capacity, department occupancy, and resource allocation"
+      >
+        <Button variant="outline" size="sm" className="gap-2" onClick={fetch} disabled={loading}>
+          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          Refresh
+        </Button>
+      </PageHeader>
+
+      {loading && !stats ? (
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <span className="ml-3 text-muted-foreground text-sm">Loading resource data...</span>
+        </div>
+      ) : error ? (
+        <Card className="border-red-500/30 bg-red-500/5">
+          <CardContent className="p-4 text-sm text-red-500 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {error}
+          </CardContent>
+        </Card>
+      ) : stats ? (
+        <>
+          {/* KPI Grid */}
+          {allKpis.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              {allKpis.map((kpi: any, i: number) => {
+                const statusColor =
+                  kpi.status === "critical" ? "text-red-500" :
+                  kpi.status === "warning" ? "text-amber-500" :
+                  "text-emerald-500";
+                return (
+                  <Card key={i} className="hover:shadow-md transition-all border-border/60">
+                    <CardContent className="p-4 flex items-center gap-3">
+                      <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${kpi.status === "critical" ? "bg-red-500/10" : "bg-primary/10"}`}>
+                        <Bed className={`h-5 w-5 ${statusColor}`} />
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">{kpi.label}</p>
+                        <p className={`text-2xl font-bold ${statusColor}`}>{kpi.value}</p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Department Overview as Resource Grid */}
+          {departments.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <LayoutGrid className="h-4 w-4 text-primary" />
+                  Department Capacity Overview
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {departments.map((dept: any) => (
+                    <div
+                      key={dept.slug}
+                      className={cn(
+                        "rounded-xl border p-4 transition-all hover:shadow-md",
+                        dept.status === "warning" ? "border-amber-500/40 bg-amber-500/5" : "border-border/60 bg-card"
+                      )}
+                    >
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className={`h-2.5 w-2.5 rounded-full ${dept.alert_count > 0 ? "bg-amber-500 animate-pulse" : "bg-emerald-500"}`} />
+                        <p className="text-sm font-medium capitalize">{dept.slug}</p>
+                      </div>
+                      <p className="text-2xl font-bold">{dept.records}</p>
+                      <p className="text-xs text-muted-foreground">records</p>
+                      {dept.alert_count > 0 && (
+                        <Badge variant="outline" className="mt-2 text-[10px] bg-amber-500/10 text-amber-500 border-amber-500/30">
+                          {dept.alert_count} alerts
+                        </Badge>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Legend */}
+                <div className="flex items-center gap-4 mt-4 text-xs text-muted-foreground">
+                  {Object.entries(BED_COLORS).map(([status, color]) => (
+                    <span key={status} className="flex items-center gap-1.5">
+                      <span className={cn("h-2 w-2 rounded-full", color)} />
+                      {status}
+                    </span>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {kpis.length === 0 && departments.length === 0 && (
+            <Card className="border-border/50 bg-muted/20">
+              <CardContent className="py-12 text-center">
+                <Bed className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
+                <p className="text-sm text-muted-foreground">No resource data configured yet.</p>
+                <p className="text-xs text-muted-foreground mt-1">Use the AI assistant to query bed and resource availability.</p>
+              </CardContent>
+            </Card>
+          )}
+        </>
+      ) : null}
+
+      {/* AI Query Panel */}
+      <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-transparent">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Bot className="h-4 w-4 text-primary" />
+            Ask Clinical AI — Resource Queries
+            <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/30 ml-1">Live</Badge>
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Query bed availability, department capacity, and resource allocation
+          </p>
+        </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2">
-            {mockBeds.map((bed) => (
-              <div key={bed.id} className="rounded-lg border p-2 text-center hover:shadow-sm transition-all">
-                <div className={cn("h-2 w-2 rounded-full mx-auto mb-1", BED_STATUS_COLORS[bed.status])} />
-                <p className="text-xs font-mono font-bold">{bed.number}</p>
-                <p className="text-[10px] text-muted-foreground truncate">{bed.patient || bed.status}</p>
-              </div>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-4 mt-4 text-xs text-muted-foreground">
-            {Object.entries(BED_STATUS_COLORS).map(([s, c]) => (
-              <span key={s} className="flex items-center gap-1.5"><span className={cn("h-2 w-2 rounded-full", c)} />{s}</span>
+          <div className="flex flex-wrap gap-2">
+            {AI_QUERIES.map((q) => (
+              <button key={q}
+                onClick={() => window.dispatchEvent(new CustomEvent("open-chat-with-query", { detail: q }))}
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border border-primary/20 bg-primary/5 hover:bg-primary/15 text-primary transition-colors cursor-pointer"
+              >
+                <MessageSquare className="h-3 w-3" />{q}
+              </button>
             ))}
           </div>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">Equipment Status</CardTitle></CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            {mockEquipment.map((e) => (
-              <div key={e.id} className="flex items-center justify-between rounded-lg border p-3">
-                <div><p className="text-sm font-medium">{e.name}</p><p className="text-xs text-muted-foreground">{e.type} · {e.department.toUpperCase()}</p></div>
-                <Badge variant="outline" className={cn("text-[10px]",
-                  e.status === "available" ? "bg-emerald-500/15 text-emerald-400" :
-                  e.status === "in-use" ? "bg-blue-500/15 text-blue-400" :
-                  "bg-yellow-500/15 text-yellow-400"
-                )}>{e.status}</Badge>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+
+      {stats && (
+        <p className="text-[10px] text-muted-foreground text-center">
+          Live data · Last refreshed {new Date(stats.timestamp).toLocaleTimeString()}
+        </p>
+      )}
     </div>
   );
 }

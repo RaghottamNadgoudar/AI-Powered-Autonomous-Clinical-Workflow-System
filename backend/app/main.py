@@ -54,7 +54,7 @@ def _load_dynamic_agents():
                 register_agent(row["department"], agent)
                 logger.info(f"Restored dynamic agent: {row['department']}")
     except Exception as e:
-        logger.warning(f"Could not load dynamic agents from Supabase: {e}")
+        logger.debug(f"Could not load dynamic agents from Supabase (non-critical): {e}")
 
 
 def _check_and_bootstrap() -> bool:
@@ -120,12 +120,16 @@ async def lifespan(app: FastAPI):
     from app.config import log_model_configuration
     log_model_configuration()
 
-    registered = ["db", "config", "query", "hr", "admission", "encounter", "billing"] + dynamic_dept_slugs
+    registered = ["db", "config", "query", "hr", "admission", "encounter", "billing", "prescription"] + dynamic_dept_slugs
     print(f"Starting {settings.app_name} v{settings.app_version}")
     print(f"Environment:          {settings.app_env}")
     print(f"High reasoning model: {settings.active_high_reasoning_model}")
     print(f"Low reasoning model:  {settings.active_low_reasoning_model}")
     print(f"Config model:         {settings.active_config_model}")
+    if settings.use_groq_for_wizard:
+        print(f"Wizard model:         {settings.groq_config_model} (GROQ — tool-calling)")
+    else:
+        print(f"Wizard model:         {settings.active_wizard_model} (OpenRouter fallback)")
     print(f"Agents registered:    {', '.join(registered)}")
     print(f"Supabase project:     {settings.supabase_project_id}")
     if not is_configured:
