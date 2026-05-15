@@ -298,6 +298,21 @@ class AccessControlEngine:
         # Pharmacy Department access
         if target_dept == "pharmacy":
             return self._evaluate_pharmacy_access(user_role, action, access_rules)
+
+        # Board/CMO already passed department access. For dynamic departments
+        # without explicit resource rules, preserve their oversight visibility.
+        if user_role == "board" and action in ["view", "read", "query", "status", "metrics"]:
+            return {
+                "granted": True,
+                "access_level": AccessLevel.READ,
+                "reason": "Board can view department metrics and status",
+            }
+        if user_role == "cmo":
+            return {
+                "granted": True,
+                "access_level": AccessLevel.ADMIN,
+                "reason": "CMO has full clinical oversight access",
+            }
         
         # Clinical departments (ICU, ER, Surgery) + virtual routing depts
         # encounter and billing are routing slugs — real RBAC lives inside each agent
@@ -553,7 +568,7 @@ class AccessControlEngine:
             rbac_rules = dept_info.data.get("rbac_rules", {})
             
             # If no RBAC rules defined, use default clinical access pattern
-            if not rbac_rules:
+            if not rbac_rules or not isinstance(rbac_rules, dict):
                 return self._evaluate_clinical_access(user_role, action, access_rules)
             
             # Check if user's role is in the allowed roles for this department

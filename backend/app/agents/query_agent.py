@@ -47,6 +47,31 @@ ROLE_DEPT_ACCESS: dict[str, str | list[str]] = {
     HospitalRole.BILLING_READONLY.value: "billing",
 }
 
+CLINICAL_CONTEXT_TABLES: frozenset[str] = frozenset({
+    "patients",
+    "admissions",
+    "encounters",
+})
+
+BILLING_RESOURCE_TABLES: frozenset[str] = frozenset({
+    "billing",
+    "claims",
+    "claim_transactions",
+    "claim_status_history",
+    "claim_denials",
+    "encounter_billing",
+    "insurance_policies",
+    "prior_authorizations",
+})
+
+ADMIN_RESOURCE_TABLES: frozenset[str] = frozenset({
+    "users",
+    "custom_roles",
+    "persona_constraints",
+    "access_audit_logs",
+    "audit_logs",
+})
+
 # ── Persistent last-known-good department cache ───────────────────────────────
 # Stores dept slugs grouped by their department_type from the DB.
 # On Supabase transient errors, we return the last successful fetch.
@@ -57,6 +82,7 @@ _DEPT_CACHE: dict = {
     "system":   [],   # type = "system"   (General, Config, Query...)
     "all":      [],   # all active slugs
     "expires":  0.0,
+    "client_id": None,
 }
 _DEPT_CACHE_TTL = 120.0   # refresh every 2 min when Supabase is healthy
 
@@ -75,12 +101,17 @@ def _refresh_dept_cache_if_needed() -> None:
     If both DB calls fail entirely, keep the stale cache (last known good).
     """
     import time
-    if time.time() < _DEPT_CACHE["expires"]:
-        return
     try:
         from app.services.supabase_client import get_supabase
         from app.core.auth.rbac import DepartmentType, _classify_dept_by_slug
         sb = get_supabase()
+        client_id = id(sb)
+
+        if (
+            time.time() < _DEPT_CACHE["expires"]
+            and _DEPT_CACHE.get("client_id") == client_id
+        ):
+            return
 
         # ── Tier 1: query with department_type column ─────────────────────────
         rows = []
@@ -145,6 +176,7 @@ def _refresh_dept_cache_if_needed() -> None:
         _DEPT_CACHE["system"]   = system
         _DEPT_CACHE["all"]      = all_slugs
         _DEPT_CACHE["expires"]  = time.time() + _DEPT_CACHE_TTL
+        _DEPT_CACHE["client_id"] = client_id
         logger.info(
             "[QueryAgent] Dept cache refreshed: %d total (%d clinical, %d admin, %d billing)",
             len(all_slugs), len(clinical), len(admin), len(billing),
@@ -177,26 +209,101 @@ def _get_all_department_slugs() -> list[str]:
 
 
 # ── Persistent table cache ────────────────────────────────────────────────────
-_TABLE_CACHE: dict = {"rows": [], "expires": 0.0}
+_TABLE_CACHE: dict = {"rows": [], "expires": 0.0, "client_id": None}
 _TABLE_CACHE_TTL = 120.0
 
 def _get_all_tables_cached() -> list[dict]:
     """Return department_tables from Supabase with persistent last-known-good cache."""
     import time
-    if time.time() < _TABLE_CACHE["expires"] and _TABLE_CACHE["rows"]:
-        return _TABLE_CACHE["rows"]
     try:
         from app.services.supabase_client import get_supabase
         sb   = get_supabase()
+        client_id = id(sb)
+        if (
+            time.time() < _TABLE_CACHE["expires"]
+            and _TABLE_CACHE["rows"]
+            and _TABLE_CACHE.get("client_id") == client_id
+        ):
+            return _TABLE_CACHE["rows"]
         rows = sb.table("department_tables").select("table_name, department_slug").execute().data or []
         _TABLE_CACHE["rows"]    = rows
         _TABLE_CACHE["expires"] = time.time() + _TABLE_CACHE_TTL
+        _TABLE_CACHE["client_id"] = client_id
         logger.info(f"[QueryAgent] Table cache: {len(rows)} entries")
         return rows
     except Exception as e:
         logger.warning(f"[QueryAgent] Table cache refresh failed (using stale): {e}")
         _TABLE_CACHE["expires"] = time.time() + 15.0
         return _TABLE_CACHE["rows"]
+
+
+def _normalise_table_row(row: dict) -> dict:
+    return {
+        "table_name": (row.get("table_name") or "").strip().lower(),
+        "department_slug": (row.get("department_slug") or "").strip().lower(),
+    }
+
+
+def _resource_type_for_table(table_name: str) -> Optional[str]:
+    table = (table_name or "").lower().strip()
+    if table in BILLING_RESOURCE_TABLES:
+        return "billing"
+    if table in ADMIN_RESOURCE_TABLES:
+        return "admin"
+    if table in CLINICAL_CONTEXT_TABLES:
+        return "clinical"
+    return None
+
+
+def _dedupe_tables(rows: list[dict]) -> list[dict]:
+    """Keep one registry row per physical table to avoid repeated schema/UNION noise."""
+    seen: set[str] = set()
+    deduped: list[dict] = []
+    for row in rows:
+        normalised = _normalise_table_row(row)
+        table = normalised["table_name"]
+        dept = normalised["department_slug"]
+        if not table or not dept or table in seen:
+            continue
+        seen.add(table)
+        deduped.append(normalised)
+    return deduped
+
+
+def _entry_is_clinical(entry: dict, clinical_slugs: set[str]) -> bool:
+    from app.core.auth.rbac import DepartmentType, _classify_dept_by_slug
+
+    table = (entry.get("table_name") or "").lower()
+    dept = (entry.get("department_slug") or "").lower()
+    resource_type = _resource_type_for_table(table)
+
+    if resource_type in {"billing", "admin"}:
+        return False
+    if resource_type == "clinical":
+        return True
+    if dept in clinical_slugs:
+        return True
+    return _classify_dept_by_slug(dept) == DepartmentType.CLINICAL.value
+
+
+def _entry_is_billing(entry: dict, billing_slugs: set[str]) -> bool:
+    from app.core.auth.rbac import DepartmentType, _classify_dept_by_slug
+
+    table = (entry.get("table_name") or "").lower()
+    dept = (entry.get("department_slug") or "").lower()
+    if _resource_type_for_table(table) == "billing":
+        return True
+    return dept in billing_slugs or _classify_dept_by_slug(dept) == DepartmentType.BILLING.value
+
+
+def _entry_is_admin(entry: dict, admin_slugs: set[str]) -> bool:
+    from app.core.auth.rbac import DepartmentType, _classify_dept_by_slug
+
+    table = (entry.get("table_name") or "").lower()
+    dept = (entry.get("department_slug") or "").lower()
+    if _resource_type_for_table(table) == "admin":
+        return True
+    return dept in admin_slugs or _classify_dept_by_slug(dept) == DepartmentType.ADMIN.value
 
 
 SQL_GENERATION_SYSTEM_PROMPT = """
@@ -341,8 +448,8 @@ def _generate_rbac_denial_message(
     # Static fallback — clear and role-specific
     if reason == "no_tables":
         return (
-            f"As a {role_label} in the {user_dept.upper()} department, your account does not "
-            f"currently have read access to any data tables. Please contact your system "
+            f"No data tables are accessible for your current {role_label} account in the "
+            f"{user_dept.upper()} department. Please contact your system "
             f"administrator or IT support to verify your access permissions."
         )
     return (
@@ -410,6 +517,12 @@ class QueryAgent(BaseAgent):
                 {"your_role": user_role, "your_department": user_dept},
             )
 
+        if self._is_billing_query(nl_query) and ROLE_DEPT_ACCESS.get(user_role) == "clinical":
+            return self._error(
+                _generate_rbac_denial_message(nl_query, user_role, user_dept, reason="query_failed"),
+                {"your_role": user_role, "your_department": user_dept},
+            )
+
         table_names    = [t["table_name"] for t in accessible_tables]
         schema         = self._introspect_table_schema(table_names)
         schema_context = self._build_schema_context(accessible_tables, schema)
@@ -429,8 +542,8 @@ class QueryAgent(BaseAgent):
 
         if not sql:
             logger.info("[QueryAgent] Tier 2 — generating fresh SQL for: %s", nl_query[:60])
-            sql, explanation = self._generate_sql_with_model(
-                nl_query, user_role, schema_context,
+            sql, explanation = self._generate_sql(
+                nl_query, user_role, schema_context, schema=schema,
             )
         else:
             logger.info("[QueryAgent] Tier 2 — reusing SQL from Tier 1 (skipping LLM call)")
@@ -583,8 +696,8 @@ class QueryAgent(BaseAgent):
         client = get_mcp_client()
 
         # Step 1: Generate SQL (Groq fast path → OpenRouter fallback)
-        sql, explanation = self._generate_sql_with_model(
-            nl_query, user_role, schema_context,
+        sql, explanation = self._generate_sql(
+            nl_query, user_role, schema_context, schema=schema,
         )
 
         if not sql:
@@ -615,6 +728,12 @@ class QueryAgent(BaseAgent):
                 error_str = str(mcp_result["error"])
                 logger.warning("[QueryAgent] MCP SQL error: %s", error_str)
                 if attempt == 0 and schema:
+                    if "each UNION query must have the same number of columns" in error_str:
+                        fixed_union = self._simplify_union_sql(sql, table_names, schema)
+                        if fixed_union and fixed_union != sql:
+                            sql = fixed_union
+                            logger.info("[QueryAgent] Retrying MCP with simplified UNION SQL")
+                            continue
                     fixed = self._auto_correct_sql_columns(sql, error_str, table_names, schema)
                     if fixed and fixed != sql:
                         sql = fixed
@@ -756,7 +875,7 @@ class QueryAgent(BaseAgent):
           - "admin"     → Admin — admin + billing + finance + hr tables
           - list[str]   → Custom roles — explicit department slugs
         """
-        all_tables  = _get_all_tables_cached()
+        all_tables  = _dedupe_tables(_get_all_tables_cached())
         access_rule = ROLE_DEPT_ACCESS.get(user_role, [])
 
         if access_rule == "all":
@@ -765,25 +884,41 @@ class QueryAgent(BaseAgent):
             return [t for t in all_tables if t["department_slug"] == user_dept]
         if access_rule == "clinical":
             clinical_slugs = set(_get_clinical_departments())
-            return [t for t in all_tables if t["department_slug"] in clinical_slugs]
+            return [t for t in all_tables if _entry_is_clinical(t, clinical_slugs)]
         if access_rule == "billing":
-            # Billing roles see billing-type tables (from DB) + virtual
-            # encounter/admission slugs needed for claims context.
-            # NO clinical patient data — type-driven, not slug-driven.
+            # Billing roles see billing resources plus minimal encounter/admission
+            # context needed for claims. They do not get broad clinical tables.
             billing_slugs = set(_get_billing_departments())
-            system_needed = {"encounter", "admission"}   # virtual routing slugs
-            allowed = billing_slugs | system_needed
-            return [t for t in all_tables if t["department_slug"] in allowed]
+            billing_rows = [t for t in all_tables if _entry_is_billing(t, billing_slugs)]
+            context_rows = [
+                t for t in all_tables
+                if t["table_name"] in {"patients", "admissions", "encounters"}
+            ]
+            return _dedupe_tables(billing_rows + context_rows)
         if access_rule == "admin":
             # Admin sees all non-clinical tables (admin + billing + system).
             # Driven by DB type — any new admin/billing dept is picked up automatically.
-            clinical_slugs = set(_get_clinical_departments())
-            return [t for t in all_tables
-                    if t["department_slug"] not in clinical_slugs]
+            admin_slugs = set(_get_admin_departments())
+            billing_slugs = set(_get_billing_departments())
+            return [
+                t for t in all_tables
+                if _entry_is_admin(t, admin_slugs) or _entry_is_billing(t, billing_slugs)
+            ]
         # Custom role: list of allowed department slugs
         if isinstance(access_rule, list):
             return [t for t in all_tables if t["department_slug"] in access_rule]
         return []
+
+    def _is_billing_query(self, nl_query: str) -> bool:
+        q = (nl_query or "").lower()
+        return any(
+            term in q
+            for term in (
+                "invoice", "invoices", "claim", "claims", "billing", "bill ",
+                "unpaid", "payment", "payments", "balance", "denial", "denials",
+                "insurance", "payer", "revenue",
+            )
+        )
 
 
 
@@ -826,12 +961,15 @@ class QueryAgent(BaseAgent):
                 continue
             if tbl not in schema:
                 schema[tbl] = {"columns": []}
-            schema[tbl]["columns"].append({
+            col_meta = {
                 "name": col,
                 "type": row.get("data_type", "text"),
                 "nullable": row.get("is_nullable", "YES") == "YES",
                 "samples": [],
-            })
+            }
+            schema[tbl]["columns"].append(col_meta)
+            # Backwards-compatible shorthand used by older unit tests.
+            schema[tbl][col] = f"{col} ({col_meta['type']})"
 
         # Step B — sample values for enum-like columns
         enum_keywords = ("status", "type", "category", "slug", "department",
@@ -863,22 +1001,120 @@ class QueryAgent(BaseAgent):
         for entry in accessible_tables:
             table = entry["table_name"]
             dept = entry["department_slug"]
-            col_info = schema.get(table, {}).get("columns", [])
+            table_schema = schema.get(table, {})
+            if isinstance(table_schema, list):
+                col_info = table_schema
+            else:
+                col_info = table_schema.get("columns", [])
             lines.append(f"TABLE: {table}  [department: {dept}]")
             if col_info:
                 for c in col_info:
-                    nullable_str = "" if c["nullable"] else ", NOT NULL"
-                    samples_str = (
-                        f" — known values: {', '.join(str(s) for s in c['samples'])}"
-                        if c["samples"] else ""
-                    )
-                    lines.append(f"  {c['name']} ({c['type']}{nullable_str}){samples_str}")
+                    if isinstance(c, str):
+                        lines.append(f"  {c}")
+                    else:
+                        nullable_str = "" if c["nullable"] else ", NOT NULL"
+                        samples_str = (
+                            f" — known values: {', '.join(str(s) for s in c['samples'])}"
+                            if c["samples"] else ""
+                        )
+                        lines.append(f"  {c['name']} ({c['type']}{nullable_str}){samples_str}")
             else:
                 lines.append("  (schema not available)")
             lines.append("")
         return "\n".join(lines)
 
     # ── SQL Generation ────────────────────────────────────────────────────────
+
+    def _generate_sql(
+        self,
+        nl_query: str,
+        user_role: str,
+        schema_context: str,
+        schema: Optional[dict] = None,
+    ) -> tuple[Optional[str], str]:
+        rule_sql = self._generate_rule_based_sql(nl_query, schema or {})
+        if rule_sql:
+            return rule_sql
+        return self._generate_sql_with_model(nl_query, user_role, schema_context)
+
+    def _generate_rule_based_sql(
+        self,
+        nl_query: str,
+        schema: dict,
+    ) -> Optional[tuple[str, str]]:
+        """Deterministic SQL for high-frequency clinical lookup intents."""
+        q = (nl_query or "").lower()
+        tables = set(schema.keys())
+
+        def has_columns(table: str, required: set[str]) -> bool:
+            cols = {
+                c.get("name")
+                for c in schema.get(table, {}).get("columns", [])
+                if isinstance(c, dict)
+            }
+            return required.issubset(cols)
+
+        patient_match = re.search(r"\bP-\d+\b", nl_query or "", re.IGNORECASE)
+        if patient_match and "chief complaint" in q:
+            patient_id = patient_match.group(0).upper()
+            if "encounters" in tables and has_columns(
+                "encounters",
+                {"encounter_id", "patient_id", "chief_complaint", "encounter_date"},
+            ):
+                return (
+                    "SELECT encounter_id, patient_id, facility_department, chief_complaint, "
+                    "encounter_date, status FROM encounters "
+                    f"WHERE patient_id ILIKE '{patient_id}' "
+                    "ORDER BY encounter_date DESC LIMIT 5",
+                    "Showing recent encounter chief complaints for the patient.",
+                )
+            if "admissions" in tables and has_columns(
+                "admissions",
+                {"admission_id", "patient_id", "chief_complaint", "admission_datetime"},
+            ):
+                return (
+                    "SELECT admission_id, patient_id, department, chief_complaint, "
+                    "admission_datetime, admission_status FROM admissions "
+                    f"WHERE patient_id ILIKE '{patient_id}' "
+                    "ORDER BY admission_datetime DESC LIMIT 5",
+                    "Showing recent admission chief complaints for the patient.",
+                )
+
+        admitted_today = (
+            ("admitted" in q or "admission" in q or "admissions" in q)
+            and ("today" in q or "current" in q)
+        )
+        if admitted_today and "admissions" in tables and has_columns(
+            "admissions",
+            {"admission_id", "patient_id", "department", "admission_datetime"},
+        ):
+            dept = None
+            for candidate in ("icu", "er", "pharmacy", "surgery", "clinical", "general"):
+                if re.search(rf"\b{re.escape(candidate)}\b", q):
+                    dept = candidate
+                    break
+            if dept:
+                if "patients" in tables and has_columns("patients", {"patient_id", "full_name"}):
+                    return (
+                        "SELECT a.admission_id, a.patient_id, p.full_name, a.department, "
+                        "a.bed_id, a.chief_complaint, a.acuity_score, "
+                        "a.admission_status, a.admission_datetime "
+                        "FROM admissions a LEFT JOIN patients p ON p.patient_id = a.patient_id "
+                        f"WHERE a.department ILIKE '{dept}' "
+                        "AND a.admission_datetime::date = CURRENT_DATE "
+                        "ORDER BY a.admission_datetime DESC LIMIT 50",
+                        f"Listing {dept.upper()} admissions for today.",
+                    )
+                return (
+                    "SELECT admission_id, patient_id, department, bed_id, chief_complaint, "
+                    "acuity_score, admission_status, admission_datetime FROM admissions "
+                    f"WHERE department ILIKE '{dept}' "
+                    "AND admission_datetime::date = CURRENT_DATE "
+                    "ORDER BY admission_datetime DESC LIMIT 50",
+                    f"Listing {dept.upper()} admissions for today.",
+                )
+
+        return None
 
     def _generate_sql_with_model(
         self,
@@ -1122,6 +1358,19 @@ class QueryAgent(BaseAgent):
 
         return _format_structured(nl_query, results, row_count)
 
+    def _format_response(
+        self,
+        nl_query: str,
+        results: list[dict],
+        row_count: int,
+        explanation: str = "",
+    ) -> str:
+        """Backward-compatible wrapper for older tests/callers."""
+        if row_count > 5:
+            shown = _format_structured(nl_query, results[:5], min(row_count, 5))
+            return f"{shown}\n\n... and {row_count - 5} more result(s). Refine your query to see fewer results."
+        return self._format_response_from_rows(nl_query, results, row_count)
+
 
 # ── Module-level helpers (no self needed) ─────────────────────────────────────
 
@@ -1169,5 +1418,3 @@ def _prose_is_grounded(prose: str, results: list[dict]) -> bool:
 
 # Singleton
 query_agent = QueryAgent()
-
-

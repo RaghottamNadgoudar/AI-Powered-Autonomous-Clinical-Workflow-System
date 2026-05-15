@@ -49,6 +49,10 @@ class SupabaseMCPClient:
             return True
         return await self._connect()
 
+    async def _ensure_started(self) -> bool:
+        """Backward-compatible alias for older diagnostic tests."""
+        return await self._ensure_configured()
+
     async def _connect(self) -> bool:
         """Ping the Edge Function. Returns True if reachable."""
         from app.config import settings

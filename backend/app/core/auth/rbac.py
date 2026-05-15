@@ -320,12 +320,25 @@ def get_active_departments() -> list[dict]:
     try:
         from app.services.supabase_client import get_supabase
         sb = get_supabase()
-        res = (
-            sb.table("departments")
-            .select("slug, display_name, agent_type, department_type")
-            .eq("is_active", True)
-            .execute()
-        )
+        try:
+            res = (
+                sb.table("departments")
+                .select("slug, display_name, agent_type, department_type")
+                .eq("is_active", True)
+                .execute()
+            )
+        except Exception as col_err:
+            logger.info(
+                "[RBAC] department_type column not available while loading active "
+                "departments (%s); using slug-only department metadata",
+                col_err,
+            )
+            res = (
+                sb.table("departments")
+                .select("slug, display_name, agent_type")
+                .eq("is_active", True)
+                .execute()
+            )
         if res.data:
             # Ensure every row has a department_type (backfill on the fly)
             for row in res.data:
