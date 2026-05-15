@@ -11,8 +11,12 @@ import { ROLE_LABELS } from "@/lib/constants";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { HeartPulse, ChevronLeft, LogOut } from "lucide-react";
+import { HeartPulse, ChevronLeft, LogOut, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HospitalRole } from "@/types";
+
+// All departments are fully dynamic — every dept routes to /dept/[slug]
+const BUILTIN_DEPT_SLUGS = new Set<string>([]);
 
 export function AppSidebar() {
   const pathname = usePathname();
@@ -20,11 +24,33 @@ export function AppSidebar() {
   const logout = useAuthStore((s) => s.logout);
   const { sidebarCollapsed, toggleSidebar } = useUIStore();
   const hospitalName = useSetupStore((s) => s.hospitalName);
+  const departments = useSetupStore((s) => s.departments);
   const sidebarTitle = hospitalName || "Agentic Clinical";
 
+  // Standard nav items filtered by role
   const visibleItems = NAV_ITEMS.filter(
     (item) => !item.roles || (user && item.roles.includes(user.role))
   );
+
+  // All registered departments get dynamic sidebar links → /dept/[slug]
+  const customDeptItems = departments
+    .filter((d) => !BUILTIN_DEPT_SLUGS.has(d.slug))
+    .map((d) => ({
+      label: d.display_name || d.slug.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+      href: `/dept/${d.slug}`,
+      icon: Layers,
+      slug: d.slug,
+      isCustom: true,
+    }))
+    .filter((d) => {
+      // Board/CMO/Admin see all custom depts; others only see their own
+      if (!user) return false;
+      if ([HospitalRole.BOARD, HospitalRole.CMO, HospitalRole.ADMIN, HospitalRole.DEPT_HEAD].includes(user.role)) {
+        return true;
+      }
+      // For doctors/nurses/receptionist — show only if their department matches
+      return user.department.toLowerCase() === d.slug.toLowerCase();
+    });
 
   const initials = user?.full_name
     ?.split(" ")
@@ -46,7 +72,6 @@ export function AppSidebar() {
         sidebarCollapsed ? "justify-center px-0 py-3" : "gap-3 px-4 py-4"
       )}>
         {sidebarCollapsed ? (
-          // When collapsed: just the expand arrow, centered
           <Button
             variant="ghost"
             size="icon"
@@ -57,7 +82,6 @@ export function AppSidebar() {
             <ChevronLeft className="h-4 w-4 rotate-180" />
           </Button>
         ) : (
-          // When expanded: logo + name + collapse arrow
           <>
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10">
               <HeartPulse className="h-5 w-5 text-primary" />
@@ -82,6 +106,7 @@ export function AppSidebar() {
       {/* Nav Items */}
       <ScrollArea className="flex-1 py-2">
         <nav className="flex flex-col gap-0.5 px-2">
+          {/* Standard nav items */}
           {visibleItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
@@ -101,6 +126,39 @@ export function AppSidebar() {
               </Link>
             );
           })}
+
+          {/* Custom department divider + items */}
+          {customDeptItems.length > 0 && (
+            <>
+              {!sidebarCollapsed && (
+                <p className="px-3 pt-3 pb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
+                  Custom Depts
+                </p>
+              )}
+              {sidebarCollapsed && <div className="my-1 border-t border-sidebar-border/50" />}
+              {customDeptItems.map((item) => {
+                const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={sidebarCollapsed ? item.label : undefined}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all hover:bg-sidebar-accent",
+                      isActive
+                        ? "bg-sidebar-accent text-sidebar-primary shadow-sm"
+                        : "text-sidebar-foreground/70 hover:text-sidebar-foreground"
+                    )}
+                  >
+                    <Layers className={cn("h-4.5 w-4.5 shrink-0", isActive && "text-primary")} />
+                    {!sidebarCollapsed && (
+                      <span className="truncate">{item.label}</span>
+                    )}
+                  </Link>
+                );
+              })}
+            </>
+          )}
         </nav>
       </ScrollArea>
 
