@@ -114,6 +114,31 @@ function BoardPasswordChangePanel({ token, onChanged }: { token: string; onChang
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  /** Safely extract a human-readable string from any FastAPI error shape */
+  const extractErrorMsg = (e: unknown): string => {
+    const detail = (e as { response?: { data?: { detail?: unknown } } })
+      ?.response?.data?.detail;
+    if (!detail) return "Password change failed. Check your current password.";
+    // Plain string error
+    if (typeof detail === "string") return detail;
+    // Password strength dict: {message, unmet_rules}
+    if (typeof detail === "object" && !Array.isArray(detail) && detail !== null) {
+      const d = detail as Record<string, unknown>;
+      if (d.message) {
+        const rules = Array.isArray(d.unmet_rules) ? ` (${(d.unmet_rules as string[]).join(", ")})` : "";
+        return `${d.message}${rules}`;
+      }
+      return JSON.stringify(detail);
+    }
+    // Pydantic v2 validation array: [{type, loc, msg, input}]
+    if (Array.isArray(detail)) {
+      return detail
+        .map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as {msg: unknown}).msg) : JSON.stringify(d)))
+        .join("; ");
+    }
+    return String(detail);
+  };
+
   const handleChange = async () => {
     setError("");
     if (!current || !next || !confirm) { setError("All fields are required."); return; }
@@ -126,8 +151,7 @@ function BoardPasswordChangePanel({ token, onChanged }: { token: string; onChang
       await configService.confirmPasswordChanged(token);
       onChanged();
     } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setError(msg ?? "Password change failed. Check your current password.");
+      setError(extractErrorMsg(e));
     } finally {
       setLoading(false);
     }
