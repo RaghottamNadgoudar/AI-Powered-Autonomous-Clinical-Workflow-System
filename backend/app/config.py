@@ -218,7 +218,7 @@ class Settings(BaseSettings):
     max_tokens_routing: int = 150    # routing JSON only needs ~80 tokens
     max_tokens_reasoning: int = 400  # orchestration planning JSON needs ~200-300 tokens
     max_tokens_simple: int = 1024
-    llm_timeout_seconds: int = 75
+    llm_timeout_seconds: int = 20  # 20s per call; 2 parallel + tiebreaker = 60s max → under 120s frontend limit
     complexity_threshold: float = 0.6
 
     class Config:

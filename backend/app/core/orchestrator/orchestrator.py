@@ -377,7 +377,56 @@ class ClinicalOrchestrator:
                         logger.info(f"[Orchestrator] Follow-up detected, routing to previous: {routed_to}")
                         return await self._dispatch_direct(routed_to, query, user, greeting, conversation_history)
 
-        # ── Step 1: Consensus routing — both models vote ──────────────────────
+        # ── Step 1a: Keyword early routing (bypass LLM for obvious intents) ──────
+        # Saves ~20-40s when OpenRouter is slow or out of credits.
+        _q = query.lower().strip()
+        _KEYWORD_ROUTES: list[tuple[list[str], str]] = [
+            # HR agent
+            (["create doctor", "add doctor", "create nurse", "add nurse", "create staff",
+              "add staff", "onboard", "hire doctor", "hire nurse", "new staff",
+              "create pharmacist", "add pharmacist", "create admin", "add admin",
+              "create agent", "new doctor", "new nurse", "create a doctor", "create a nurse",
+              "create a staff", "add a doctor", "add a nurse"], "hr"),
+            # Config / DB agent
+            (["create department", "add department", "configure", "set up", "setup",
+              "create table", "create agent role", "new department"], "config"),
+        ]
+        for keywords, early_dept in _KEYWORD_ROUTES:
+            if any(kw in _q for kw in keywords):
+                logger.info(
+                    f"[Orchestrator] Keyword early-route: '{query[:60]}' → {early_dept}"
+                )
+                routing_result = {
+                    "department": early_dept,
+                    "method": "keyword_early_route",
+                    "high_vote": {"department": early_dept},
+                    "low_vote": {"department": early_dept},
+                    "tiebreaker_vote": None,
+                    "valid_departments": [early_dept],
+                    "total_latency_ms": 0,
+                }
+                target_dept = early_dept
+                routing_method = "keyword_early_route"
+                # Skip to Step 2 (RBAC check)
+                access_check = self._check_access(user, target_dept, query)
+                if not access_check["granted"]:
+                    self.audit_logger.log_access_denied_sync(
+                        user=user, target_department=target_dept,
+                        resource_type="department_data",
+                        denial_reason=access_check["reason"],
+                    )
+                    return {
+                        "path": "blocked", "status": "access_denied",
+                        "error": access_check["reason"],
+                        "your_role": user.role.value,
+                        "your_department": user.department.value,
+                        "requested_department": target_dept,
+                        "routing": routing_result,
+                        "help": "Contact your department head or CMO if you need access.",
+                    }
+                return await self._dispatch_direct(target_dept, query, user, greeting, conversation_history)
+
+        # ── Step 1b: Consensus routing — both models vote ──────────────────────
         from app.core.llm.consensus_router import consensus_router
 
         routing_result = await consensus_router.route(
