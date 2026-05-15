@@ -574,7 +574,11 @@ class QueryAgent(BaseAgent):
         When SQL execution fails with a 'column does not exist' error, find the
         correct column name from the DB schema using fuzzy matching (difflib).
 
-        No hardcoded column names — everything comes from the live schema.
+        Critically: only searches columns from tables actually referenced in the
+        failing SQL — avoids cross-table false matches (e.g. attending_doctor
+        exists in icubeds but not encounters; we don't want to "correct" an
+        encounters query by replacing the column with icubeds' column).
+
         Returns corrected SQL or None if correction is not possible.
         """
         from difflib import get_close_matches
@@ -594,9 +598,17 @@ class QueryAgent(BaseAgent):
 
         bad_col_lower = bad_col.lower()
 
-        # Build column map entirely from the live DB schema — no hardcoding
+        # Only look in tables actually referenced by this SQL (not all accessible
+        # tables) — prevents cross-table column hallucination corrections.
+        referenced_tables = self._extract_table_names_from_sql(sql)
+        search_tables = [
+            t for t in referenced_tables
+            if t in table_names  # must still be in the allowed set
+        ] or table_names  # fall back to all allowed tables if extraction fails
+
+        # Build column map from the restricted table set
         col_map: dict[str, str] = {}
-        for tbl in table_names:
+        for tbl in search_tables:
             for col_info in schema.get(tbl, {}).get("columns", []):
                 col_map[col_info["name"].lower()] = col_info["name"]
 
@@ -605,21 +617,25 @@ class QueryAgent(BaseAgent):
 
         matches = get_close_matches(bad_col_lower, col_map.keys(), n=1, cutoff=0.5)
         if not matches:
-            logger.warning("[QueryAgent] No schema match for bad column '%s'", bad_col)
+            logger.warning("[QueryAgent] No schema match for bad column '%s' in tables %s", bad_col, search_tables)
             return None
 
         correct_col = col_map[matches[0]]
+
+        # If the "correction" is the same bad column name, it didn't help
+        if correct_col.lower() == bad_col_lower:
+            logger.warning("[QueryAgent] Auto-correct found same name '%s' — skipping", correct_col)
+            return None
+
         logger.info(
-            "[QueryAgent] Schema auto-correct: '%s' → '%s'",
-            bad_col, correct_col,
+            "[QueryAgent] Schema auto-correct: '%s' → '%s' (tables searched: %s)",
+            bad_col, correct_col, search_tables,
         )
 
-        # Replace only whole-word occurrences (split on whitespace tokens to avoid
-        # touching string literals that happen to contain the column name)
+        # Replace only whole-word occurrences
         tokens = sql.split()
         corrected = []
         for tok in tokens:
-            # Strip punctuation wrappers to compare core identifier
             core = tok.strip('",();\n\r\t ')
             if core.lower() == bad_col_lower:
                 corrected.append(tok.replace(core, correct_col))
@@ -1032,91 +1048,11 @@ class QueryAgent(BaseAgent):
         schema_context: str,
         schema: Optional[dict] = None,
     ) -> tuple[Optional[str], str]:
-        rule_sql = self._generate_rule_based_sql(nl_query, schema or {})
-        if rule_sql:
-            return rule_sql
+        """Route every query directly to Llama 70B (Groq) — no pattern matching."""
         return self._generate_sql_with_model(nl_query, user_role, schema_context)
 
-    def _generate_rule_based_sql(
-        self,
-        nl_query: str,
-        schema: dict,
-    ) -> Optional[tuple[str, str]]:
-        """Deterministic SQL for high-frequency clinical lookup intents."""
-        q = (nl_query or "").lower()
-        tables = set(schema.keys())
-
-        def has_columns(table: str, required: set[str]) -> bool:
-            cols = {
-                c.get("name")
-                for c in schema.get(table, {}).get("columns", [])
-                if isinstance(c, dict)
-            }
-            return required.issubset(cols)
-
-        patient_match = re.search(r"\bP-\d+\b", nl_query or "", re.IGNORECASE)
-        if patient_match and "chief complaint" in q:
-            patient_id = patient_match.group(0).upper()
-            if "encounters" in tables and has_columns(
-                "encounters",
-                {"encounter_id", "patient_id", "chief_complaint", "encounter_date"},
-            ):
-                return (
-                    "SELECT encounter_id, patient_id, facility_department, chief_complaint, "
-                    "encounter_date, status FROM encounters "
-                    f"WHERE patient_id ILIKE '{patient_id}' "
-                    "ORDER BY encounter_date DESC LIMIT 5",
-                    "Showing recent encounter chief complaints for the patient.",
-                )
-            if "admissions" in tables and has_columns(
-                "admissions",
-                {"admission_id", "patient_id", "chief_complaint", "admission_datetime"},
-            ):
-                return (
-                    "SELECT admission_id, patient_id, department, chief_complaint, "
-                    "admission_datetime, admission_status FROM admissions "
-                    f"WHERE patient_id ILIKE '{patient_id}' "
-                    "ORDER BY admission_datetime DESC LIMIT 5",
-                    "Showing recent admission chief complaints for the patient.",
-                )
-
-        admitted_today = (
-            ("admitted" in q or "admission" in q or "admissions" in q)
-            and ("today" in q or "current" in q)
-        )
-        if admitted_today and "admissions" in tables and has_columns(
-            "admissions",
-            {"admission_id", "patient_id", "department", "admission_datetime"},
-        ):
-            dept = None
-            for candidate in ("icu", "er", "pharmacy", "surgery", "clinical", "general"):
-                if re.search(rf"\b{re.escape(candidate)}\b", q):
-                    dept = candidate
-                    break
-            if dept:
-                if "patients" in tables and has_columns("patients", {"patient_id", "full_name"}):
-                    return (
-                        "SELECT a.admission_id, a.patient_id, p.full_name, a.department, "
-                        "a.bed_id, a.chief_complaint, a.acuity_score, "
-                        "a.admission_status, a.admission_datetime "
-                        "FROM admissions a LEFT JOIN patients p ON p.patient_id = a.patient_id "
-                        f"WHERE a.department ILIKE '{dept}' "
-                        "AND a.admission_datetime::date = CURRENT_DATE "
-                        "ORDER BY a.admission_datetime DESC LIMIT 50",
-                        f"Listing {dept.upper()} admissions for today.",
-                    )
-                return (
-                    "SELECT admission_id, patient_id, department, bed_id, chief_complaint, "
-                    "acuity_score, admission_status, admission_datetime FROM admissions "
-                    f"WHERE department ILIKE '{dept}' "
-                    "AND admission_datetime::date = CURRENT_DATE "
-                    "ORDER BY admission_datetime DESC LIMIT 50",
-                    f"Listing {dept.upper()} admissions for today.",
-                )
-
-        return None
-
     def _generate_sql_with_model(
+
         self,
         nl_query: str,
         user_role: str,
