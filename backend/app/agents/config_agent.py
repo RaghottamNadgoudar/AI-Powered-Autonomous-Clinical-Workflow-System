@@ -617,7 +617,9 @@ class ConfigAgent(BaseAgent):
         }
 
         # Check which universal tables already exist
-        existing_res = sb.rpc("execute_select_query", {
+        from app.services.supabase_client import get_supabase_admin
+        sb_admin = get_supabase_admin()
+        existing_res = sb_admin.rpc("execute_select_query", {
             "sql_query": "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
         }).execute()
         existing_tables = {r["table_name"] for r in (existing_res.data or [])}
@@ -626,25 +628,10 @@ class ConfigAgent(BaseAgent):
         for table_name, ddl in ddl_blocks.items():
             if table_name not in existing_tables:
                 try:
-                    sb.rpc("execute_ddl", {"sql": ddl}).execute()
-                except Exception:
-                    # Fallback: run via supabase SQL API
-                    try:
-                        import httpx, json as _json
-                        from app.config import settings
-                        resp = httpx.post(
-                            f"{settings.supabase_url}/rest/v1/rpc/execute_ddl",
-                            headers={
-                                "apikey": settings.supabase_service_role_key,
-                                "Authorization": f"Bearer {settings.supabase_service_role_key}",
-                                "Content-Type": "application/json",
-                            },
-                            json={"sql": ddl},
-                            timeout=15,
-                        )
-                    except Exception:
-                        pass
-                created.append(table_name)
+                    sb_admin.rpc("exec_sql", {"query": ddl}).execute()
+                    created.append(table_name)
+                except Exception as ddl_err:
+                    logger.warning(f"DDL failed for {table_name}: {ddl_err}")
 
         # Execute department-specific DDL
         for slug_keyword, (table_name, ddl) in DEPT_SPECIFIC_TABLES.items():
@@ -652,9 +639,9 @@ class ConfigAgent(BaseAgent):
             if any(slug_keyword in slug for slug in dept_slugs):
                 if table_name not in existing_tables:
                     try:
-                        sb.rpc("execute_ddl", {"sql": ddl}).execute()
-                    except Exception:
-                        pass
+                        sb_admin.rpc("exec_sql", {"query": ddl}).execute()
+                    except Exception as ddl_err:
+                        logger.warning(f"Dept DDL failed for {table_name}: {ddl_err}")
                     created.append(table_name)
 
                 # Register dept_tables mapping

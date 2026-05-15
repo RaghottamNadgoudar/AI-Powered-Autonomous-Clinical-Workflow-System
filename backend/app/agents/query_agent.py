@@ -956,7 +956,7 @@ class QueryAgent(BaseAgent):
             f"ORDER BY table_name, ordinal_position"
         )
         try:
-            result = sb.rpc("execute_select_query", {"query_text": col_sql}).execute()
+            result = sb.rpc("execute_select_query", {"sql_query": col_sql}).execute()
             rows = result.data or []
         except Exception:
             rows = []
@@ -1001,7 +1001,7 @@ class QueryAgent(BaseAgent):
                         f"SELECT DISTINCT {col_info['name']} FROM {table} "
                         f"WHERE {col_info['name']} IS NOT NULL LIMIT 25"
                     )
-                    res = sb.rpc("execute_select_query", {"query_text": dist_sql}).execute()
+                    res = sb.rpc("execute_select_query", {"sql_query": dist_sql}).execute()
                     vals = [r[col_info["name"]] for r in (res.data or []) if r.get(col_info["name"])]
                     if len(vals) <= 20:
                         col_info["samples"] = vals
@@ -1202,7 +1202,7 @@ class QueryAgent(BaseAgent):
         """Execute SQL via RPC only — no regex fallback."""
         from app.services.supabase_client import get_supabase
         sb = get_supabase()
-        result = sb.rpc("execute_select_query", {"query_text": sql}).execute()
+        result = sb.rpc("execute_select_query", {"sql_query": sql}).execute()
         data = result.data or []
         return data, len(data)
 

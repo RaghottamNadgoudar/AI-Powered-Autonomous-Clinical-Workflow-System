@@ -123,6 +123,9 @@ def _build_create_table_sql(
 ) -> str:
     col_defs = []
     for orig, col in col_mapping.items():
+        # Skip if the mapped column name would conflict with the system PK column
+        if col in ("_import_id",):
+            continue
         pg_type = col_types.get(orig, "TEXT")
         col_defs.append(f'    "{col}" {pg_type}')
     cols_sql = ",\n".join(col_defs)
@@ -267,9 +270,8 @@ def import_csv(
 
         # 4. Notify PostgREST to reload schema so the new table becomes queryable
         try:
-            from app.services.supabase_client import get_supabase
-            get_supabase().rpc("execute_select_query", {
-                "sql_query": "SELECT pg_notify('pgrst', 'reload schema')"
+            get_supabase_admin().rpc("exec_sql", {
+                "query": "SELECT pg_notify('pgrst', 'reload schema')"
             }).execute()
         except Exception:
             pass
