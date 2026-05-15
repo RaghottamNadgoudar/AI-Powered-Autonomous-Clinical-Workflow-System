@@ -54,7 +54,7 @@ def _load_dynamic_agents():
                 register_agent(row["department"], agent)
                 logger.info(f"Restored dynamic agent: {row['department']}")
     except Exception as e:
-        logger.warning(f"Could not load dynamic agents from Supabase: {e}")
+        logger.debug(f"Could not load dynamic agents from Supabase (non-critical): {e}")
 
 
 def _check_and_bootstrap() -> bool:
