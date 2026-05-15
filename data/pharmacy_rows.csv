@@ -1,0 +1,1001 @@
+_import_id,drug_id,drug_name,generic_name,category,unit,quantity_in_stock,reorder_level,expiry_date,controlled_substance,requires_prescription,price_per_unit,supplier,last_restocked,is_available
+1,DRUG-0001,Pantoprazole 40mg,Pantoprazole,PPI,tablet,78,47,2026-07-21 00:00:00+00,false,true,0.64,PharmaDist,2026-01-27 21:39:32,true
+2,DRUG-0002,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,70,48,2028-03-03 00:00:00+00,true,true,6.25,PharmaDist,2026-02-20 00:27:21,true
+3,DRUG-0003,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,246,45,2027-03-17 00:00:00+00,false,true,14.53,Cardinal Health,2026-03-29 08:01:08,true
+4,DRUG-0004,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,239,83,2027-05-09 00:00:00+00,true,true,4.62,PharmaDist,2026-02-18 07:41:02,true
+5,DRUG-0005,Atorvastatin 20mg,Atorvastatin,statin,tablet,101,55,2026-07-09 00:00:00+00,false,true,0.58,Cardinal Health,2026-04-12 01:06:20,true
+6,DRUG-0006,Pantoprazole 40mg,Pantoprazole,PPI,tablet,300,59,2026-10-22 00:00:00+00,false,true,0.32,MedLine,2026-03-08 02:59:12,true
+7,DRUG-0007,Diazepam 5mg,Diazepam,benzodiazepine,tablet,228,74,2026-12-29 00:00:00+00,true,true,0.56,HealthCare Logistics,2026-03-26 12:24:44,true
+8,DRUG-0008,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,310,69,2027-10-27 00:00:00+00,false,true,0.8,HealthCare Logistics,2026-03-02 08:18:56,true
+9,DRUG-0009,Diazepam 5mg,Diazepam,benzodiazepine,tablet,323,28,2026-04-29 00:00:00+00,true,true,0.47,Cardinal Health,2026-02-18 14:36:20,true
+10,DRUG-0010,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,209,57,2028-01-15 00:00:00+00,false,true,12.85,Cardinal Health,2026-02-28 05:44:04,true
+11,DRUG-0011,Vancomycin 500mg,Vancomycin,antibiotic,vial,15,34,2027-02-19 00:00:00+00,false,true,11.06,MedLine,2026-04-11 19:50:48,true
+12,DRUG-0012,Atorvastatin 20mg,Atorvastatin,statin,tablet,183,51,2028-01-27 00:00:00+00,false,true,0.23,HealthCare Logistics,2026-03-02 03:39:51,true
+13,DRUG-0013,Metformin 500mg,Metformin,antidiabetic,tablet,399,60,2027-02-15 00:00:00+00,false,true,0.14,MedSupply Co,2026-04-04 15:11:45,true
+14,DRUG-0014,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,109,79,2027-02-18 00:00:00+00,true,true,13.51,PharmaDist,2026-03-20 13:38:31,true
+15,DRUG-0015,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,197,56,2027-09-16 00:00:00+00,false,true,0.6,PharmaDist,2026-02-04 00:44:46,true
+16,DRUG-0016,Propofol 200mg/20mL,Propofol,anesthetic,vial,142,97,2028-02-11 00:00:00+00,true,true,28.82,MedSupply Co,2026-03-21 18:19:17,true
+17,DRUG-0017,Diazepam 5mg,Diazepam,benzodiazepine,tablet,330,73,2027-06-14 00:00:00+00,true,true,0.61,HealthCare Logistics,2026-04-14 00:16:16,true
+18,DRUG-0018,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,101,45,2027-08-13 00:00:00+00,true,true,5.74,MedLine,2026-01-29 13:57:27,true
+19,DRUG-0019,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,215,35,2026-09-17 00:00:00+00,false,true,6.24,Cardinal Health,2026-02-25 18:35:53,true
+20,DRUG-0020,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,196,50,2027-01-11 00:00:00+00,false,true,12.49,MedSupply Co,2026-03-28 12:46:35,true
+21,DRUG-0021,Azithromycin 500mg,Azithromycin,antibiotic,tablet,438,93,2027-07-11 00:00:00+00,false,true,2.48,HealthCare Logistics,2026-02-06 18:18:43,true
+22,DRUG-0022,Ondansetron 4mg,Ondansetron,antiemetic,tablet,495,71,2027-09-23 00:00:00+00,false,true,0.56,Cardinal Health,2026-01-28 20:04:53,true
+23,DRUG-0023,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,330,22,2026-07-01 00:00:00+00,true,true,6.04,MedLine,2026-04-05 06:13:40,true
+24,DRUG-0024,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,140,60,2027-05-09 00:00:00+00,true,true,6.52,MedSupply Co,2026-03-20 01:32:51,true
+25,DRUG-0025,Pantoprazole 40mg,Pantoprazole,PPI,tablet,160,83,2027-05-02 00:00:00+00,false,true,0.53,HealthCare Logistics,2026-04-02 15:47:13,true
+26,DRUG-0026,Insulin Glargine,Insulin glargine,insulin,vial,252,35,2027-12-18 00:00:00+00,false,true,53.72,MedSupply Co,2026-01-27 21:10:16,true
+27,DRUG-0027,Omeprazole 20mg,Omeprazole,PPI,capsule,24,21,2027-02-19 00:00:00+00,false,false,0.26,MedLine,2026-02-16 00:20:17,true
+28,DRUG-0028,Atorvastatin 20mg,Atorvastatin,statin,tablet,45,44,2027-04-07 00:00:00+00,false,true,0.49,Cardinal Health,2026-01-25 12:26:20,true
+29,DRUG-0029,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,352,26,2026-05-09 00:00:00+00,false,true,0.18,MedSupply Co,2026-01-29 16:46:50,true
+30,DRUG-0030,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,38,53,2027-12-13 00:00:00+00,true,true,3.98,MedLine,2026-02-20 05:51:55,true
+31,DRUG-0031,Metoprolol 50mg,Metoprolol,beta blocker,tablet,87,37,2026-07-26 00:00:00+00,false,true,0.43,PharmaDist,2026-02-25 01:01:25,true
+32,DRUG-0032,Tramadol 50mg,Tramadol,opioid analgesic,capsule,75,94,2027-05-23 00:00:00+00,true,true,0.92,MedLine,2026-03-30 22:01:32,true
+33,DRUG-0033,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,267,87,2027-07-28 00:00:00+00,false,true,0.67,MedLine,2026-02-21 06:38:02,true
+34,DRUG-0034,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,395,81,2026-12-21 00:00:00+00,true,true,8.39,HealthCare Logistics,2026-04-04 02:33:48,true
+35,DRUG-0035,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,180,91,2026-11-29 00:00:00+00,false,true,0.72,PharmaDist,2026-04-02 12:18:38,true
+36,DRUG-0036,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,38,83,2026-04-08 00:00:00+00,false,true,0.33,PharmaDist,2026-03-11 11:47:39,false
+37,DRUG-0037,Ondansetron 4mg,Ondansetron,antiemetic,tablet,197,44,2027-03-09 00:00:00+00,false,true,1.23,PharmaDist,2026-04-14 01:40:17,true
+38,DRUG-0038,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,389,87,2027-02-09 00:00:00+00,false,true,11.68,HealthCare Logistics,2026-04-03 19:52:41,true
+39,DRUG-0039,Insulin Glargine,Insulin glargine,insulin,vial,335,39,2026-07-12 00:00:00+00,false,true,53.91,PharmaDist,2026-02-15 06:43:49,true
+40,DRUG-0040,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,186,69,2027-12-21 00:00:00+00,false,true,0.39,Cardinal Health,2026-02-13 17:59:50,true
+41,DRUG-0041,Pantoprazole 40mg,Pantoprazole,PPI,tablet,204,44,2027-06-02 00:00:00+00,false,true,0.28,PharmaDist,2026-04-01 16:02:25,true
+42,DRUG-0042,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,487,93,2026-08-23 00:00:00+00,true,true,5.89,MedLine,2026-04-20 02:36:35,true
+43,DRUG-0043,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,381,34,2027-07-10 00:00:00+00,false,true,0.67,PharmaDist,2026-02-19 22:30:46,true
+44,DRUG-0044,Paracetamol 500mg,Acetaminophen,analgesic,tablet,243,87,2026-12-22 00:00:00+00,false,false,0.12,MedSupply Co,2026-03-19 11:13:35,true
+45,DRUG-0045,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,181,75,2027-05-06 00:00:00+00,false,true,0.41,Cardinal Health,2026-03-07 20:52:27,true
+46,DRUG-0046,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,170,26,2027-04-08 00:00:00+00,false,true,10.74,MedSupply Co,2026-01-29 19:24:58,true
+47,DRUG-0047,Furosemide 40mg,Furosemide,diuretic,tablet,195,74,2026-10-05 00:00:00+00,false,true,0.16,MedLine,2026-02-11 04:32:15,true
+48,DRUG-0048,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,141,87,2027-09-08 00:00:00+00,false,true,5.64,MedLine,2026-02-04 15:20:35,true
+49,DRUG-0049,Warfarin 5mg,Warfarin,anticoagulant,tablet,25,51,2026-11-05 00:00:00+00,false,true,0.49,MedSupply Co,2026-01-30 04:44:40,true
+50,DRUG-0050,Diazepam 5mg,Diazepam,benzodiazepine,tablet,18,93,2026-06-01 00:00:00+00,true,true,0.36,Cardinal Health,2026-02-03 20:20:46,true
+51,DRUG-0051,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,115,99,2027-05-14 00:00:00+00,false,true,12.0,MedLine,2026-03-04 04:24:50,true
+52,DRUG-0052,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,112,54,2026-09-17 00:00:00+00,false,true,0.85,PharmaDist,2026-02-27 18:58:06,true
+53,DRUG-0053,Furosemide 40mg,Furosemide,diuretic,tablet,147,96,2026-03-29 00:00:00+00,false,true,0.19,MedSupply Co,2026-02-12 00:11:22,false
+54,DRUG-0054,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,464,99,2027-02-01 00:00:00+00,false,true,11.2,PharmaDist,2026-02-10 13:35:43,true
+55,DRUG-0055,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,348,28,2027-03-01 00:00:00+00,true,true,7.5,MedLine,2026-02-07 19:25:15,true
+56,DRUG-0056,Paracetamol 500mg,Acetaminophen,analgesic,tablet,341,80,2026-04-16 00:00:00+00,false,false,0.11,PharmaDist,2026-02-19 15:41:53,false
+57,DRUG-0057,Diazepam 5mg,Diazepam,benzodiazepine,tablet,39,41,2026-04-04 00:00:00+00,true,true,0.61,Cardinal Health,2026-02-28 05:28:43,false
+58,DRUG-0058,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,298,20,2026-12-04 00:00:00+00,false,true,6.42,MedLine,2026-02-04 15:48:45,true
+59,DRUG-0059,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,419,22,2027-01-17 00:00:00+00,false,false,0.21,PharmaDist,2026-03-17 00:53:26,true
+60,DRUG-0060,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,85,38,2026-07-06 00:00:00+00,false,true,15.08,HealthCare Logistics,2026-04-13 02:07:49,true
+61,DRUG-0061,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,171,77,2027-03-20 00:00:00+00,false,true,0.32,Cardinal Health,2026-02-19 00:34:09,true
+62,DRUG-0062,Warfarin 5mg,Warfarin,anticoagulant,tablet,249,52,2026-04-08 00:00:00+00,false,true,0.28,HealthCare Logistics,2026-02-23 06:37:04,false
+63,DRUG-0063,Metoprolol 50mg,Metoprolol,beta blocker,tablet,170,86,2027-11-26 00:00:00+00,false,true,0.51,MedLine,2026-02-04 23:40:37,true
+64,DRUG-0064,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,351,86,2026-04-16 00:00:00+00,false,true,12.28,PharmaDist,2026-03-05 21:02:13,false
+65,DRUG-0065,Tramadol 50mg,Tramadol,opioid analgesic,capsule,112,38,2026-04-26 00:00:00+00,true,true,0.55,PharmaDist,2026-03-22 02:47:36,true
+66,DRUG-0066,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,356,75,2026-06-25 00:00:00+00,false,true,0.28,PharmaDist,2026-03-02 17:12:42,true
+67,DRUG-0067,Furosemide 40mg,Furosemide,diuretic,tablet,55,55,2028-02-19 00:00:00+00,false,true,0.36,Cardinal Health,2026-04-22 08:15:44,true
+68,DRUG-0068,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,230,87,2028-02-19 00:00:00+00,false,true,0.15,HealthCare Logistics,2026-04-21 06:06:10,true
+69,DRUG-0069,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,200,95,2027-01-02 00:00:00+00,true,true,11.26,HealthCare Logistics,2026-02-12 12:59:28,true
+70,DRUG-0070,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,296,86,2027-12-13 00:00:00+00,false,false,0.24,MedSupply Co,2026-03-08 02:57:31,true
+71,DRUG-0071,Azithromycin 500mg,Azithromycin,antibiotic,tablet,232,92,2027-03-16 00:00:00+00,false,true,2.45,HealthCare Logistics,2026-02-04 17:41:14,true
+72,DRUG-0072,Paracetamol 500mg,Acetaminophen,analgesic,tablet,255,38,2026-08-26 00:00:00+00,false,false,0.12,Cardinal Health,2026-02-22 04:09:54,true
+73,DRUG-0073,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,285,40,2027-01-15 00:00:00+00,false,true,3.82,MedSupply Co,2026-04-12 16:33:32,true
+74,DRUG-0074,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,7,78,2027-01-09 00:00:00+00,true,true,2.25,Cardinal Health,2026-02-06 00:33:03,true
+75,DRUG-0075,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,250,59,2027-03-21 00:00:00+00,false,false,0.1,MedSupply Co,2026-01-29 21:12:17,true
+76,DRUG-0076,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,70,64,2027-08-22 00:00:00+00,false,true,13.79,Cardinal Health,2026-02-09 02:11:13,true
+77,DRUG-0077,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,365,54,2028-04-14 00:00:00+00,false,true,0.37,PharmaDist,2026-03-07 23:40:33,true
+78,DRUG-0078,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,470,30,2026-04-27 00:00:00+00,false,true,8.78,MedLine,2026-02-28 11:16:39,true
+79,DRUG-0079,Omeprazole 20mg,Omeprazole,PPI,capsule,415,69,2026-07-04 00:00:00+00,false,false,0.37,HealthCare Logistics,2026-02-23 08:41:18,true
+80,DRUG-0080,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,159,42,2028-02-19 00:00:00+00,false,true,5.38,HealthCare Logistics,2026-04-13 03:15:59,true
+81,DRUG-0081,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,71,45,2027-05-26 00:00:00+00,false,true,8.25,Cardinal Health,2026-02-13 09:50:50,true
+82,DRUG-0082,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,156,30,2027-12-29 00:00:00+00,true,true,3.78,MedLine,2026-03-19 00:48:08,true
+83,DRUG-0083,Atorvastatin 20mg,Atorvastatin,statin,tablet,192,75,2027-09-16 00:00:00+00,false,true,0.24,MedLine,2026-04-02 10:22:21,true
+84,DRUG-0084,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,257,65,2027-06-06 00:00:00+00,true,true,12.03,MedLine,2026-03-06 20:46:26,true
+85,DRUG-0085,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,236,23,2026-04-22 00:00:00+00,false,true,14.04,MedLine,2026-02-02 14:58:45,false
+86,DRUG-0086,Pantoprazole 40mg,Pantoprazole,PPI,tablet,71,98,2026-11-29 00:00:00+00,false,true,0.66,Cardinal Health,2026-03-15 18:27:11,true
+87,DRUG-0087,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,65,99,2027-10-26 00:00:00+00,true,true,7.89,HealthCare Logistics,2026-01-30 05:40:21,true
+88,DRUG-0088,Pantoprazole 40mg,Pantoprazole,PPI,tablet,432,70,2028-02-10 00:00:00+00,false,true,0.31,MedSupply Co,2026-03-10 23:20:42,true
+89,DRUG-0089,Azithromycin 500mg,Azithromycin,antibiotic,tablet,390,86,2026-05-20 00:00:00+00,false,true,1.58,MedSupply Co,2026-01-30 08:22:05,true
+90,DRUG-0090,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,424,33,2026-07-03 00:00:00+00,false,true,8.33,HealthCare Logistics,2026-03-20 22:30:12,true
+91,DRUG-0091,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,353,62,2026-07-28 00:00:00+00,false,true,9.05,Cardinal Health,2026-03-31 12:25:15,true
+92,DRUG-0092,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,378,26,2027-09-05 00:00:00+00,false,true,14.12,PharmaDist,2026-03-20 14:35:39,true
+93,DRUG-0093,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,495,83,2028-02-15 00:00:00+00,false,true,0.2,PharmaDist,2026-02-23 06:03:15,true
+94,DRUG-0094,Furosemide 40mg,Furosemide,diuretic,tablet,159,20,2027-12-24 00:00:00+00,false,true,0.34,PharmaDist,2026-02-05 04:12:56,true
+95,DRUG-0095,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,0,39,2026-07-27 00:00:00+00,false,true,0.6,Cardinal Health,2026-02-03 10:38:00,false
+96,DRUG-0096,Omeprazole 20mg,Omeprazole,PPI,capsule,104,33,2027-08-25 00:00:00+00,false,false,0.39,MedLine,2026-03-03 23:21:14,true
+97,DRUG-0097,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,474,35,2027-08-03 00:00:00+00,false,false,0.16,PharmaDist,2026-04-14 16:17:40,true
+98,DRUG-0098,Omeprazole 20mg,Omeprazole,PPI,capsule,430,89,2027-12-13 00:00:00+00,false,false,0.3,MedLine,2026-04-18 11:16:16,true
+99,DRUG-0099,Warfarin 5mg,Warfarin,anticoagulant,tablet,315,35,2028-01-06 00:00:00+00,false,true,0.3,MedSupply Co,2026-02-11 23:33:29,true
+100,DRUG-0100,Metformin 500mg,Metformin,antidiabetic,tablet,419,50,2028-04-23 00:00:00+00,false,true,0.15,Cardinal Health,2026-02-13 11:46:35,true
+101,DRUG-0101,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,245,57,2026-07-06 00:00:00+00,false,true,5.03,Cardinal Health,2026-03-13 21:36:51,true
+102,DRUG-0102,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,341,55,2028-03-09 00:00:00+00,true,true,6.52,MedSupply Co,2026-03-11 02:02:18,true
+103,DRUG-0103,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,416,74,2027-01-10 00:00:00+00,false,true,5.63,MedLine,2026-02-05 16:50:23,true
+104,DRUG-0104,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,199,21,2026-04-29 00:00:00+00,false,true,12.55,Cardinal Health,2026-03-09 04:38:12,true
+105,DRUG-0105,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,464,65,2027-07-18 00:00:00+00,false,false,0.29,MedLine,2026-02-20 22:09:28,true
+106,DRUG-0106,Paracetamol 500mg,Acetaminophen,analgesic,tablet,81,65,2027-08-23 00:00:00+00,false,false,0.13,PharmaDist,2026-02-27 21:46:01,true
+107,DRUG-0107,Diazepam 5mg,Diazepam,benzodiazepine,tablet,361,87,2026-05-29 00:00:00+00,true,true,0.43,PharmaDist,2026-03-29 17:19:38,true
+108,DRUG-0108,Metformin 500mg,Metformin,antidiabetic,tablet,180,92,2028-03-27 00:00:00+00,false,true,0.2,PharmaDist,2026-02-21 01:30:15,true
+109,DRUG-0109,Azithromycin 500mg,Azithromycin,antibiotic,tablet,390,58,2026-06-03 00:00:00+00,false,true,2.37,MedLine,2026-03-02 14:17:10,true
+110,DRUG-0110,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,310,43,2027-08-27 00:00:00+00,false,true,7.03,Cardinal Health,2026-02-19 04:57:54,true
+111,DRUG-0111,Metformin 500mg,Metformin,antidiabetic,tablet,357,61,2027-11-10 00:00:00+00,false,true,0.28,HealthCare Logistics,2026-03-22 18:53:33,true
+112,DRUG-0112,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,424,71,2026-04-25 00:00:00+00,false,true,2.41,PharmaDist,2026-02-16 12:50:05,false
+113,DRUG-0113,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,340,33,2028-02-19 00:00:00+00,false,true,0.85,MedLine,2026-02-25 11:06:20,true
+114,DRUG-0114,Pantoprazole 40mg,Pantoprazole,PPI,tablet,118,50,2026-09-20 00:00:00+00,false,true,0.3,MedLine,2026-04-08 10:05:55,true
+115,DRUG-0115,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,472,28,2026-12-07 00:00:00+00,false,true,4.68,MedSupply Co,2026-01-28 16:06:56,true
+116,DRUG-0116,Tramadol 50mg,Tramadol,opioid analgesic,capsule,383,29,2027-04-13 00:00:00+00,true,true,0.61,Cardinal Health,2026-03-27 07:56:47,true
+117,DRUG-0117,Ondansetron 4mg,Ondansetron,antiemetic,tablet,15,42,2028-03-10 00:00:00+00,false,true,0.98,MedLine,2026-03-02 16:51:50,true
+118,DRUG-0118,Metformin 500mg,Metformin,antidiabetic,tablet,326,93,2026-10-12 00:00:00+00,false,true,0.27,HealthCare Logistics,2026-03-13 17:16:39,true
+119,DRUG-0119,Insulin Glargine,Insulin glargine,insulin,vial,347,56,2028-04-23 00:00:00+00,false,true,29.02,PharmaDist,2026-03-08 04:21:53,true
+120,DRUG-0120,Ondansetron 4mg,Ondansetron,antiemetic,tablet,270,44,2026-04-19 00:00:00+00,false,true,0.63,MedSupply Co,2026-02-13 19:12:23,false
+121,DRUG-0121,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,414,37,2027-03-29 00:00:00+00,false,false,0.28,MedLine,2026-03-21 05:08:53,true
+122,DRUG-0122,Propofol 200mg/20mL,Propofol,anesthetic,vial,442,29,2028-02-22 00:00:00+00,true,true,15.5,Cardinal Health,2026-03-14 05:05:50,true
+123,DRUG-0123,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,426,46,2027-07-24 00:00:00+00,false,true,0.35,Cardinal Health,2026-02-28 05:23:28,true
+124,DRUG-0124,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,316,91,2026-06-02 00:00:00+00,true,true,10.68,MedLine,2026-03-07 13:05:57,true
+125,DRUG-0125,Furosemide 40mg,Furosemide,diuretic,tablet,192,29,2026-08-03 00:00:00+00,false,true,0.27,Cardinal Health,2026-02-22 23:50:38,true
+126,DRUG-0126,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,60,83,2027-12-01 00:00:00+00,false,true,0.66,Cardinal Health,2026-02-26 04:01:25,true
+127,DRUG-0127,Paracetamol 500mg,Acetaminophen,analgesic,tablet,114,57,2026-12-08 00:00:00+00,false,false,0.19,MedLine,2026-04-03 07:40:13,true
+128,DRUG-0128,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,34,40,2026-06-10 00:00:00+00,true,true,11.71,Cardinal Health,2026-03-21 21:36:03,true
+129,DRUG-0129,Omeprazole 20mg,Omeprazole,PPI,capsule,436,86,2027-08-20 00:00:00+00,false,false,0.57,HealthCare Logistics,2026-03-04 19:10:26,true
+130,DRUG-0130,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,29,89,2026-07-17 00:00:00+00,false,true,6.19,Cardinal Health,2026-03-11 18:23:04,true
+131,DRUG-0131,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,469,53,2026-04-28 00:00:00+00,false,true,0.3,HealthCare Logistics,2026-03-06 22:52:16,true
+132,DRUG-0132,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,102,62,2026-05-25 00:00:00+00,false,true,13.88,PharmaDist,2026-02-13 20:49:22,true
+133,DRUG-0133,Propofol 200mg/20mL,Propofol,anesthetic,vial,418,62,2028-02-03 00:00:00+00,true,true,28.33,MedSupply Co,2026-02-16 21:57:09,true
+134,DRUG-0134,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,37,92,2028-03-14 00:00:00+00,false,true,9.33,MedSupply Co,2026-02-27 14:48:11,true
+135,DRUG-0135,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,486,73,2027-12-13 00:00:00+00,false,true,0.6,MedSupply Co,2026-04-21 04:59:34,true
+136,DRUG-0136,Propofol 200mg/20mL,Propofol,anesthetic,vial,245,36,2026-05-07 00:00:00+00,true,true,13.95,MedSupply Co,2026-01-28 11:52:44,true
+137,DRUG-0137,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,259,48,2027-06-10 00:00:00+00,false,true,7.55,MedLine,2026-02-23 11:56:26,true
+138,DRUG-0138,Azithromycin 500mg,Azithromycin,antibiotic,tablet,435,49,2026-05-21 00:00:00+00,false,true,0.84,MedSupply Co,2026-04-10 03:34:27,true
+139,DRUG-0139,Azithromycin 500mg,Azithromycin,antibiotic,tablet,415,45,2027-04-18 00:00:00+00,false,true,1.71,MedSupply Co,2026-03-19 16:20:01,true
+140,DRUG-0140,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,26,69,2028-03-07 00:00:00+00,false,true,8.36,PharmaDist,2026-03-07 18:14:30,true
+141,DRUG-0141,Metoprolol 50mg,Metoprolol,beta blocker,tablet,218,90,2027-06-17 00:00:00+00,false,true,0.26,MedSupply Co,2026-04-22 03:25:41,true
+142,DRUG-0142,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,462,67,2027-03-12 00:00:00+00,false,true,4.11,MedLine,2026-01-30 15:53:38,true
+143,DRUG-0143,Omeprazole 20mg,Omeprazole,PPI,capsule,118,31,2026-11-13 00:00:00+00,false,false,0.44,MedLine,2026-04-07 14:40:09,true
+144,DRUG-0144,Pantoprazole 40mg,Pantoprazole,PPI,tablet,454,88,2026-04-10 00:00:00+00,false,true,0.51,PharmaDist,2026-04-13 22:28:15,false
+145,DRUG-0145,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,39,27,2026-09-26 00:00:00+00,false,false,0.13,HealthCare Logistics,2026-01-29 06:47:54,true
+146,DRUG-0146,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,179,97,2026-12-01 00:00:00+00,true,true,14.83,HealthCare Logistics,2026-02-06 15:11:07,true
+147,DRUG-0147,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,203,81,2028-01-27 00:00:00+00,false,true,5.95,MedSupply Co,2026-02-01 10:53:53,true
+148,DRUG-0148,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,480,89,2028-03-17 00:00:00+00,false,true,7.06,HealthCare Logistics,2026-04-22 04:34:40,true
+149,DRUG-0149,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,439,48,2027-01-29 00:00:00+00,false,true,0.23,HealthCare Logistics,2026-04-10 18:56:31,true
+150,DRUG-0150,Propofol 200mg/20mL,Propofol,anesthetic,vial,149,51,2026-12-24 00:00:00+00,true,true,19.59,HealthCare Logistics,2026-04-02 18:51:02,true
+151,DRUG-0151,Propofol 200mg/20mL,Propofol,anesthetic,vial,257,33,2027-05-20 00:00:00+00,true,true,9.19,Cardinal Health,2026-03-13 05:52:14,true
+152,DRUG-0152,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,40,46,2027-09-10 00:00:00+00,false,true,14.12,PharmaDist,2026-02-23 15:29:04,true
+153,DRUG-0153,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,283,46,2028-04-06 00:00:00+00,false,true,0.19,PharmaDist,2026-01-28 12:30:08,true
+154,DRUG-0154,Omeprazole 20mg,Omeprazole,PPI,capsule,357,76,2027-07-03 00:00:00+00,false,false,0.46,MedSupply Co,2026-01-27 02:31:59,true
+155,DRUG-0155,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,428,24,2027-11-18 00:00:00+00,false,true,4.89,MedLine,2026-02-23 04:56:14,true
+156,DRUG-0156,Ondansetron 4mg,Ondansetron,antiemetic,tablet,494,30,2027-12-10 00:00:00+00,false,true,0.59,MedLine,2026-03-14 03:11:28,true
+157,DRUG-0157,Paracetamol 500mg,Acetaminophen,analgesic,tablet,441,68,2026-05-10 00:00:00+00,false,false,0.11,PharmaDist,2026-02-14 00:18:38,true
+158,DRUG-0158,Vancomycin 500mg,Vancomycin,antibiotic,vial,94,75,2028-01-31 00:00:00+00,false,true,17.05,HealthCare Logistics,2026-01-28 01:52:23,true
+159,DRUG-0159,Propofol 200mg/20mL,Propofol,anesthetic,vial,390,64,2027-12-09 00:00:00+00,true,true,28.62,HealthCare Logistics,2026-04-15 10:40:18,true
+160,DRUG-0160,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,134,95,2026-04-23 00:00:00+00,false,true,0.16,HealthCare Logistics,2026-04-05 12:07:45,false
+161,DRUG-0161,Ondansetron 4mg,Ondansetron,antiemetic,tablet,318,75,2028-04-10 00:00:00+00,false,true,1.8,MedSupply Co,2026-04-13 10:17:43,true
+162,DRUG-0162,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,283,69,2028-02-18 00:00:00+00,false,true,1.17,HealthCare Logistics,2026-04-18 09:24:27,true
+163,DRUG-0163,Propofol 200mg/20mL,Propofol,anesthetic,vial,237,74,2027-10-28 00:00:00+00,true,true,20.6,Cardinal Health,2026-02-19 07:00:11,true
+164,DRUG-0164,Atorvastatin 20mg,Atorvastatin,statin,tablet,491,68,2026-11-24 00:00:00+00,false,true,0.39,PharmaDist,2026-04-23 04:02:54,true
+165,DRUG-0165,Paracetamol 500mg,Acetaminophen,analgesic,tablet,143,55,2026-12-06 00:00:00+00,false,false,0.06,Cardinal Health,2026-02-22 18:14:48,true
+166,DRUG-0166,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,292,70,2026-12-31 00:00:00+00,true,true,5.58,HealthCare Logistics,2026-02-20 03:09:05,true
+167,DRUG-0167,Warfarin 5mg,Warfarin,anticoagulant,tablet,128,97,2027-02-03 00:00:00+00,false,true,0.15,Cardinal Health,2026-03-30 04:38:43,true
+168,DRUG-0168,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,428,53,2027-06-23 00:00:00+00,true,true,17.71,MedLine,2026-01-26 17:09:32,true
+169,DRUG-0169,Insulin Glargine,Insulin glargine,insulin,vial,4,79,2027-03-28 00:00:00+00,false,true,21.48,MedLine,2026-03-27 22:58:25,true
+170,DRUG-0170,Tramadol 50mg,Tramadol,opioid analgesic,capsule,284,47,2027-11-09 00:00:00+00,true,true,0.59,MedSupply Co,2026-02-20 21:05:23,true
+171,DRUG-0171,Diazepam 5mg,Diazepam,benzodiazepine,tablet,312,90,2026-05-30 00:00:00+00,true,true,0.39,MedLine,2026-02-11 11:53:53,true
+172,DRUG-0172,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,392,55,2027-08-14 00:00:00+00,false,true,7.6,PharmaDist,2026-02-16 02:50:57,true
+173,DRUG-0173,Furosemide 40mg,Furosemide,diuretic,tablet,89,38,2028-01-26 00:00:00+00,false,true,0.36,MedSupply Co,2026-02-16 15:05:27,true
+174,DRUG-0174,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,335,24,2027-08-26 00:00:00+00,false,true,0.63,MedLine,2026-03-22 08:10:04,true
+175,DRUG-0175,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,21,90,2026-05-27 00:00:00+00,true,true,15.76,HealthCare Logistics,2026-02-19 00:48:54,true
+176,DRUG-0176,Paracetamol 500mg,Acetaminophen,analgesic,tablet,347,65,2026-05-10 00:00:00+00,false,false,0.13,Cardinal Health,2026-02-16 19:48:28,true
+177,DRUG-0177,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,55,29,2026-07-19 00:00:00+00,true,true,7.56,Cardinal Health,2026-02-01 13:23:48,true
+178,DRUG-0178,Omeprazole 20mg,Omeprazole,PPI,capsule,104,61,2028-02-21 00:00:00+00,false,false,0.43,MedLine,2026-01-31 23:16:58,true
+179,DRUG-0179,Furosemide 40mg,Furosemide,diuretic,tablet,218,56,2027-02-23 00:00:00+00,false,true,0.14,Cardinal Health,2026-04-11 13:28:51,true
+180,DRUG-0180,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,171,72,2027-04-13 00:00:00+00,true,true,11.08,MedLine,2026-02-22 14:08:28,true
+181,DRUG-0181,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,15,40,2027-01-17 00:00:00+00,false,true,4.21,PharmaDist,2026-04-23 13:44:31,true
+182,DRUG-0182,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,13,33,2027-02-09 00:00:00+00,false,true,12.92,Cardinal Health,2026-04-04 12:47:05,true
+183,DRUG-0183,Pantoprazole 40mg,Pantoprazole,PPI,tablet,379,85,2028-03-24 00:00:00+00,false,true,0.6,HealthCare Logistics,2026-02-14 21:36:18,true
+184,DRUG-0184,Vancomycin 500mg,Vancomycin,antibiotic,vial,425,94,2028-04-07 00:00:00+00,false,true,8.55,PharmaDist,2026-03-03 00:55:40,true
+185,DRUG-0185,Pantoprazole 40mg,Pantoprazole,PPI,tablet,332,30,2026-11-10 00:00:00+00,false,true,0.68,Cardinal Health,2026-03-14 22:09:18,true
+186,DRUG-0186,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,322,90,2027-09-28 00:00:00+00,false,true,14.54,MedSupply Co,2026-04-17 07:57:51,true
+187,DRUG-0187,Diazepam 5mg,Diazepam,benzodiazepine,tablet,270,26,2028-01-30 00:00:00+00,true,true,0.56,Cardinal Health,2026-03-16 13:23:43,true
+188,DRUG-0188,Insulin Glargine,Insulin glargine,insulin,vial,162,54,2027-11-05 00:00:00+00,false,true,27.8,HealthCare Logistics,2026-04-23 11:52:14,true
+189,DRUG-0189,Omeprazole 20mg,Omeprazole,PPI,capsule,168,51,2027-03-31 00:00:00+00,false,false,0.52,PharmaDist,2026-03-10 07:03:54,true
+190,DRUG-0190,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,383,34,2027-06-24 00:00:00+00,true,true,15.4,MedLine,2026-03-01 04:10:08,true
+191,DRUG-0191,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,180,91,2027-03-31 00:00:00+00,false,true,0.55,MedLine,2026-03-24 19:11:10,true
+192,DRUG-0192,Omeprazole 20mg,Omeprazole,PPI,capsule,229,73,2026-08-01 00:00:00+00,false,false,0.29,Cardinal Health,2026-02-17 19:41:07,true
+193,DRUG-0193,Pantoprazole 40mg,Pantoprazole,PPI,tablet,465,72,2028-02-05 00:00:00+00,false,true,0.55,PharmaDist,2026-03-24 19:56:54,true
+194,DRUG-0194,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,407,56,2026-07-24 00:00:00+00,false,true,8.42,MedSupply Co,2026-03-05 16:48:18,true
+195,DRUG-0195,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,258,38,2028-01-02 00:00:00+00,false,true,10.34,PharmaDist,2026-04-22 09:46:46,true
+196,DRUG-0196,Atorvastatin 20mg,Atorvastatin,statin,tablet,448,78,2026-07-27 00:00:00+00,false,true,0.21,MedLine,2026-02-19 14:38:08,true
+197,DRUG-0197,Pantoprazole 40mg,Pantoprazole,PPI,tablet,283,80,2026-08-02 00:00:00+00,false,true,0.58,MedSupply Co,2026-04-15 23:57:21,true
+198,DRUG-0198,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,12,41,2026-08-08 00:00:00+00,false,true,14.89,Cardinal Health,2026-04-19 04:54:05,true
+199,DRUG-0199,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,470,69,2027-03-23 00:00:00+00,false,true,16.76,PharmaDist,2026-03-05 02:23:32,true
+200,DRUG-0200,Metoprolol 50mg,Metoprolol,beta blocker,tablet,285,50,2026-07-25 00:00:00+00,false,true,0.48,HealthCare Logistics,2026-04-22 04:04:46,true
+201,DRUG-0201,Ondansetron 4mg,Ondansetron,antiemetic,tablet,459,63,2027-12-17 00:00:00+00,false,true,1.39,MedSupply Co,2026-04-05 03:43:30,true
+202,DRUG-0202,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,37,65,2027-05-18 00:00:00+00,false,false,0.29,MedLine,2026-04-06 22:52:29,true
+203,DRUG-0203,Ondansetron 4mg,Ondansetron,antiemetic,tablet,223,57,2028-03-11 00:00:00+00,false,true,1.64,PharmaDist,2026-04-06 05:58:15,true
+204,DRUG-0204,Atorvastatin 20mg,Atorvastatin,statin,tablet,370,95,2027-08-29 00:00:00+00,false,true,0.57,MedSupply Co,2026-02-08 19:42:28,true
+205,DRUG-0205,Diazepam 5mg,Diazepam,benzodiazepine,tablet,3,95,2028-02-14 00:00:00+00,true,true,0.56,MedLine,2026-03-02 20:55:53,true
+206,DRUG-0206,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,224,42,2027-11-18 00:00:00+00,true,true,12.63,HealthCare Logistics,2026-04-10 02:09:36,true
+207,DRUG-0207,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,118,58,2026-05-14 00:00:00+00,false,true,0.85,Cardinal Health,2026-03-16 07:12:03,true
+208,DRUG-0208,Diazepam 5mg,Diazepam,benzodiazepine,tablet,268,94,2027-06-05 00:00:00+00,true,true,0.5,HealthCare Logistics,2026-02-25 09:06:12,true
+209,DRUG-0209,Vancomycin 500mg,Vancomycin,antibiotic,vial,163,42,2026-05-07 00:00:00+00,false,true,24.21,PharmaDist,2026-03-07 20:09:00,true
+210,DRUG-0210,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,142,93,2027-02-10 00:00:00+00,false,true,16.43,MedSupply Co,2026-02-27 18:17:55,true
+211,DRUG-0211,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,84,35,2027-08-06 00:00:00+00,true,true,3.73,MedLine,2026-02-15 18:01:41,true
+212,DRUG-0212,Diazepam 5mg,Diazepam,benzodiazepine,tablet,86,56,2026-12-16 00:00:00+00,true,true,0.76,Cardinal Health,2026-04-08 04:38:03,true
+213,DRUG-0213,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,473,49,2026-08-17 00:00:00+00,false,true,0.97,MedSupply Co,2026-02-14 02:54:14,true
+214,DRUG-0214,Propofol 200mg/20mL,Propofol,anesthetic,vial,429,85,2026-04-23 00:00:00+00,true,true,24.61,Cardinal Health,2026-04-22 15:59:54,false
+215,DRUG-0215,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,491,89,2026-10-11 00:00:00+00,false,false,0.21,MedSupply Co,2026-03-13 10:53:59,true
+216,DRUG-0216,Ondansetron 4mg,Ondansetron,antiemetic,tablet,421,23,2027-01-08 00:00:00+00,false,true,1.05,Cardinal Health,2026-03-07 10:44:51,true
+217,DRUG-0217,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,227,86,2027-07-03 00:00:00+00,false,true,0.19,HealthCare Logistics,2026-02-04 16:20:45,true
+218,DRUG-0218,Metoprolol 50mg,Metoprolol,beta blocker,tablet,361,35,2027-06-11 00:00:00+00,false,true,0.38,MedLine,2026-02-19 13:53:27,true
+219,DRUG-0219,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,442,37,2028-04-13 00:00:00+00,false,true,0.8,MedSupply Co,2026-02-28 09:09:17,true
+220,DRUG-0220,Azithromycin 500mg,Azithromycin,antibiotic,tablet,40,48,2027-02-23 00:00:00+00,false,true,2.04,PharmaDist,2026-03-15 06:27:38,true
+221,DRUG-0221,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,141,78,2027-09-02 00:00:00+00,true,true,14.46,MedSupply Co,2026-04-03 15:54:39,true
+222,DRUG-0222,Metoprolol 50mg,Metoprolol,beta blocker,tablet,161,24,2028-03-17 00:00:00+00,false,true,0.37,Cardinal Health,2026-02-24 20:49:00,true
+223,DRUG-0223,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,430,91,2027-12-27 00:00:00+00,false,true,0.38,MedSupply Co,2026-03-27 15:24:36,true
+224,DRUG-0224,Furosemide 40mg,Furosemide,diuretic,tablet,4,51,2027-04-15 00:00:00+00,false,true,0.14,PharmaDist,2026-03-31 09:56:18,true
+225,DRUG-0225,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,135,80,2026-10-03 00:00:00+00,false,true,0.2,MedLine,2026-02-21 11:25:46,true
+226,DRUG-0226,Metformin 500mg,Metformin,antidiabetic,tablet,101,31,2028-04-04 00:00:00+00,false,true,0.39,PharmaDist,2026-01-25 08:22:33,true
+227,DRUG-0227,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,34,82,2026-10-25 00:00:00+00,false,true,10.14,PharmaDist,2026-01-28 19:21:53,true
+228,DRUG-0228,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,352,53,2028-01-01 00:00:00+00,false,true,10.75,Cardinal Health,2026-02-16 19:51:07,true
+229,DRUG-0229,Furosemide 40mg,Furosemide,diuretic,tablet,178,81,2026-09-26 00:00:00+00,false,true,0.26,HealthCare Logistics,2026-04-16 15:52:43,true
+230,DRUG-0230,Omeprazole 20mg,Omeprazole,PPI,capsule,448,57,2027-08-09 00:00:00+00,false,false,0.47,MedLine,2026-03-24 01:59:52,true
+231,DRUG-0231,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,278,81,2026-11-05 00:00:00+00,true,true,5.66,MedSupply Co,2026-04-20 13:33:33,true
+232,DRUG-0232,Diazepam 5mg,Diazepam,benzodiazepine,tablet,386,56,2027-06-26 00:00:00+00,true,true,0.45,HealthCare Logistics,2026-02-18 01:23:59,true
+233,DRUG-0233,Warfarin 5mg,Warfarin,anticoagulant,tablet,217,34,2027-02-15 00:00:00+00,false,true,0.21,MedSupply Co,2026-02-27 18:50:29,true
+234,DRUG-0234,Metoprolol 50mg,Metoprolol,beta blocker,tablet,203,36,2027-08-03 00:00:00+00,false,true,0.51,MedLine,2026-03-24 09:29:35,true
+235,DRUG-0235,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,351,50,2026-12-25 00:00:00+00,false,true,4.32,Cardinal Health,2026-02-14 22:09:30,true
+236,DRUG-0236,Diazepam 5mg,Diazepam,benzodiazepine,tablet,435,72,2027-02-19 00:00:00+00,true,true,0.24,HealthCare Logistics,2026-03-31 13:45:47,true
+237,DRUG-0237,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,210,70,2027-06-04 00:00:00+00,true,true,17.14,MedLine,2026-02-19 08:23:53,true
+238,DRUG-0238,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,27,54,2026-11-05 00:00:00+00,false,true,0.25,HealthCare Logistics,2026-03-27 19:31:56,true
+239,DRUG-0239,Ondansetron 4mg,Ondansetron,antiemetic,tablet,23,59,2026-11-07 00:00:00+00,false,true,1.17,Cardinal Health,2026-04-20 01:16:18,true
+240,DRUG-0240,Atorvastatin 20mg,Atorvastatin,statin,tablet,274,46,2026-07-16 00:00:00+00,false,true,0.51,Cardinal Health,2026-03-25 08:04:43,true
+241,DRUG-0241,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,66,97,2028-04-03 00:00:00+00,true,true,13.1,MedSupply Co,2026-04-12 22:40:56,true
+242,DRUG-0242,Vancomycin 500mg,Vancomycin,antibiotic,vial,46,62,2027-10-13 00:00:00+00,false,true,23.51,MedSupply Co,2026-03-29 15:01:33,true
+243,DRUG-0243,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,265,46,2026-10-15 00:00:00+00,false,false,0.17,PharmaDist,2026-04-16 09:57:12,true
+244,DRUG-0244,Propofol 200mg/20mL,Propofol,anesthetic,vial,202,49,2026-09-07 00:00:00+00,true,true,14.38,HealthCare Logistics,2026-02-26 05:22:50,true
+245,DRUG-0245,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,110,90,2026-04-08 00:00:00+00,false,true,12.07,MedSupply Co,2026-04-17 03:02:25,false
+246,DRUG-0246,Paracetamol 500mg,Acetaminophen,analgesic,tablet,386,87,2027-05-07 00:00:00+00,false,false,0.07,MedLine,2026-01-29 03:27:22,true
+247,DRUG-0247,Atorvastatin 20mg,Atorvastatin,statin,tablet,144,58,2028-01-01 00:00:00+00,false,true,0.21,PharmaDist,2026-01-28 07:37:59,true
+248,DRUG-0248,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,383,35,2027-04-16 00:00:00+00,false,true,13.13,MedLine,2026-02-06 18:37:37,true
+249,DRUG-0249,Ondansetron 4mg,Ondansetron,antiemetic,tablet,379,54,2026-06-12 00:00:00+00,false,true,1.79,MedSupply Co,2026-03-15 00:31:02,true
+250,DRUG-0250,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,360,73,2028-04-24 00:00:00+00,false,true,0.16,Cardinal Health,2026-03-24 18:22:41,true
+251,DRUG-0251,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,77,32,2027-04-30 00:00:00+00,false,true,0.32,PharmaDist,2026-04-15 18:23:39,true
+252,DRUG-0252,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,439,59,2027-06-04 00:00:00+00,false,true,6.71,Cardinal Health,2026-04-07 05:21:59,true
+253,DRUG-0253,Paracetamol 500mg,Acetaminophen,analgesic,tablet,154,55,2026-07-06 00:00:00+00,false,false,0.12,HealthCare Logistics,2026-03-29 17:38:01,true
+254,DRUG-0254,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,241,68,2026-06-29 00:00:00+00,false,true,8.79,PharmaDist,2026-03-05 11:44:38,true
+255,DRUG-0255,Propofol 200mg/20mL,Propofol,anesthetic,vial,142,81,2028-03-14 00:00:00+00,true,true,14.26,Cardinal Health,2026-03-15 05:22:23,true
+256,DRUG-0256,Omeprazole 20mg,Omeprazole,PPI,capsule,195,22,2028-04-09 00:00:00+00,false,false,0.6,MedLine,2026-03-02 05:27:59,true
+257,DRUG-0257,Pantoprazole 40mg,Pantoprazole,PPI,tablet,279,33,2027-11-07 00:00:00+00,false,true,0.45,MedSupply Co,2026-03-04 14:48:50,true
+258,DRUG-0258,Pantoprazole 40mg,Pantoprazole,PPI,tablet,118,77,2027-10-23 00:00:00+00,false,true,0.42,MedSupply Co,2026-03-28 10:48:01,true
+259,DRUG-0259,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,170,38,2026-06-19 00:00:00+00,true,true,6.86,MedSupply Co,2026-03-20 11:52:56,true
+260,DRUG-0260,Atorvastatin 20mg,Atorvastatin,statin,tablet,106,82,2026-06-19 00:00:00+00,false,true,0.44,PharmaDist,2026-03-05 04:26:14,true
+261,DRUG-0261,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,429,80,2027-10-27 00:00:00+00,false,true,5.14,PharmaDist,2026-01-30 18:14:54,true
+262,DRUG-0262,Pantoprazole 40mg,Pantoprazole,PPI,tablet,252,52,2028-04-22 00:00:00+00,false,true,0.44,HealthCare Logistics,2026-04-16 01:02:21,true
+263,DRUG-0263,Metformin 500mg,Metformin,antidiabetic,tablet,18,61,2027-11-29 00:00:00+00,false,true,0.31,MedLine,2026-04-19 15:29:56,true
+264,DRUG-0264,Paracetamol 500mg,Acetaminophen,analgesic,tablet,137,46,2027-08-08 00:00:00+00,false,false,0.16,Cardinal Health,2026-03-14 13:34:45,true
+265,DRUG-0265,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,491,50,2028-03-20 00:00:00+00,true,true,9.83,MedLine,2026-03-15 23:38:09,true
+266,DRUG-0266,Propofol 200mg/20mL,Propofol,anesthetic,vial,439,30,2027-06-04 00:00:00+00,true,true,28.27,MedSupply Co,2026-03-02 12:20:12,true
+267,DRUG-0267,Metformin 500mg,Metformin,antidiabetic,tablet,387,21,2026-07-28 00:00:00+00,false,true,0.15,PharmaDist,2026-02-13 04:49:28,true
+268,DRUG-0268,Insulin Glargine,Insulin glargine,insulin,vial,445,34,2027-06-03 00:00:00+00,false,true,21.56,MedLine,2026-02-10 14:44:09,true
+269,DRUG-0269,Furosemide 40mg,Furosemide,diuretic,tablet,411,87,2027-10-07 00:00:00+00,false,true,0.25,MedLine,2026-03-04 19:36:26,true
+270,DRUG-0270,Paracetamol 500mg,Acetaminophen,analgesic,tablet,151,35,2027-01-21 00:00:00+00,false,false,0.12,HealthCare Logistics,2026-03-16 18:23:29,true
+271,DRUG-0271,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,314,67,2026-09-11 00:00:00+00,true,true,13.46,PharmaDist,2026-02-22 05:07:56,true
+272,DRUG-0272,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,350,46,2028-03-26 00:00:00+00,false,true,15.44,HealthCare Logistics,2026-03-16 11:10:02,true
+273,DRUG-0273,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,128,80,2027-02-27 00:00:00+00,false,true,4.78,PharmaDist,2026-02-09 23:37:38,true
+274,DRUG-0274,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,366,80,2027-05-26 00:00:00+00,false,true,5.13,PharmaDist,2026-02-08 15:15:48,true
+275,DRUG-0275,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,34,20,2026-10-04 00:00:00+00,false,true,5.18,PharmaDist,2026-04-02 10:10:01,true
+276,DRUG-0276,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,275,78,2026-05-27 00:00:00+00,false,true,0.73,Cardinal Health,2026-03-11 13:03:40,true
+277,DRUG-0277,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,80,28,2027-10-19 00:00:00+00,false,true,4.1,PharmaDist,2026-02-27 12:44:01,true
+278,DRUG-0278,Furosemide 40mg,Furosemide,diuretic,tablet,7,44,2027-06-05 00:00:00+00,false,true,0.18,Cardinal Health,2026-04-05 20:22:14,true
+279,DRUG-0279,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,188,99,2026-12-11 00:00:00+00,true,true,6.6,Cardinal Health,2026-03-18 13:35:08,true
+280,DRUG-0280,Furosemide 40mg,Furosemide,diuretic,tablet,337,45,2026-08-29 00:00:00+00,false,true,0.12,MedSupply Co,2026-04-05 23:28:53,true
+281,DRUG-0281,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,143,42,2026-07-08 00:00:00+00,false,true,0.24,PharmaDist,2026-04-12 09:48:00,true
+282,DRUG-0282,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,300,69,2027-11-22 00:00:00+00,false,true,9.29,Cardinal Health,2026-02-20 22:56:05,true
+283,DRUG-0283,Azithromycin 500mg,Azithromycin,antibiotic,tablet,377,98,2027-07-23 00:00:00+00,false,true,1.94,PharmaDist,2026-02-10 08:37:28,true
+284,DRUG-0284,Paracetamol 500mg,Acetaminophen,analgesic,tablet,401,49,2026-06-27 00:00:00+00,false,false,0.2,Cardinal Health,2026-02-08 06:16:30,true
+285,DRUG-0285,Metformin 500mg,Metformin,antidiabetic,tablet,84,80,2027-02-20 00:00:00+00,false,true,0.36,MedSupply Co,2026-04-22 00:38:50,true
+286,DRUG-0286,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,70,85,2027-06-04 00:00:00+00,false,false,0.26,MedLine,2026-02-25 19:05:53,true
+287,DRUG-0287,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,256,35,2027-05-02 00:00:00+00,true,true,3.44,MedLine,2026-04-10 04:17:17,true
+288,DRUG-0288,Vancomycin 500mg,Vancomycin,antibiotic,vial,361,80,2027-09-11 00:00:00+00,false,true,14.03,HealthCare Logistics,2026-03-17 13:30:41,true
+289,DRUG-0289,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,452,97,2026-09-12 00:00:00+00,false,true,0.72,HealthCare Logistics,2026-04-04 02:29:05,true
+290,DRUG-0290,Metformin 500mg,Metformin,antidiabetic,tablet,430,75,2027-08-09 00:00:00+00,false,true,0.27,HealthCare Logistics,2026-04-01 13:56:49,true
+291,DRUG-0291,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,285,75,2026-09-24 00:00:00+00,false,true,0.96,MedSupply Co,2026-04-19 03:10:24,true
+292,DRUG-0292,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,437,79,2027-03-15 00:00:00+00,true,true,9.94,MedLine,2026-02-14 19:04:05,true
+293,DRUG-0293,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,286,44,2026-09-25 00:00:00+00,false,true,4.29,MedSupply Co,2026-02-13 01:15:21,true
+294,DRUG-0294,Insulin Glargine,Insulin glargine,insulin,vial,184,87,2027-11-16 00:00:00+00,false,true,27.8,HealthCare Logistics,2026-02-25 22:16:20,true
+295,DRUG-0295,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,466,67,2027-08-22 00:00:00+00,false,true,1.14,MedSupply Co,2026-03-24 22:48:41,true
+296,DRUG-0296,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,17,55,2027-05-07 00:00:00+00,false,true,11.42,MedSupply Co,2026-04-02 13:33:18,true
+297,DRUG-0297,Metoprolol 50mg,Metoprolol,beta blocker,tablet,129,55,2027-11-01 00:00:00+00,false,true,0.45,MedSupply Co,2026-04-18 20:17:32,true
+298,DRUG-0298,Metoprolol 50mg,Metoprolol,beta blocker,tablet,474,80,2028-01-02 00:00:00+00,false,true,0.6,MedLine,2026-03-13 15:24:27,true
+299,DRUG-0299,Atorvastatin 20mg,Atorvastatin,statin,tablet,242,89,2026-05-04 00:00:00+00,false,true,0.52,HealthCare Logistics,2026-01-27 20:07:11,true
+300,DRUG-0300,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,457,39,2026-09-23 00:00:00+00,false,true,6.23,PharmaDist,2026-02-02 01:55:12,true
+301,DRUG-0301,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,427,35,2028-01-07 00:00:00+00,false,true,4.62,MedSupply Co,2026-02-24 13:08:56,true
+302,DRUG-0302,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,439,89,2026-10-10 00:00:00+00,false,true,0.69,Cardinal Health,2026-04-06 15:18:58,true
+303,DRUG-0303,Paracetamol 500mg,Acetaminophen,analgesic,tablet,170,60,2026-09-15 00:00:00+00,false,false,0.18,Cardinal Health,2026-04-05 03:37:20,true
+304,DRUG-0304,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,264,21,2027-05-12 00:00:00+00,true,true,11.46,MedLine,2026-04-16 08:56:45,true
+305,DRUG-0305,Warfarin 5mg,Warfarin,anticoagulant,tablet,342,27,2027-08-21 00:00:00+00,false,true,0.17,PharmaDist,2026-04-05 19:31:04,true
+306,DRUG-0306,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,42,42,2027-01-02 00:00:00+00,false,true,9.43,Cardinal Health,2026-02-13 07:53:26,true
+307,DRUG-0307,Metoprolol 50mg,Metoprolol,beta blocker,tablet,258,72,2026-03-29 00:00:00+00,false,true,0.27,HealthCare Logistics,2026-02-20 14:50:20,false
+308,DRUG-0308,Propofol 200mg/20mL,Propofol,anesthetic,vial,179,35,2027-10-28 00:00:00+00,true,true,15.51,MedSupply Co,2026-03-21 00:14:28,true
+309,DRUG-0309,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,237,31,2026-06-26 00:00:00+00,false,true,0.13,PharmaDist,2026-04-05 20:54:01,true
+310,DRUG-0310,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,95,60,2026-04-15 00:00:00+00,false,true,0.6,PharmaDist,2026-04-11 14:48:51,false
+311,DRUG-0311,Paracetamol 500mg,Acetaminophen,analgesic,tablet,111,67,2028-04-05 00:00:00+00,false,false,0.12,PharmaDist,2026-02-23 22:06:34,true
+312,DRUG-0312,Ondansetron 4mg,Ondansetron,antiemetic,tablet,348,44,2028-04-19 00:00:00+00,false,true,1.62,PharmaDist,2026-02-24 04:24:43,true
+313,DRUG-0313,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,194,56,2026-08-16 00:00:00+00,false,false,0.14,Cardinal Health,2026-02-24 16:11:18,true
+314,DRUG-0314,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,115,44,2026-10-16 00:00:00+00,false,true,7.0,PharmaDist,2026-02-22 16:10:00,true
+315,DRUG-0315,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,357,76,2027-08-09 00:00:00+00,false,true,7.65,HealthCare Logistics,2026-03-22 05:23:04,true
+316,DRUG-0316,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,178,86,2028-01-01 00:00:00+00,true,true,7.05,PharmaDist,2026-01-28 14:30:51,true
+317,DRUG-0317,Ondansetron 4mg,Ondansetron,antiemetic,tablet,299,69,2027-10-29 00:00:00+00,false,true,0.73,PharmaDist,2026-04-03 05:08:24,true
+318,DRUG-0318,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,177,56,2028-03-11 00:00:00+00,false,true,6.28,Cardinal Health,2026-03-19 14:16:19,true
+319,DRUG-0319,Ondansetron 4mg,Ondansetron,antiemetic,tablet,380,54,2026-10-27 00:00:00+00,false,true,0.64,HealthCare Logistics,2026-02-15 05:29:43,true
+320,DRUG-0320,Insulin Glargine,Insulin glargine,insulin,vial,133,24,2027-09-06 00:00:00+00,false,true,56.88,PharmaDist,2026-03-12 04:14:37,true
+321,DRUG-0321,Metformin 500mg,Metformin,antidiabetic,tablet,239,95,2027-10-24 00:00:00+00,false,true,0.2,MedLine,2026-03-29 22:53:09,true
+322,DRUG-0322,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,461,24,2026-07-11 00:00:00+00,false,true,9.19,HealthCare Logistics,2026-04-19 10:36:30,true
+323,DRUG-0323,Diazepam 5mg,Diazepam,benzodiazepine,tablet,4,40,2027-03-03 00:00:00+00,true,true,0.45,HealthCare Logistics,2026-03-28 22:35:51,true
+324,DRUG-0324,Diazepam 5mg,Diazepam,benzodiazepine,tablet,51,43,2027-02-02 00:00:00+00,true,true,0.75,PharmaDist,2026-03-11 08:44:37,true
+325,DRUG-0325,Propofol 200mg/20mL,Propofol,anesthetic,vial,95,22,2027-12-17 00:00:00+00,true,true,17.66,MedLine,2026-03-23 16:03:14,true
+326,DRUG-0326,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,355,75,2027-07-23 00:00:00+00,false,true,14.5,PharmaDist,2026-02-18 13:27:59,true
+327,DRUG-0327,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,191,96,2028-02-18 00:00:00+00,false,true,0.27,MedLine,2026-02-23 04:22:45,true
+328,DRUG-0328,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,497,49,2027-08-27 00:00:00+00,false,false,0.25,MedSupply Co,2026-03-06 21:53:35,true
+329,DRUG-0329,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,396,54,2027-05-10 00:00:00+00,false,true,14.49,Cardinal Health,2026-01-27 19:27:47,true
+330,DRUG-0330,Atorvastatin 20mg,Atorvastatin,statin,tablet,262,41,2027-11-27 00:00:00+00,false,true,0.57,Cardinal Health,2026-02-13 07:22:30,true
+331,DRUG-0331,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,384,37,2027-03-02 00:00:00+00,false,true,6.69,MedSupply Co,2026-02-02 19:34:07,true
+332,DRUG-0332,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,405,38,2027-07-08 00:00:00+00,true,true,6.81,MedLine,2026-02-10 02:11:58,true
+333,DRUG-0333,Insulin Glargine,Insulin glargine,insulin,vial,0,38,2026-09-18 00:00:00+00,false,true,28.02,HealthCare Logistics,2026-02-23 21:30:50,false
+334,DRUG-0334,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,94,50,2027-06-16 00:00:00+00,false,true,0.73,MedSupply Co,2026-04-05 08:16:48,true
+335,DRUG-0335,Omeprazole 20mg,Omeprazole,PPI,capsule,78,91,2027-04-13 00:00:00+00,false,false,0.54,MedSupply Co,2026-03-12 09:13:01,true
+336,DRUG-0336,Atorvastatin 20mg,Atorvastatin,statin,tablet,176,32,2028-02-27 00:00:00+00,false,true,0.39,MedLine,2026-04-02 21:11:58,true
+337,DRUG-0337,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,467,80,2027-07-13 00:00:00+00,false,true,0.38,PharmaDist,2026-04-09 02:58:28,true
+338,DRUG-0338,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,49,69,2026-08-09 00:00:00+00,false,true,0.14,MedLine,2026-04-10 02:45:07,true
+339,DRUG-0339,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,459,56,2028-04-11 00:00:00+00,true,true,17.3,MedLine,2026-03-23 23:53:35,true
+340,DRUG-0340,Vancomycin 500mg,Vancomycin,antibiotic,vial,273,29,2028-02-09 00:00:00+00,false,true,13.9,Cardinal Health,2026-01-27 15:35:51,true
+341,DRUG-0341,Omeprazole 20mg,Omeprazole,PPI,capsule,453,97,2026-11-21 00:00:00+00,false,false,0.27,HealthCare Logistics,2026-03-01 05:05:57,true
+342,DRUG-0342,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,256,20,2027-05-07 00:00:00+00,true,true,14.16,MedSupply Co,2026-03-28 17:13:43,true
+343,DRUG-0343,Omeprazole 20mg,Omeprazole,PPI,capsule,70,83,2026-10-28 00:00:00+00,false,false,0.28,HealthCare Logistics,2026-03-08 07:28:54,true
+344,DRUG-0344,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,173,69,2027-06-04 00:00:00+00,false,true,0.63,PharmaDist,2026-02-21 16:56:21,true
+345,DRUG-0345,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,198,81,2027-05-31 00:00:00+00,true,true,2.21,PharmaDist,2026-02-09 22:00:26,true
+346,DRUG-0346,Vancomycin 500mg,Vancomycin,antibiotic,vial,349,86,2027-07-15 00:00:00+00,false,true,22.18,MedSupply Co,2026-02-27 15:49:53,true
+347,DRUG-0347,Warfarin 5mg,Warfarin,anticoagulant,tablet,375,32,2027-05-14 00:00:00+00,false,true,0.38,MedSupply Co,2026-02-09 15:48:39,true
+348,DRUG-0348,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,65,93,2028-02-26 00:00:00+00,true,true,12.6,MedLine,2026-01-26 03:55:41,true
+349,DRUG-0349,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,334,71,2026-05-20 00:00:00+00,false,true,5.96,HealthCare Logistics,2026-03-07 07:12:09,true
+350,DRUG-0350,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,379,34,2027-06-30 00:00:00+00,false,true,11.04,Cardinal Health,2026-03-02 05:40:14,true
+351,DRUG-0351,Pantoprazole 40mg,Pantoprazole,PPI,tablet,242,62,2027-04-03 00:00:00+00,false,true,0.63,MedSupply Co,2026-04-11 07:15:36,true
+352,DRUG-0352,Atorvastatin 20mg,Atorvastatin,statin,tablet,217,88,2028-02-14 00:00:00+00,false,true,0.5,MedSupply Co,2026-02-08 15:21:08,true
+353,DRUG-0353,Paracetamol 500mg,Acetaminophen,analgesic,tablet,172,95,2027-09-04 00:00:00+00,false,false,0.09,Cardinal Health,2026-04-05 16:25:21,true
+354,DRUG-0354,Tramadol 50mg,Tramadol,opioid analgesic,capsule,232,75,2027-01-08 00:00:00+00,true,true,0.33,MedSupply Co,2026-02-05 20:09:36,true
+355,DRUG-0355,Tramadol 50mg,Tramadol,opioid analgesic,capsule,250,78,2027-11-29 00:00:00+00,true,true,0.56,HealthCare Logistics,2026-02-18 12:53:19,true
+356,DRUG-0356,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,172,57,2026-04-19 00:00:00+00,false,true,12.44,Cardinal Health,2026-02-19 23:37:43,false
+357,DRUG-0357,Atorvastatin 20mg,Atorvastatin,statin,tablet,150,65,2027-06-26 00:00:00+00,false,true,0.37,HealthCare Logistics,2026-02-22 22:34:37,true
+358,DRUG-0358,Furosemide 40mg,Furosemide,diuretic,tablet,18,96,2028-04-13 00:00:00+00,false,true,0.13,MedSupply Co,2026-03-17 14:52:12,true
+359,DRUG-0359,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,202,51,2027-09-24 00:00:00+00,false,true,0.21,MedSupply Co,2026-02-06 06:39:11,true
+360,DRUG-0360,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,74,83,2027-01-01 00:00:00+00,false,true,0.3,HealthCare Logistics,2026-03-10 12:12:50,true
+361,DRUG-0361,Metoprolol 50mg,Metoprolol,beta blocker,tablet,316,51,2028-04-14 00:00:00+00,false,true,0.57,Cardinal Health,2026-03-21 06:56:59,true
+362,DRUG-0362,Insulin Glargine,Insulin glargine,insulin,vial,20,29,2026-05-04 00:00:00+00,false,true,33.06,PharmaDist,2026-03-25 04:49:16,true
+363,DRUG-0363,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,326,32,2028-04-06 00:00:00+00,false,true,0.28,MedSupply Co,2026-02-26 19:59:32,true
+364,DRUG-0364,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,326,58,2026-04-17 00:00:00+00,false,true,0.23,PharmaDist,2026-04-07 13:01:04,false
+365,DRUG-0365,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,369,30,2027-06-12 00:00:00+00,false,true,13.37,MedSupply Co,2026-04-12 02:15:04,true
+366,DRUG-0366,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,292,53,2027-12-16 00:00:00+00,false,true,0.5,Cardinal Health,2026-03-18 09:15:10,true
+367,DRUG-0367,Tramadol 50mg,Tramadol,opioid analgesic,capsule,406,51,2026-05-15 00:00:00+00,true,true,0.79,HealthCare Logistics,2026-03-21 16:53:40,true
+368,DRUG-0368,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,110,75,2028-02-29 00:00:00+00,false,true,4.92,PharmaDist,2026-02-20 22:02:27,true
+369,DRUG-0369,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,343,25,2026-09-27 00:00:00+00,false,true,12.86,HealthCare Logistics,2026-02-20 12:18:49,true
+370,DRUG-0370,Paracetamol 500mg,Acetaminophen,analgesic,tablet,208,46,2027-05-24 00:00:00+00,false,false,0.05,PharmaDist,2026-02-20 17:10:55,true
+371,DRUG-0371,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,236,96,2028-01-05 00:00:00+00,false,true,12.9,HealthCare Logistics,2026-02-03 11:17:42,true
+372,DRUG-0372,Omeprazole 20mg,Omeprazole,PPI,capsule,115,22,2026-11-07 00:00:00+00,false,false,0.48,MedSupply Co,2026-03-25 09:33:28,true
+373,DRUG-0373,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,372,97,2027-11-18 00:00:00+00,true,true,6.96,MedLine,2026-03-27 16:03:08,true
+374,DRUG-0374,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,168,89,2027-10-18 00:00:00+00,false,true,4.33,MedSupply Co,2026-02-27 08:03:28,true
+375,DRUG-0375,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,163,64,2026-08-28 00:00:00+00,true,true,17.34,MedLine,2026-04-17 23:43:06,true
+376,DRUG-0376,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,255,46,2026-09-16 00:00:00+00,false,true,0.34,MedLine,2026-02-18 20:43:53,true
+377,DRUG-0377,Vancomycin 500mg,Vancomycin,antibiotic,vial,16,93,2028-01-01 00:00:00+00,false,true,24.45,MedLine,2026-03-20 12:54:30,true
+378,DRUG-0378,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,42,46,2027-09-19 00:00:00+00,true,true,9.73,HealthCare Logistics,2026-02-23 13:22:20,true
+379,DRUG-0379,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,384,60,2027-07-17 00:00:00+00,true,true,4.71,MedSupply Co,2026-02-09 04:11:57,true
+380,DRUG-0380,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,299,41,2027-10-25 00:00:00+00,false,true,5.75,MedLine,2026-03-06 08:51:37,true
+381,DRUG-0381,Pantoprazole 40mg,Pantoprazole,PPI,tablet,11,56,2027-08-10 00:00:00+00,false,true,0.5,PharmaDist,2026-03-02 11:24:02,true
+382,DRUG-0382,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,275,36,2026-07-30 00:00:00+00,false,true,0.21,MedSupply Co,2026-03-04 11:05:18,true
+383,DRUG-0383,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,108,34,2026-09-24 00:00:00+00,false,true,0.35,PharmaDist,2026-04-09 11:52:19,true
+384,DRUG-0384,Pantoprazole 40mg,Pantoprazole,PPI,tablet,376,71,2027-03-21 00:00:00+00,false,true,0.5,PharmaDist,2026-03-06 15:21:17,true
+385,DRUG-0385,Diazepam 5mg,Diazepam,benzodiazepine,tablet,306,55,2027-04-01 00:00:00+00,true,true,0.39,MedSupply Co,2026-03-30 12:42:12,true
+386,DRUG-0386,Diazepam 5mg,Diazepam,benzodiazepine,tablet,351,60,2027-09-22 00:00:00+00,true,true,0.5,MedLine,2026-02-15 21:26:38,true
+387,DRUG-0387,Tramadol 50mg,Tramadol,opioid analgesic,capsule,206,83,2027-01-13 00:00:00+00,true,true,0.83,MedLine,2026-02-09 06:41:10,true
+388,DRUG-0388,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,447,42,2026-03-29 00:00:00+00,false,true,0.22,Cardinal Health,2026-04-15 14:39:12,false
+389,DRUG-0389,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,390,79,2028-02-23 00:00:00+00,true,true,14.84,MedSupply Co,2026-03-03 06:12:10,true
+390,DRUG-0390,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,334,73,2027-05-20 00:00:00+00,false,true,17.67,PharmaDist,2026-03-27 19:53:00,true
+391,DRUG-0391,Paracetamol 500mg,Acetaminophen,analgesic,tablet,316,48,2027-12-20 00:00:00+00,false,false,0.07,Cardinal Health,2026-02-01 20:31:00,true
+392,DRUG-0392,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,292,72,2027-02-21 00:00:00+00,false,true,7.67,Cardinal Health,2026-02-18 07:19:44,true
+393,DRUG-0393,Atorvastatin 20mg,Atorvastatin,statin,tablet,291,100,2026-06-27 00:00:00+00,false,true,0.39,HealthCare Logistics,2026-01-27 05:51:54,true
+394,DRUG-0394,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,307,69,2026-10-09 00:00:00+00,false,true,0.34,PharmaDist,2026-03-10 11:36:12,true
+395,DRUG-0395,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,370,50,2028-03-24 00:00:00+00,true,true,4.58,PharmaDist,2026-02-25 08:55:35,true
+396,DRUG-0396,Metformin 500mg,Metformin,antidiabetic,tablet,150,28,2026-10-23 00:00:00+00,false,true,0.37,Cardinal Health,2026-03-10 19:33:03,true
+397,DRUG-0397,Insulin Glargine,Insulin glargine,insulin,vial,125,97,2026-11-28 00:00:00+00,false,true,37.75,PharmaDist,2026-03-10 20:04:44,true
+398,DRUG-0398,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,328,34,2027-02-28 00:00:00+00,false,true,15.45,PharmaDist,2026-02-17 19:29:52,true
+399,DRUG-0399,Insulin Glargine,Insulin glargine,insulin,vial,369,28,2026-04-28 00:00:00+00,false,true,20.28,MedLine,2026-04-19 05:19:38,true
+400,DRUG-0400,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,240,69,2027-05-27 00:00:00+00,false,true,5.91,HealthCare Logistics,2026-04-20 19:17:44,true
+401,DRUG-0401,Metoprolol 50mg,Metoprolol,beta blocker,tablet,275,35,2027-12-07 00:00:00+00,false,true,0.49,Cardinal Health,2026-04-04 10:26:45,true
+402,DRUG-0402,Paracetamol 500mg,Acetaminophen,analgesic,tablet,224,81,2026-05-26 00:00:00+00,false,false,0.17,HealthCare Logistics,2026-04-13 20:14:06,true
+403,DRUG-0403,Vancomycin 500mg,Vancomycin,antibiotic,vial,424,25,2028-03-28 00:00:00+00,false,true,14.18,Cardinal Health,2026-03-27 03:13:33,true
+404,DRUG-0404,Furosemide 40mg,Furosemide,diuretic,tablet,225,74,2026-07-10 00:00:00+00,false,true,0.34,PharmaDist,2026-04-17 06:44:30,true
+405,DRUG-0405,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,388,94,2026-07-18 00:00:00+00,false,true,12.54,PharmaDist,2026-03-01 14:50:56,true
+406,DRUG-0406,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,336,63,2026-11-29 00:00:00+00,false,true,5.56,MedLine,2026-02-14 10:27:29,true
+407,DRUG-0407,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,49,62,2026-06-09 00:00:00+00,false,true,11.42,MedLine,2026-04-22 08:12:05,true
+408,DRUG-0408,Metoprolol 50mg,Metoprolol,beta blocker,tablet,251,51,2027-03-11 00:00:00+00,false,true,0.5,HealthCare Logistics,2026-04-01 22:51:48,true
+409,DRUG-0409,Insulin Glargine,Insulin glargine,insulin,vial,169,77,2027-10-28 00:00:00+00,false,true,47.98,HealthCare Logistics,2026-03-23 18:02:33,true
+410,DRUG-0410,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,389,37,2027-01-15 00:00:00+00,false,false,0.13,MedSupply Co,2026-02-15 11:56:32,true
+411,DRUG-0411,Diazepam 5mg,Diazepam,benzodiazepine,tablet,189,92,2027-01-18 00:00:00+00,true,true,0.42,HealthCare Logistics,2026-04-04 12:56:42,true
+412,DRUG-0412,Atorvastatin 20mg,Atorvastatin,statin,tablet,290,59,2027-06-19 00:00:00+00,false,true,0.39,HealthCare Logistics,2026-02-09 00:47:56,true
+413,DRUG-0413,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,412,36,2027-01-19 00:00:00+00,false,true,0.2,MedLine,2026-02-19 00:29:26,true
+414,DRUG-0414,Furosemide 40mg,Furosemide,diuretic,tablet,116,23,2027-11-13 00:00:00+00,false,true,0.36,HealthCare Logistics,2026-02-08 10:38:11,true
+415,DRUG-0415,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,6,53,2027-08-28 00:00:00+00,false,true,9.73,Cardinal Health,2026-03-05 10:36:40,true
+416,DRUG-0416,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,316,41,2028-01-14 00:00:00+00,false,true,9.81,PharmaDist,2026-03-23 01:02:57,true
+417,DRUG-0417,Tramadol 50mg,Tramadol,opioid analgesic,capsule,256,60,2027-04-17 00:00:00+00,true,true,0.67,MedLine,2026-03-28 23:45:05,true
+418,DRUG-0418,Atorvastatin 20mg,Atorvastatin,statin,tablet,445,87,2027-08-03 00:00:00+00,false,true,0.39,MedLine,2026-01-26 10:05:20,true
+419,DRUG-0419,Warfarin 5mg,Warfarin,anticoagulant,tablet,484,28,2027-02-05 00:00:00+00,false,true,0.27,PharmaDist,2026-02-15 19:36:17,true
+420,DRUG-0420,Metformin 500mg,Metformin,antidiabetic,tablet,142,97,2026-07-26 00:00:00+00,false,true,0.33,PharmaDist,2026-02-28 15:38:00,true
+421,DRUG-0421,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,235,92,2026-04-07 00:00:00+00,false,true,9.39,Cardinal Health,2026-04-22 05:43:48,false
+422,DRUG-0422,Omeprazole 20mg,Omeprazole,PPI,capsule,379,45,2026-04-28 00:00:00+00,false,false,0.35,MedLine,2026-03-26 20:32:50,true
+423,DRUG-0423,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,487,62,2026-12-28 00:00:00+00,false,true,0.86,Cardinal Health,2026-03-17 22:59:29,true
+424,DRUG-0424,Tramadol 50mg,Tramadol,opioid analgesic,capsule,379,88,2026-05-22 00:00:00+00,true,true,0.91,MedLine,2026-03-21 01:26:11,true
+425,DRUG-0425,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,126,51,2028-04-21 00:00:00+00,false,true,8.33,PharmaDist,2026-04-02 00:02:23,true
+426,DRUG-0426,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,333,51,2028-03-29 00:00:00+00,false,true,0.17,MedLine,2026-02-11 06:22:05,true
+427,DRUG-0427,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,311,54,2026-06-27 00:00:00+00,false,false,0.21,PharmaDist,2026-04-06 05:43:27,true
+428,DRUG-0428,Ondansetron 4mg,Ondansetron,antiemetic,tablet,469,28,2026-08-08 00:00:00+00,false,true,1.86,Cardinal Health,2026-02-23 10:24:31,true
+429,DRUG-0429,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,106,49,2027-11-11 00:00:00+00,false,false,0.15,MedLine,2026-03-11 02:45:18,true
+430,DRUG-0430,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,274,26,2028-01-04 00:00:00+00,false,true,0.72,MedSupply Co,2026-02-13 02:37:48,true
+431,DRUG-0431,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,59,76,2026-10-14 00:00:00+00,false,true,3.58,MedSupply Co,2026-03-18 16:44:08,true
+432,DRUG-0432,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,110,96,2027-10-29 00:00:00+00,false,true,11.33,MedSupply Co,2026-03-22 12:24:55,true
+433,DRUG-0433,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,440,34,2027-06-22 00:00:00+00,false,true,11.92,PharmaDist,2026-03-23 05:14:55,true
+434,DRUG-0434,Azithromycin 500mg,Azithromycin,antibiotic,tablet,325,98,2026-03-26 00:00:00+00,false,true,2.08,HealthCare Logistics,2026-04-08 07:10:39,false
+435,DRUG-0435,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,307,54,2026-09-22 00:00:00+00,false,true,9.42,HealthCare Logistics,2026-03-15 07:00:10,true
+436,DRUG-0436,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,263,56,2027-01-26 00:00:00+00,false,true,9.66,HealthCare Logistics,2026-04-19 05:47:21,true
+437,DRUG-0437,Propofol 200mg/20mL,Propofol,anesthetic,vial,127,63,2027-10-21 00:00:00+00,true,true,14.06,Cardinal Health,2026-02-24 00:29:24,true
+438,DRUG-0438,Furosemide 40mg,Furosemide,diuretic,tablet,225,34,2026-09-28 00:00:00+00,false,true,0.39,MedLine,2026-01-25 16:06:39,true
+439,DRUG-0439,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,457,85,2026-09-09 00:00:00+00,true,true,12.06,PharmaDist,2026-01-31 09:41:21,true
+440,DRUG-0440,Pantoprazole 40mg,Pantoprazole,PPI,tablet,221,58,2027-06-22 00:00:00+00,false,true,0.29,HealthCare Logistics,2026-03-27 23:17:59,true
+441,DRUG-0441,Warfarin 5mg,Warfarin,anticoagulant,tablet,275,43,2026-07-15 00:00:00+00,false,true,0.22,PharmaDist,2026-02-14 17:45:18,true
+442,DRUG-0442,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,256,59,2027-09-20 00:00:00+00,true,true,3.92,MedLine,2026-02-04 00:44:20,true
+443,DRUG-0443,Warfarin 5mg,Warfarin,anticoagulant,tablet,153,98,2028-02-12 00:00:00+00,false,true,0.22,PharmaDist,2026-02-25 11:21:10,true
+444,DRUG-0444,Atorvastatin 20mg,Atorvastatin,statin,tablet,98,70,2026-09-03 00:00:00+00,false,true,0.51,Cardinal Health,2026-03-30 08:52:23,true
+445,DRUG-0445,Atorvastatin 20mg,Atorvastatin,statin,tablet,166,86,2028-01-24 00:00:00+00,false,true,0.59,Cardinal Health,2026-04-11 14:50:32,true
+446,DRUG-0446,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,399,54,2026-12-20 00:00:00+00,false,true,6.52,MedLine,2026-04-18 04:06:10,true
+447,DRUG-0447,Ondansetron 4mg,Ondansetron,antiemetic,tablet,155,67,2027-03-02 00:00:00+00,false,true,0.72,HealthCare Logistics,2026-04-15 13:10:25,true
+448,DRUG-0448,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,161,77,2027-10-23 00:00:00+00,false,true,0.26,MedLine,2026-04-09 02:08:00,true
+449,DRUG-0449,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,2,71,2027-05-18 00:00:00+00,false,true,4.61,HealthCare Logistics,2026-03-28 17:43:50,true
+450,DRUG-0450,Azithromycin 500mg,Azithromycin,antibiotic,tablet,71,78,2026-04-14 00:00:00+00,false,true,2.1,PharmaDist,2026-02-14 07:01:08,false
+451,DRUG-0451,Warfarin 5mg,Warfarin,anticoagulant,tablet,366,52,2027-04-12 00:00:00+00,false,true,0.25,MedSupply Co,2026-02-25 06:52:47,true
+452,DRUG-0452,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,404,68,2027-10-20 00:00:00+00,false,true,7.58,PharmaDist,2026-04-12 11:10:30,true
+453,DRUG-0453,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,316,84,2026-12-31 00:00:00+00,false,true,0.3,MedSupply Co,2026-02-01 06:21:07,true
+454,DRUG-0454,Omeprazole 20mg,Omeprazole,PPI,capsule,82,61,2028-04-02 00:00:00+00,false,false,0.49,Cardinal Health,2026-03-11 15:48:18,true
+455,DRUG-0455,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,399,69,2028-03-18 00:00:00+00,false,false,0.24,MedLine,2026-02-18 07:06:30,true
+456,DRUG-0456,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,310,95,2026-07-07 00:00:00+00,false,true,8.75,MedSupply Co,2026-03-28 03:22:03,true
+457,DRUG-0457,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,141,88,2027-01-11 00:00:00+00,true,true,10.54,MedSupply Co,2026-03-11 20:23:37,true
+458,DRUG-0458,Metformin 500mg,Metformin,antidiabetic,tablet,450,29,2028-04-14 00:00:00+00,false,true,0.2,MedLine,2026-04-15 01:42:28,true
+459,DRUG-0459,Metformin 500mg,Metformin,antidiabetic,tablet,447,39,2027-11-03 00:00:00+00,false,true,0.28,PharmaDist,2026-03-20 14:05:54,true
+460,DRUG-0460,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,224,51,2027-10-06 00:00:00+00,false,true,0.46,HealthCare Logistics,2026-03-20 02:04:12,true
+461,DRUG-0461,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,418,57,2026-08-16 00:00:00+00,false,true,13.96,MedSupply Co,2026-04-19 13:51:42,true
+462,DRUG-0462,Azithromycin 500mg,Azithromycin,antibiotic,tablet,358,60,2027-03-30 00:00:00+00,false,true,2.43,MedLine,2026-04-07 14:11:50,true
+463,DRUG-0463,Diazepam 5mg,Diazepam,benzodiazepine,tablet,109,43,2026-11-14 00:00:00+00,true,true,0.39,MedLine,2026-03-01 04:55:14,true
+464,DRUG-0464,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,101,53,2026-04-18 00:00:00+00,true,true,8.83,PharmaDist,2026-02-05 14:39:30,false
+465,DRUG-0465,Furosemide 40mg,Furosemide,diuretic,tablet,210,74,2027-08-06 00:00:00+00,false,true,0.22,MedSupply Co,2026-04-15 18:51:59,true
+466,DRUG-0466,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,30,85,2027-10-26 00:00:00+00,false,true,9.86,MedLine,2026-01-28 03:41:09,true
+467,DRUG-0467,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,447,61,2027-08-11 00:00:00+00,false,true,15.27,HealthCare Logistics,2026-03-21 20:20:30,true
+468,DRUG-0468,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,324,28,2027-10-25 00:00:00+00,true,true,16.02,MedSupply Co,2026-03-20 05:50:10,true
+469,DRUG-0469,Pantoprazole 40mg,Pantoprazole,PPI,tablet,57,88,2027-09-02 00:00:00+00,false,true,0.32,MedSupply Co,2026-03-21 18:16:02,true
+470,DRUG-0470,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,239,98,2026-10-07 00:00:00+00,false,true,0.3,MedSupply Co,2026-04-09 12:25:58,true
+471,DRUG-0471,Warfarin 5mg,Warfarin,anticoagulant,tablet,220,55,2028-04-20 00:00:00+00,false,true,0.31,PharmaDist,2026-03-29 04:34:06,true
+472,DRUG-0472,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,37,43,2027-03-08 00:00:00+00,true,true,14.72,MedLine,2026-03-17 06:35:14,true
+473,DRUG-0473,Pantoprazole 40mg,Pantoprazole,PPI,tablet,354,75,2027-05-11 00:00:00+00,false,true,0.65,Cardinal Health,2026-02-22 13:33:37,true
+474,DRUG-0474,Paracetamol 500mg,Acetaminophen,analgesic,tablet,319,69,2026-11-11 00:00:00+00,false,false,0.05,HealthCare Logistics,2026-03-07 12:15:19,true
+475,DRUG-0475,Metformin 500mg,Metformin,antidiabetic,tablet,132,48,2027-02-23 00:00:00+00,false,true,0.28,Cardinal Health,2026-03-10 11:34:02,true
+476,DRUG-0476,Furosemide 40mg,Furosemide,diuretic,tablet,340,45,2027-11-04 00:00:00+00,false,true,0.33,HealthCare Logistics,2026-04-21 18:19:58,true
+477,DRUG-0477,Diazepam 5mg,Diazepam,benzodiazepine,tablet,366,93,2026-08-24 00:00:00+00,true,true,0.29,PharmaDist,2026-02-23 23:44:20,true
+478,DRUG-0478,Atorvastatin 20mg,Atorvastatin,statin,tablet,51,23,2026-05-05 00:00:00+00,false,true,0.41,PharmaDist,2026-03-18 11:23:36,true
+479,DRUG-0479,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,488,28,2027-02-11 00:00:00+00,true,true,5.95,PharmaDist,2026-03-29 22:33:54,true
+480,DRUG-0480,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,103,58,2026-12-28 00:00:00+00,false,true,0.21,PharmaDist,2026-02-15 03:07:15,true
+481,DRUG-0481,Pantoprazole 40mg,Pantoprazole,PPI,tablet,181,23,2027-06-19 00:00:00+00,false,true,0.31,MedSupply Co,2026-04-16 00:39:07,true
+482,DRUG-0482,Vancomycin 500mg,Vancomycin,antibiotic,vial,13,76,2028-04-21 00:00:00+00,false,true,22.75,PharmaDist,2026-03-02 23:21:34,true
+483,DRUG-0483,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,228,76,2026-10-22 00:00:00+00,false,false,0.18,MedLine,2026-03-23 08:13:49,true
+484,DRUG-0484,Ondansetron 4mg,Ondansetron,antiemetic,tablet,63,31,2027-08-26 00:00:00+00,false,true,1.95,Cardinal Health,2026-04-05 09:10:29,true
+485,DRUG-0485,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,62,40,2026-07-27 00:00:00+00,false,true,14.84,MedLine,2026-04-06 22:44:44,true
+486,DRUG-0486,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,183,60,2026-10-27 00:00:00+00,false,true,4.49,MedSupply Co,2026-04-12 16:34:23,true
+487,DRUG-0487,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,184,81,2026-07-18 00:00:00+00,false,true,8.32,MedLine,2026-01-26 14:32:46,true
+488,DRUG-0488,Paracetamol 500mg,Acetaminophen,analgesic,tablet,194,73,2026-07-06 00:00:00+00,false,false,0.11,HealthCare Logistics,2026-03-01 00:41:59,true
+489,DRUG-0489,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,428,28,2028-01-22 00:00:00+00,true,true,4.6,HealthCare Logistics,2026-02-16 07:22:10,true
+490,DRUG-0490,Metoprolol 50mg,Metoprolol,beta blocker,tablet,43,69,2026-04-11 00:00:00+00,false,true,0.55,HealthCare Logistics,2026-04-05 21:05:01,false
+491,DRUG-0491,Furosemide 40mg,Furosemide,diuretic,tablet,459,61,2026-12-05 00:00:00+00,false,true,0.11,PharmaDist,2026-03-20 20:29:23,true
+492,DRUG-0492,Paracetamol 500mg,Acetaminophen,analgesic,tablet,65,86,2028-03-06 00:00:00+00,false,false,0.07,MedLine,2026-04-09 01:11:02,true
+493,DRUG-0493,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,31,96,2028-04-21 00:00:00+00,false,false,0.26,HealthCare Logistics,2026-03-02 03:03:28,true
+494,DRUG-0494,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,212,40,2026-09-20 00:00:00+00,false,true,4.52,Cardinal Health,2026-02-08 17:40:00,true
+495,DRUG-0495,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,414,43,2026-07-16 00:00:00+00,false,true,0.28,PharmaDist,2026-01-27 22:47:00,true
+496,DRUG-0496,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,104,59,2027-04-12 00:00:00+00,false,true,5.83,HealthCare Logistics,2026-03-26 10:05:18,true
+497,DRUG-0497,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,14,23,2027-07-20 00:00:00+00,true,true,9.97,MedSupply Co,2026-04-06 09:29:03,true
+498,DRUG-0498,Tramadol 50mg,Tramadol,opioid analgesic,capsule,73,72,2027-04-16 00:00:00+00,true,true,0.33,Cardinal Health,2026-04-05 04:31:28,true
+499,DRUG-0499,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,86,40,2027-03-18 00:00:00+00,false,true,6.3,PharmaDist,2026-02-02 23:35:20,true
+500,DRUG-0500,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,33,34,2027-07-14 00:00:00+00,false,true,14.66,MedLine,2026-04-18 03:52:35,true
+501,DRUG-0501,Diazepam 5mg,Diazepam,benzodiazepine,tablet,274,76,2027-12-03 00:00:00+00,true,true,0.28,MedSupply Co,2026-02-24 06:36:40,true
+502,DRUG-0502,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,240,52,2028-01-27 00:00:00+00,false,true,3.9,Cardinal Health,2026-03-01 12:47:39,true
+503,DRUG-0503,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,342,32,2027-10-31 00:00:00+00,false,true,4.87,PharmaDist,2026-02-06 06:08:12,true
+504,DRUG-0504,Omeprazole 20mg,Omeprazole,PPI,capsule,263,36,2026-08-19 00:00:00+00,false,false,0.52,PharmaDist,2026-03-30 00:59:42,true
+505,DRUG-0505,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,380,32,2027-01-09 00:00:00+00,false,true,0.66,Cardinal Health,2026-02-04 06:07:27,true
+506,DRUG-0506,Omeprazole 20mg,Omeprazole,PPI,capsule,115,52,2028-01-30 00:00:00+00,false,false,0.27,HealthCare Logistics,2026-02-25 22:40:41,true
+507,DRUG-0507,Metoprolol 50mg,Metoprolol,beta blocker,tablet,498,79,2027-09-09 00:00:00+00,false,true,0.47,Cardinal Health,2026-03-22 01:49:17,true
+508,DRUG-0508,Diazepam 5mg,Diazepam,benzodiazepine,tablet,136,36,2027-04-13 00:00:00+00,true,true,0.4,PharmaDist,2026-03-22 06:57:04,true
+509,DRUG-0509,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,478,24,2027-04-24 00:00:00+00,false,true,0.41,MedSupply Co,2026-04-12 03:31:58,true
+510,DRUG-0510,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,93,21,2026-04-29 00:00:00+00,false,true,0.2,PharmaDist,2026-02-09 18:08:40,true
+511,DRUG-0511,Vancomycin 500mg,Vancomycin,antibiotic,vial,165,21,2027-08-03 00:00:00+00,false,true,17.73,HealthCare Logistics,2026-02-12 06:24:35,true
+512,DRUG-0512,Furosemide 40mg,Furosemide,diuretic,tablet,445,93,2026-10-31 00:00:00+00,false,true,0.22,MedLine,2026-03-26 08:41:16,true
+513,DRUG-0513,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,279,76,2027-01-06 00:00:00+00,false,true,6.18,Cardinal Health,2026-02-26 19:00:28,true
+514,DRUG-0514,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,456,43,2027-08-07 00:00:00+00,true,true,8.83,Cardinal Health,2026-03-10 08:13:05,true
+515,DRUG-0515,Warfarin 5mg,Warfarin,anticoagulant,tablet,49,63,2026-12-20 00:00:00+00,false,true,0.42,MedSupply Co,2026-04-10 23:00:36,true
+516,DRUG-0516,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,218,23,2026-08-02 00:00:00+00,true,true,11.68,MedSupply Co,2026-02-16 02:09:52,true
+517,DRUG-0517,Insulin Glargine,Insulin glargine,insulin,vial,424,34,2028-03-24 00:00:00+00,false,true,24.81,HealthCare Logistics,2026-02-06 07:13:23,true
+518,DRUG-0518,Tramadol 50mg,Tramadol,opioid analgesic,capsule,177,59,2027-10-13 00:00:00+00,true,true,0.62,MedSupply Co,2026-04-19 05:06:19,true
+519,DRUG-0519,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,93,70,2027-08-31 00:00:00+00,false,true,15.66,PharmaDist,2026-02-07 19:07:45,true
+520,DRUG-0520,Ondansetron 4mg,Ondansetron,antiemetic,tablet,348,48,2026-10-15 00:00:00+00,false,true,1.66,HealthCare Logistics,2026-03-17 01:36:09,true
+521,DRUG-0521,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,399,39,2027-09-20 00:00:00+00,false,true,5.38,Cardinal Health,2026-01-29 14:25:53,true
+522,DRUG-0522,Azithromycin 500mg,Azithromycin,antibiotic,tablet,272,66,2028-03-05 00:00:00+00,false,true,1.72,Cardinal Health,2026-02-10 05:29:18,true
+523,DRUG-0523,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,81,32,2028-01-05 00:00:00+00,true,true,9.12,Cardinal Health,2026-02-16 00:08:34,true
+524,DRUG-0524,Ondansetron 4mg,Ondansetron,antiemetic,tablet,476,39,2027-12-10 00:00:00+00,false,true,1.31,MedLine,2026-04-18 08:53:50,true
+525,DRUG-0525,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,142,26,2027-05-10 00:00:00+00,false,true,0.49,HealthCare Logistics,2026-03-03 21:09:36,true
+526,DRUG-0526,Diazepam 5mg,Diazepam,benzodiazepine,tablet,267,73,2027-07-18 00:00:00+00,true,true,0.74,HealthCare Logistics,2026-02-07 06:06:25,true
+527,DRUG-0527,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,480,58,2026-12-08 00:00:00+00,false,true,0.15,Cardinal Health,2026-03-30 21:45:27,true
+528,DRUG-0528,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,106,98,2026-06-02 00:00:00+00,true,true,5.56,MedSupply Co,2026-04-08 08:35:50,true
+529,DRUG-0529,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,71,38,2026-09-06 00:00:00+00,false,true,9.29,PharmaDist,2026-03-04 00:34:33,true
+530,DRUG-0530,Azithromycin 500mg,Azithromycin,antibiotic,tablet,81,73,2026-10-10 00:00:00+00,false,true,1.46,PharmaDist,2026-04-16 01:03:08,true
+531,DRUG-0531,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,36,48,2027-01-02 00:00:00+00,true,true,11.67,PharmaDist,2026-04-21 16:55:23,true
+532,DRUG-0532,Vancomycin 500mg,Vancomycin,antibiotic,vial,63,94,2026-08-28 00:00:00+00,false,true,24.05,PharmaDist,2026-03-09 02:04:41,true
+533,DRUG-0533,Metformin 500mg,Metformin,antidiabetic,tablet,344,55,2026-04-06 00:00:00+00,false,true,0.33,MedSupply Co,2026-03-16 14:03:28,false
+534,DRUG-0534,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,268,33,2027-11-28 00:00:00+00,true,true,6.63,MedLine,2026-02-16 13:56:45,true
+535,DRUG-0535,Warfarin 5mg,Warfarin,anticoagulant,tablet,224,58,2027-10-01 00:00:00+00,false,true,0.44,Cardinal Health,2026-03-10 03:40:39,true
+536,DRUG-0536,Metformin 500mg,Metformin,antidiabetic,tablet,36,63,2026-05-06 00:00:00+00,false,true,0.36,MedLine,2026-04-16 09:33:13,true
+537,DRUG-0537,Diazepam 5mg,Diazepam,benzodiazepine,tablet,130,34,2027-06-05 00:00:00+00,true,true,0.58,Cardinal Health,2026-02-10 09:27:20,true
+538,DRUG-0538,Diazepam 5mg,Diazepam,benzodiazepine,tablet,363,82,2026-11-11 00:00:00+00,true,true,0.66,Cardinal Health,2026-02-04 01:02:56,true
+539,DRUG-0539,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,374,97,2027-04-01 00:00:00+00,false,true,0.78,PharmaDist,2026-04-19 10:41:00,true
+540,DRUG-0540,Tramadol 50mg,Tramadol,opioid analgesic,capsule,340,83,2027-06-11 00:00:00+00,true,true,0.89,MedLine,2026-01-30 12:56:04,true
+541,DRUG-0541,Furosemide 40mg,Furosemide,diuretic,tablet,53,55,2028-04-14 00:00:00+00,false,true,0.35,HealthCare Logistics,2026-04-22 21:06:05,true
+542,DRUG-0542,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,327,85,2028-02-06 00:00:00+00,false,true,8.29,HealthCare Logistics,2026-02-28 16:00:20,true
+543,DRUG-0543,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,6,32,2027-08-05 00:00:00+00,false,true,0.66,PharmaDist,2026-03-22 21:54:02,true
+544,DRUG-0544,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,113,95,2026-12-23 00:00:00+00,false,true,6.04,MedSupply Co,2026-04-10 20:36:16,true
+545,DRUG-0545,Ondansetron 4mg,Ondansetron,antiemetic,tablet,362,82,2027-10-26 00:00:00+00,false,true,1.34,MedLine,2026-03-24 22:28:12,true
+546,DRUG-0546,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,445,68,2026-07-14 00:00:00+00,false,true,5.55,Cardinal Health,2026-04-16 10:05:07,true
+547,DRUG-0547,Azithromycin 500mg,Azithromycin,antibiotic,tablet,329,32,2026-07-24 00:00:00+00,false,true,1.78,PharmaDist,2026-03-01 01:25:06,true
+548,DRUG-0548,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,344,97,2027-05-03 00:00:00+00,false,true,10.48,MedSupply Co,2026-02-27 18:12:09,true
+549,DRUG-0549,Furosemide 40mg,Furosemide,diuretic,tablet,403,76,2027-11-03 00:00:00+00,false,true,0.36,Cardinal Health,2026-01-28 15:47:04,true
+550,DRUG-0550,Vancomycin 500mg,Vancomycin,antibiotic,vial,416,100,2027-06-11 00:00:00+00,false,true,20.65,MedSupply Co,2026-02-15 00:19:59,true
+551,DRUG-0551,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,92,23,2027-02-25 00:00:00+00,false,true,13.2,MedSupply Co,2026-02-22 09:58:44,true
+552,DRUG-0552,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,211,23,2026-12-10 00:00:00+00,false,true,0.32,HealthCare Logistics,2026-04-14 11:51:40,true
+553,DRUG-0553,Warfarin 5mg,Warfarin,anticoagulant,tablet,176,65,2026-12-05 00:00:00+00,false,true,0.49,HealthCare Logistics,2026-03-09 08:11:46,true
+554,DRUG-0554,Azithromycin 500mg,Azithromycin,antibiotic,tablet,24,61,2028-01-05 00:00:00+00,false,true,1.58,HealthCare Logistics,2026-04-09 15:55:06,true
+555,DRUG-0555,Azithromycin 500mg,Azithromycin,antibiotic,tablet,82,46,2027-10-07 00:00:00+00,false,true,1.75,HealthCare Logistics,2026-04-06 22:53:30,true
+556,DRUG-0556,Vancomycin 500mg,Vancomycin,antibiotic,vial,385,64,2026-09-18 00:00:00+00,false,true,21.28,MedLine,2026-04-18 05:03:19,true
+557,DRUG-0557,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,170,65,2028-04-21 00:00:00+00,false,true,0.61,PharmaDist,2026-02-24 18:30:09,true
+558,DRUG-0558,Ondansetron 4mg,Ondansetron,antiemetic,tablet,156,32,2026-06-26 00:00:00+00,false,true,1.87,MedLine,2026-02-24 10:05:28,true
+559,DRUG-0559,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,254,43,2026-10-19 00:00:00+00,false,true,6.54,HealthCare Logistics,2026-04-18 03:29:36,true
+560,DRUG-0560,Metoprolol 50mg,Metoprolol,beta blocker,tablet,248,64,2027-06-17 00:00:00+00,false,true,0.33,HealthCare Logistics,2026-04-08 07:40:05,true
+561,DRUG-0561,Atorvastatin 20mg,Atorvastatin,statin,tablet,491,41,2026-07-18 00:00:00+00,false,true,0.33,PharmaDist,2026-03-22 12:43:34,true
+562,DRUG-0562,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,465,84,2027-10-20 00:00:00+00,true,true,6.2,HealthCare Logistics,2026-04-08 12:19:40,true
+563,DRUG-0563,Propofol 200mg/20mL,Propofol,anesthetic,vial,275,42,2028-03-07 00:00:00+00,true,true,16.76,MedSupply Co,2026-02-13 07:44:31,true
+564,DRUG-0564,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,46,96,2028-02-03 00:00:00+00,false,true,0.76,MedLine,2026-04-17 18:42:54,true
+565,DRUG-0565,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,74,63,2027-05-06 00:00:00+00,false,true,10.33,PharmaDist,2026-03-03 10:35:57,true
+566,DRUG-0566,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,432,57,2026-06-18 00:00:00+00,false,true,0.93,HealthCare Logistics,2026-02-15 20:48:16,true
+567,DRUG-0567,Insulin Glargine,Insulin glargine,insulin,vial,422,25,2026-08-31 00:00:00+00,false,true,29.84,HealthCare Logistics,2026-01-27 14:20:45,true
+568,DRUG-0568,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,114,48,2026-11-12 00:00:00+00,false,true,4.72,MedLine,2026-03-28 22:37:46,true
+569,DRUG-0569,Azithromycin 500mg,Azithromycin,antibiotic,tablet,110,38,2026-11-30 00:00:00+00,false,true,0.82,MedSupply Co,2026-04-18 07:07:03,true
+570,DRUG-0570,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,247,76,2027-10-11 00:00:00+00,false,true,4.49,Cardinal Health,2026-02-12 16:52:27,true
+571,DRUG-0571,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,95,86,2027-12-28 00:00:00+00,false,true,10.39,Cardinal Health,2026-04-21 07:31:20,true
+572,DRUG-0572,Diazepam 5mg,Diazepam,benzodiazepine,tablet,198,53,2027-04-02 00:00:00+00,true,true,0.62,HealthCare Logistics,2026-03-07 21:57:38,true
+573,DRUG-0573,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,186,50,2027-03-26 00:00:00+00,true,true,5.88,MedSupply Co,2026-04-02 08:11:44,true
+574,DRUG-0574,Metformin 500mg,Metformin,antidiabetic,tablet,164,51,2027-11-08 00:00:00+00,false,true,0.34,PharmaDist,2026-02-03 10:04:08,true
+575,DRUG-0575,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,401,84,2027-09-25 00:00:00+00,false,true,0.31,HealthCare Logistics,2026-02-04 05:08:39,true
+576,DRUG-0576,Azithromycin 500mg,Azithromycin,antibiotic,tablet,423,97,2027-03-17 00:00:00+00,false,true,1.19,Cardinal Health,2026-04-14 18:10:26,true
+577,DRUG-0577,Omeprazole 20mg,Omeprazole,PPI,capsule,238,54,2026-05-19 00:00:00+00,false,false,0.43,MedLine,2026-03-26 02:50:49,true
+578,DRUG-0578,Insulin Glargine,Insulin glargine,insulin,vial,254,95,2026-09-17 00:00:00+00,false,true,37.45,MedSupply Co,2026-03-20 09:43:23,true
+579,DRUG-0579,Insulin Glargine,Insulin glargine,insulin,vial,286,27,2027-07-27 00:00:00+00,false,true,55.83,PharmaDist,2026-01-31 05:32:07,true
+580,DRUG-0580,Warfarin 5mg,Warfarin,anticoagulant,tablet,181,28,2027-01-02 00:00:00+00,false,true,0.48,Cardinal Health,2026-02-18 12:09:19,true
+581,DRUG-0581,Diazepam 5mg,Diazepam,benzodiazepine,tablet,372,23,2027-08-10 00:00:00+00,true,true,0.63,MedLine,2026-04-03 09:52:16,true
+582,DRUG-0582,Pantoprazole 40mg,Pantoprazole,PPI,tablet,482,37,2026-11-01 00:00:00+00,false,true,0.69,MedLine,2026-02-24 02:52:11,true
+583,DRUG-0583,Propofol 200mg/20mL,Propofol,anesthetic,vial,356,58,2027-10-30 00:00:00+00,true,true,15.27,Cardinal Health,2026-03-05 13:38:03,true
+584,DRUG-0584,Metformin 500mg,Metformin,antidiabetic,tablet,392,89,2027-11-16 00:00:00+00,false,true,0.39,HealthCare Logistics,2026-04-18 19:14:26,true
+585,DRUG-0585,Paracetamol 500mg,Acetaminophen,analgesic,tablet,497,98,2027-03-27 00:00:00+00,false,false,0.06,Cardinal Health,2026-02-05 15:48:25,true
+586,DRUG-0586,Pantoprazole 40mg,Pantoprazole,PPI,tablet,500,29,2027-09-19 00:00:00+00,false,true,0.53,MedLine,2026-04-05 22:50:03,true
+587,DRUG-0587,Atorvastatin 20mg,Atorvastatin,statin,tablet,375,44,2027-12-01 00:00:00+00,false,true,0.3,PharmaDist,2026-04-16 04:20:19,true
+588,DRUG-0588,Atorvastatin 20mg,Atorvastatin,statin,tablet,15,83,2027-02-28 00:00:00+00,false,true,0.49,MedSupply Co,2026-02-03 04:20:12,true
+589,DRUG-0589,Vancomycin 500mg,Vancomycin,antibiotic,vial,293,69,2027-04-20 00:00:00+00,false,true,21.68,MedLine,2026-02-07 11:40:30,true
+590,DRUG-0590,Tramadol 50mg,Tramadol,opioid analgesic,capsule,175,43,2027-03-24 00:00:00+00,true,true,0.37,PharmaDist,2026-04-03 16:58:00,true
+591,DRUG-0591,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,450,52,2026-09-30 00:00:00+00,false,true,9.5,HealthCare Logistics,2026-03-05 00:19:09,true
+592,DRUG-0592,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,116,64,2028-01-03 00:00:00+00,false,true,0.49,MedSupply Co,2026-02-27 00:31:48,true
+593,DRUG-0593,Insulin Glargine,Insulin glargine,insulin,vial,384,32,2026-04-15 00:00:00+00,false,true,40.95,Cardinal Health,2026-01-30 22:50:02,false
+594,DRUG-0594,Propofol 200mg/20mL,Propofol,anesthetic,vial,30,67,2026-03-27 00:00:00+00,true,true,10.1,Cardinal Health,2026-01-26 06:14:04,false
+595,DRUG-0595,Paracetamol 500mg,Acetaminophen,analgesic,tablet,167,69,2027-10-28 00:00:00+00,false,false,0.1,Cardinal Health,2026-03-02 10:21:21,true
+596,DRUG-0596,Tramadol 50mg,Tramadol,opioid analgesic,capsule,35,42,2027-12-21 00:00:00+00,true,true,0.43,MedLine,2026-02-11 16:31:06,true
+597,DRUG-0597,Propofol 200mg/20mL,Propofol,anesthetic,vial,111,64,2028-02-23 00:00:00+00,true,true,10.13,PharmaDist,2026-03-24 06:22:10,true
+598,DRUG-0598,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,293,42,2028-03-18 00:00:00+00,true,true,11.02,PharmaDist,2026-03-15 07:05:10,true
+599,DRUG-0599,Metformin 500mg,Metformin,antidiabetic,tablet,416,76,2026-05-04 00:00:00+00,false,true,0.11,Cardinal Health,2026-04-21 06:39:31,true
+600,DRUG-0600,Azithromycin 500mg,Azithromycin,antibiotic,tablet,481,35,2027-02-08 00:00:00+00,false,true,2.17,HealthCare Logistics,2026-02-04 12:03:30,true
+601,DRUG-0601,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,349,43,2026-09-13 00:00:00+00,true,true,8.31,MedSupply Co,2026-03-14 08:32:08,true
+602,DRUG-0602,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,308,39,2027-03-06 00:00:00+00,false,true,0.5,MedLine,2026-03-29 23:18:46,true
+603,DRUG-0603,Propofol 200mg/20mL,Propofol,anesthetic,vial,425,69,2026-07-23 00:00:00+00,true,true,25.25,Cardinal Health,2026-01-31 09:27:57,true
+604,DRUG-0604,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,126,66,2027-08-10 00:00:00+00,true,true,7.12,PharmaDist,2026-04-12 03:12:16,true
+605,DRUG-0605,Vancomycin 500mg,Vancomycin,antibiotic,vial,21,65,2027-07-30 00:00:00+00,false,true,9.0,Cardinal Health,2026-02-03 15:05:58,true
+606,DRUG-0606,Tramadol 50mg,Tramadol,opioid analgesic,capsule,266,31,2027-02-17 00:00:00+00,true,true,0.76,Cardinal Health,2026-03-20 16:48:07,true
+607,DRUG-0607,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,359,88,2027-10-06 00:00:00+00,false,true,11.78,PharmaDist,2026-02-21 11:20:27,true
+608,DRUG-0608,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,69,77,2027-01-19 00:00:00+00,true,true,16.45,MedLine,2026-03-05 06:52:03,true
+609,DRUG-0609,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,193,30,2027-08-11 00:00:00+00,false,true,9.4,MedSupply Co,2026-02-25 06:06:28,true
+610,DRUG-0610,Propofol 200mg/20mL,Propofol,anesthetic,vial,247,98,2027-08-17 00:00:00+00,true,true,16.55,HealthCare Logistics,2026-04-09 21:07:06,true
+611,DRUG-0611,Warfarin 5mg,Warfarin,anticoagulant,tablet,357,27,2026-05-07 00:00:00+00,false,true,0.33,PharmaDist,2026-02-02 16:44:47,true
+612,DRUG-0612,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,456,95,2027-10-31 00:00:00+00,true,true,6.49,Cardinal Health,2026-02-10 20:52:47,true
+613,DRUG-0613,Furosemide 40mg,Furosemide,diuretic,tablet,160,26,2026-05-13 00:00:00+00,false,true,0.26,HealthCare Logistics,2026-03-03 09:48:35,true
+614,DRUG-0614,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,180,88,2028-02-24 00:00:00+00,false,true,0.17,MedLine,2026-04-06 17:50:52,true
+615,DRUG-0615,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,268,42,2028-02-21 00:00:00+00,false,true,11.61,MedSupply Co,2026-04-23 10:55:16,true
+616,DRUG-0616,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,50,78,2026-11-07 00:00:00+00,false,true,0.48,HealthCare Logistics,2026-02-01 02:56:31,true
+617,DRUG-0617,Metoprolol 50mg,Metoprolol,beta blocker,tablet,104,83,2028-01-10 00:00:00+00,false,true,0.28,Cardinal Health,2026-01-26 13:15:30,true
+618,DRUG-0618,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,472,68,2028-02-29 00:00:00+00,false,false,0.14,MedSupply Co,2026-02-22 05:42:10,true
+619,DRUG-0619,Paracetamol 500mg,Acetaminophen,analgesic,tablet,463,50,2027-02-27 00:00:00+00,false,false,0.15,PharmaDist,2026-03-03 21:29:39,true
+620,DRUG-0620,Ondansetron 4mg,Ondansetron,antiemetic,tablet,116,67,2027-05-11 00:00:00+00,false,true,1.88,MedSupply Co,2026-02-09 04:15:56,true
+621,DRUG-0621,Metformin 500mg,Metformin,antidiabetic,tablet,306,51,2026-12-15 00:00:00+00,false,true,0.29,MedLine,2026-04-01 02:21:41,true
+622,DRUG-0622,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,363,100,2028-01-24 00:00:00+00,false,true,9.03,HealthCare Logistics,2026-03-05 18:26:15,true
+623,DRUG-0623,Metoprolol 50mg,Metoprolol,beta blocker,tablet,5,73,2027-04-16 00:00:00+00,false,true,0.53,HealthCare Logistics,2026-04-16 20:24:17,true
+624,DRUG-0624,Diazepam 5mg,Diazepam,benzodiazepine,tablet,97,82,2026-04-05 00:00:00+00,true,true,0.35,MedLine,2026-01-29 02:19:27,false
+625,DRUG-0625,Metoprolol 50mg,Metoprolol,beta blocker,tablet,392,77,2028-03-01 00:00:00+00,false,true,0.25,PharmaDist,2026-01-31 21:15:30,true
+626,DRUG-0626,Furosemide 40mg,Furosemide,diuretic,tablet,58,34,2027-08-08 00:00:00+00,false,true,0.15,MedSupply Co,2026-02-11 20:10:52,true
+627,DRUG-0627,Propofol 200mg/20mL,Propofol,anesthetic,vial,167,41,2026-12-13 00:00:00+00,true,true,28.76,MedLine,2026-02-21 16:34:21,true
+628,DRUG-0628,Propofol 200mg/20mL,Propofol,anesthetic,vial,146,56,2026-12-18 00:00:00+00,true,true,26.82,MedSupply Co,2026-04-08 22:09:29,true
+629,DRUG-0629,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,202,45,2027-10-15 00:00:00+00,false,true,1.17,MedLine,2026-02-13 12:47:42,true
+630,DRUG-0630,Metformin 500mg,Metformin,antidiabetic,tablet,265,24,2026-07-15 00:00:00+00,false,true,0.24,MedSupply Co,2026-02-16 05:42:22,true
+631,DRUG-0631,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,426,69,2028-03-05 00:00:00+00,false,false,0.14,MedSupply Co,2026-02-17 12:14:50,true
+632,DRUG-0632,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,315,67,2026-08-19 00:00:00+00,false,true,8.82,MedLine,2026-03-24 00:02:20,true
+633,DRUG-0633,Pantoprazole 40mg,Pantoprazole,PPI,tablet,21,84,2026-10-05 00:00:00+00,false,true,0.6,PharmaDist,2026-04-05 10:05:16,true
+634,DRUG-0634,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,22,92,2026-08-29 00:00:00+00,true,true,5.21,HealthCare Logistics,2026-04-18 11:40:33,true
+635,DRUG-0635,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,471,42,2026-10-17 00:00:00+00,false,true,8.5,MedSupply Co,2026-03-04 00:44:50,true
+636,DRUG-0636,Vancomycin 500mg,Vancomycin,antibiotic,vial,78,57,2026-11-11 00:00:00+00,false,true,16.6,PharmaDist,2026-03-26 22:26:18,true
+637,DRUG-0637,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,171,76,2027-06-20 00:00:00+00,false,true,0.16,MedSupply Co,2026-04-16 22:14:28,true
+638,DRUG-0638,Omeprazole 20mg,Omeprazole,PPI,capsule,308,87,2026-09-06 00:00:00+00,false,false,0.32,PharmaDist,2026-03-19 03:48:52,true
+639,DRUG-0639,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,29,34,2027-05-19 00:00:00+00,true,true,15.27,Cardinal Health,2026-03-17 21:52:22,true
+640,DRUG-0640,Paracetamol 500mg,Acetaminophen,analgesic,tablet,316,41,2027-02-18 00:00:00+00,false,false,0.16,HealthCare Logistics,2026-01-28 18:28:23,true
+641,DRUG-0641,Metformin 500mg,Metformin,antidiabetic,tablet,461,33,2026-04-01 00:00:00+00,false,true,0.31,MedLine,2026-01-25 08:53:46,false
+642,DRUG-0642,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,29,69,2026-07-26 00:00:00+00,false,true,14.99,PharmaDist,2026-04-09 00:55:26,true
+643,DRUG-0643,Furosemide 40mg,Furosemide,diuretic,tablet,18,92,2026-04-15 00:00:00+00,false,true,0.26,MedLine,2026-03-21 12:35:50,false
+644,DRUG-0644,Furosemide 40mg,Furosemide,diuretic,tablet,197,56,2027-04-26 00:00:00+00,false,true,0.31,MedLine,2026-04-23 09:56:24,true
+645,DRUG-0645,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,121,82,2027-03-14 00:00:00+00,false,true,0.36,MedLine,2026-03-12 13:22:35,true
+646,DRUG-0646,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,460,39,2027-03-29 00:00:00+00,false,true,0.24,PharmaDist,2026-02-08 01:25:06,true
+647,DRUG-0647,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,326,42,2027-04-27 00:00:00+00,true,true,7.78,HealthCare Logistics,2026-04-20 15:59:16,true
+648,DRUG-0648,Atorvastatin 20mg,Atorvastatin,statin,tablet,188,22,2027-01-27 00:00:00+00,false,true,0.37,PharmaDist,2026-01-29 04:05:05,true
+649,DRUG-0649,Insulin Glargine,Insulin glargine,insulin,vial,210,89,2027-05-11 00:00:00+00,false,true,54.07,PharmaDist,2026-04-16 14:34:55,true
+650,DRUG-0650,Furosemide 40mg,Furosemide,diuretic,tablet,180,46,2027-05-31 00:00:00+00,false,true,0.38,MedLine,2026-03-10 18:09:26,true
+651,DRUG-0651,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,231,76,2027-07-13 00:00:00+00,false,true,0.48,HealthCare Logistics,2026-02-26 20:03:31,true
+652,DRUG-0652,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,340,71,2027-09-19 00:00:00+00,true,true,7.0,PharmaDist,2026-02-17 22:09:46,true
+653,DRUG-0653,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,364,44,2028-04-10 00:00:00+00,false,true,0.35,Cardinal Health,2026-03-01 07:44:34,true
+654,DRUG-0654,Diazepam 5mg,Diazepam,benzodiazepine,tablet,237,90,2027-05-18 00:00:00+00,true,true,0.72,HealthCare Logistics,2026-03-28 13:33:12,true
+655,DRUG-0655,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,109,70,2026-07-15 00:00:00+00,true,true,2.85,Cardinal Health,2026-03-29 08:44:53,true
+656,DRUG-0656,Insulin Glargine,Insulin glargine,insulin,vial,153,99,2026-10-16 00:00:00+00,false,true,36.48,PharmaDist,2026-02-26 19:47:00,true
+657,DRUG-0657,Propofol 200mg/20mL,Propofol,anesthetic,vial,455,40,2027-09-06 00:00:00+00,true,true,22.51,MedLine,2026-02-11 13:05:22,true
+658,DRUG-0658,Insulin Glargine,Insulin glargine,insulin,vial,12,46,2028-02-07 00:00:00+00,false,true,35.44,PharmaDist,2026-02-20 13:48:23,true
+659,DRUG-0659,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,348,92,2028-01-11 00:00:00+00,false,true,0.42,MedLine,2026-03-21 20:55:58,true
+660,DRUG-0660,Azithromycin 500mg,Azithromycin,antibiotic,tablet,410,45,2027-02-13 00:00:00+00,false,true,1.06,MedLine,2026-02-17 21:26:37,true
+661,DRUG-0661,Tramadol 50mg,Tramadol,opioid analgesic,capsule,378,36,2027-08-06 00:00:00+00,true,true,0.83,HealthCare Logistics,2026-03-25 07:09:43,true
+662,DRUG-0662,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,390,98,2027-12-29 00:00:00+00,false,true,0.26,MedSupply Co,2026-03-31 16:33:36,true
+663,DRUG-0663,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,402,28,2026-04-03 00:00:00+00,false,true,0.56,MedSupply Co,2026-02-26 05:23:44,false
+664,DRUG-0664,Tramadol 50mg,Tramadol,opioid analgesic,capsule,46,60,2027-03-26 00:00:00+00,true,true,0.95,PharmaDist,2026-04-07 05:36:06,true
+665,DRUG-0665,Metformin 500mg,Metformin,antidiabetic,tablet,490,47,2026-06-01 00:00:00+00,false,true,0.19,HealthCare Logistics,2026-03-26 13:09:35,true
+666,DRUG-0666,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,161,94,2027-06-26 00:00:00+00,false,true,0.37,MedLine,2026-02-26 21:58:05,true
+667,DRUG-0667,Metoprolol 50mg,Metoprolol,beta blocker,tablet,89,57,2027-10-22 00:00:00+00,false,true,0.32,PharmaDist,2026-04-22 11:58:50,true
+668,DRUG-0668,Diazepam 5mg,Diazepam,benzodiazepine,tablet,77,40,2027-09-22 00:00:00+00,true,true,0.45,Cardinal Health,2026-03-05 19:32:53,true
+669,DRUG-0669,Atorvastatin 20mg,Atorvastatin,statin,tablet,287,90,2028-03-11 00:00:00+00,false,true,0.45,HealthCare Logistics,2026-04-02 00:39:24,true
+670,DRUG-0670,Tramadol 50mg,Tramadol,opioid analgesic,capsule,462,51,2028-02-03 00:00:00+00,true,true,0.98,PharmaDist,2026-04-23 07:28:44,true
+671,DRUG-0671,Insulin Glargine,Insulin glargine,insulin,vial,49,25,2027-04-20 00:00:00+00,false,true,25.42,MedLine,2026-03-02 20:55:13,true
+672,DRUG-0672,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,87,22,2027-04-01 00:00:00+00,false,true,7.1,MedLine,2026-03-22 19:49:12,true
+673,DRUG-0673,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,93,77,2027-08-11 00:00:00+00,false,true,16.62,Cardinal Health,2026-02-27 10:06:14,true
+674,DRUG-0674,Diazepam 5mg,Diazepam,benzodiazepine,tablet,173,30,2026-06-04 00:00:00+00,true,true,0.73,PharmaDist,2026-02-07 03:21:56,true
+675,DRUG-0675,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,153,70,2026-07-17 00:00:00+00,false,true,7.5,PharmaDist,2026-03-27 14:46:15,true
+676,DRUG-0676,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,149,30,2027-08-14 00:00:00+00,true,true,10.32,MedSupply Co,2026-03-26 09:58:07,true
+677,DRUG-0677,Diazepam 5mg,Diazepam,benzodiazepine,tablet,302,73,2027-04-03 00:00:00+00,true,true,0.8,HealthCare Logistics,2026-02-12 16:22:15,true
+678,DRUG-0678,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,143,86,2026-04-19 00:00:00+00,false,true,16.76,MedLine,2026-02-24 23:14:27,false
+679,DRUG-0679,Diazepam 5mg,Diazepam,benzodiazepine,tablet,85,26,2028-03-12 00:00:00+00,true,true,0.59,HealthCare Logistics,2026-02-19 14:01:24,true
+680,DRUG-0680,Insulin Glargine,Insulin glargine,insulin,vial,221,63,2028-01-27 00:00:00+00,false,true,21.62,MedLine,2026-03-30 01:27:45,true
+681,DRUG-0681,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,170,90,2027-12-25 00:00:00+00,false,true,0.32,MedSupply Co,2026-04-06 08:45:46,true
+682,DRUG-0682,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,9,58,2027-07-20 00:00:00+00,false,true,9.95,MedLine,2026-03-03 17:57:20,true
+683,DRUG-0683,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,355,54,2027-03-04 00:00:00+00,false,false,0.24,HealthCare Logistics,2026-04-13 00:23:26,true
+684,DRUG-0684,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,437,74,2027-03-11 00:00:00+00,false,true,10.29,PharmaDist,2026-02-27 15:43:13,true
+685,DRUG-0685,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,133,90,2027-01-08 00:00:00+00,false,true,0.22,HealthCare Logistics,2026-02-02 03:02:31,true
+686,DRUG-0686,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,230,30,2027-02-15 00:00:00+00,false,true,0.34,Cardinal Health,2026-04-22 00:20:04,true
+687,DRUG-0687,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,11,36,2026-07-13 00:00:00+00,false,true,1.06,PharmaDist,2026-02-01 06:19:24,true
+688,DRUG-0688,Atorvastatin 20mg,Atorvastatin,statin,tablet,191,28,2026-11-23 00:00:00+00,false,true,0.26,MedSupply Co,2026-04-18 21:28:09,true
+689,DRUG-0689,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,4,21,2027-03-10 00:00:00+00,false,true,0.67,Cardinal Health,2026-01-31 20:55:42,true
+690,DRUG-0690,Metformin 500mg,Metformin,antidiabetic,tablet,298,100,2027-07-10 00:00:00+00,false,true,0.39,HealthCare Logistics,2026-04-11 08:44:39,true
+691,DRUG-0691,Warfarin 5mg,Warfarin,anticoagulant,tablet,54,98,2028-03-16 00:00:00+00,false,true,0.19,PharmaDist,2026-02-13 09:50:35,true
+692,DRUG-0692,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,381,30,2028-03-30 00:00:00+00,false,true,0.16,MedSupply Co,2026-01-25 09:52:30,true
+693,DRUG-0693,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,405,49,2028-03-29 00:00:00+00,false,true,6.31,MedSupply Co,2026-03-03 14:28:09,true
+694,DRUG-0694,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,320,87,2026-10-14 00:00:00+00,true,true,7.89,MedLine,2026-03-24 19:44:37,true
+695,DRUG-0695,Metoprolol 50mg,Metoprolol,beta blocker,tablet,95,80,2028-02-16 00:00:00+00,false,true,0.32,Cardinal Health,2026-04-19 00:32:23,true
+696,DRUG-0696,Tramadol 50mg,Tramadol,opioid analgesic,capsule,31,76,2026-04-01 00:00:00+00,true,true,0.43,MedSupply Co,2026-02-11 02:41:13,false
+697,DRUG-0697,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,134,38,2027-11-05 00:00:00+00,false,true,0.46,PharmaDist,2026-04-02 23:57:57,true
+698,DRUG-0698,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,359,29,2027-02-18 00:00:00+00,false,true,0.63,PharmaDist,2026-02-09 19:23:56,true
+699,DRUG-0699,Vancomycin 500mg,Vancomycin,antibiotic,vial,325,95,2027-05-22 00:00:00+00,false,true,13.04,Cardinal Health,2026-03-28 05:37:09,true
+700,DRUG-0700,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,111,74,2027-03-14 00:00:00+00,true,true,3.51,PharmaDist,2026-03-17 13:11:52,true
+701,DRUG-0701,Paracetamol 500mg,Acetaminophen,analgesic,tablet,335,52,2026-09-07 00:00:00+00,false,false,0.09,MedSupply Co,2026-01-31 00:30:31,true
+702,DRUG-0702,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,252,64,2026-05-26 00:00:00+00,false,true,0.75,Cardinal Health,2026-04-08 09:43:01,true
+703,DRUG-0703,Ondansetron 4mg,Ondansetron,antiemetic,tablet,220,30,2028-03-28 00:00:00+00,false,true,1.51,MedLine,2026-01-26 04:53:03,true
+704,DRUG-0704,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,345,31,2027-03-31 00:00:00+00,false,true,0.26,Cardinal Health,2026-03-31 21:14:05,true
+705,DRUG-0705,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,291,53,2027-02-15 00:00:00+00,false,true,0.66,MedLine,2026-02-28 19:23:14,true
+706,DRUG-0706,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,415,81,2027-01-27 00:00:00+00,false,true,0.28,MedLine,2026-02-24 11:22:25,true
+707,DRUG-0707,Propofol 200mg/20mL,Propofol,anesthetic,vial,381,44,2026-09-16 00:00:00+00,true,true,13.02,MedSupply Co,2026-04-02 02:45:21,true
+708,DRUG-0708,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,209,79,2027-02-21 00:00:00+00,true,true,10.92,MedLine,2026-03-11 01:14:47,true
+709,DRUG-0709,Tramadol 50mg,Tramadol,opioid analgesic,capsule,460,79,2026-08-18 00:00:00+00,true,true,0.62,MedLine,2026-03-06 18:39:25,true
+710,DRUG-0710,Paracetamol 500mg,Acetaminophen,analgesic,tablet,447,37,2027-04-20 00:00:00+00,false,false,0.17,PharmaDist,2026-03-04 19:38:12,true
+711,DRUG-0711,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,7,75,2028-02-01 00:00:00+00,true,true,10.12,PharmaDist,2026-02-08 16:52:13,true
+712,DRUG-0712,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,484,43,2026-04-11 00:00:00+00,false,true,7.82,MedLine,2026-03-11 21:26:09,false
+713,DRUG-0713,Metformin 500mg,Metformin,antidiabetic,tablet,138,63,2027-08-17 00:00:00+00,false,true,0.16,MedLine,2026-02-09 09:49:42,true
+714,DRUG-0714,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,424,90,2026-10-06 00:00:00+00,true,true,3.67,MedLine,2026-03-24 22:55:46,true
+715,DRUG-0715,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,255,75,2026-09-05 00:00:00+00,false,true,0.3,MedLine,2026-03-30 16:19:33,true
+716,DRUG-0716,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,180,33,2027-02-20 00:00:00+00,false,false,0.11,MedLine,2026-03-25 01:14:33,true
+717,DRUG-0717,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,72,50,2027-08-14 00:00:00+00,true,true,5.11,PharmaDist,2026-03-06 11:04:47,true
+718,DRUG-0718,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,6,59,2027-03-07 00:00:00+00,false,true,7.42,HealthCare Logistics,2026-04-01 10:53:39,true
+719,DRUG-0719,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,219,98,2026-08-05 00:00:00+00,false,true,2.73,Cardinal Health,2026-02-21 09:47:33,true
+720,DRUG-0720,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,371,67,2026-08-04 00:00:00+00,true,true,17.11,HealthCare Logistics,2026-03-20 22:14:01,true
+721,DRUG-0721,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,32,22,2027-05-27 00:00:00+00,false,true,6.13,PharmaDist,2026-02-14 08:59:33,true
+722,DRUG-0722,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,352,49,2027-02-09 00:00:00+00,true,true,18.65,MedLine,2026-04-11 10:18:57,true
+723,DRUG-0723,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,284,63,2027-02-28 00:00:00+00,false,true,10.77,PharmaDist,2026-04-22 14:24:03,true
+724,DRUG-0724,Metformin 500mg,Metformin,antidiabetic,tablet,494,61,2027-11-02 00:00:00+00,false,true,0.33,PharmaDist,2026-04-03 18:55:43,true
+725,DRUG-0725,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,312,50,2026-12-06 00:00:00+00,false,true,15.57,MedLine,2026-03-20 17:30:15,true
+726,DRUG-0726,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,455,22,2026-07-01 00:00:00+00,false,true,5.19,MedLine,2026-04-07 20:59:58,true
+727,DRUG-0727,Metformin 500mg,Metformin,antidiabetic,tablet,319,61,2027-08-10 00:00:00+00,false,true,0.12,MedLine,2026-03-24 13:05:02,true
+728,DRUG-0728,Diazepam 5mg,Diazepam,benzodiazepine,tablet,456,54,2027-04-28 00:00:00+00,true,true,0.24,PharmaDist,2026-04-11 20:44:39,true
+729,DRUG-0729,Pantoprazole 40mg,Pantoprazole,PPI,tablet,141,38,2026-05-25 00:00:00+00,false,true,0.41,MedLine,2026-02-17 23:30:39,true
+730,DRUG-0730,Omeprazole 20mg,Omeprazole,PPI,capsule,324,20,2027-12-21 00:00:00+00,false,false,0.33,MedLine,2026-03-20 14:11:42,true
+731,DRUG-0731,Metformin 500mg,Metformin,antidiabetic,tablet,401,54,2027-08-04 00:00:00+00,false,true,0.39,HealthCare Logistics,2026-03-24 18:08:36,true
+732,DRUG-0732,Diazepam 5mg,Diazepam,benzodiazepine,tablet,274,45,2028-01-16 00:00:00+00,true,true,0.69,PharmaDist,2026-03-24 01:24:13,true
+733,DRUG-0733,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,61,57,2028-04-17 00:00:00+00,false,true,6.4,PharmaDist,2026-03-16 20:46:23,true
+734,DRUG-0734,Azithromycin 500mg,Azithromycin,antibiotic,tablet,258,56,2027-04-15 00:00:00+00,false,true,1.22,MedLine,2026-04-03 01:32:54,true
+735,DRUG-0735,Ondansetron 4mg,Ondansetron,antiemetic,tablet,436,21,2026-10-21 00:00:00+00,false,true,0.95,PharmaDist,2026-02-22 18:53:44,true
+736,DRUG-0736,Paracetamol 500mg,Acetaminophen,analgesic,tablet,14,73,2027-07-15 00:00:00+00,false,false,0.06,PharmaDist,2026-03-09 09:46:35,true
+737,DRUG-0737,Furosemide 40mg,Furosemide,diuretic,tablet,195,91,2027-06-23 00:00:00+00,false,true,0.15,HealthCare Logistics,2026-02-04 11:59:18,true
+738,DRUG-0738,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,140,78,2028-03-18 00:00:00+00,false,true,0.18,Cardinal Health,2026-03-10 01:16:05,true
+739,DRUG-0739,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,83,95,2026-04-12 00:00:00+00,true,true,2.77,MedSupply Co,2026-01-30 03:04:49,false
+740,DRUG-0740,Tramadol 50mg,Tramadol,opioid analgesic,capsule,167,90,2026-08-18 00:00:00+00,true,true,0.63,HealthCare Logistics,2026-04-15 19:10:09,true
+741,DRUG-0741,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,192,90,2027-06-13 00:00:00+00,false,true,0.16,HealthCare Logistics,2026-03-04 10:35:39,true
+742,DRUG-0742,Atorvastatin 20mg,Atorvastatin,statin,tablet,167,98,2026-04-30 00:00:00+00,false,true,0.53,HealthCare Logistics,2026-02-25 11:55:56,true
+743,DRUG-0743,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,387,92,2027-08-31 00:00:00+00,false,true,5.51,MedSupply Co,2026-04-05 05:06:59,true
+744,DRUG-0744,Metoprolol 50mg,Metoprolol,beta blocker,tablet,365,36,2026-06-03 00:00:00+00,false,true,0.4,PharmaDist,2026-02-08 18:06:29,true
+745,DRUG-0745,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,267,40,2026-11-21 00:00:00+00,false,true,1.16,MedSupply Co,2026-04-08 07:24:32,true
+746,DRUG-0746,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,497,65,2027-05-22 00:00:00+00,true,true,6.04,HealthCare Logistics,2026-04-07 22:32:01,true
+747,DRUG-0747,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,252,71,2027-09-14 00:00:00+00,false,true,0.57,MedLine,2026-03-28 08:28:14,true
+748,DRUG-0748,Azithromycin 500mg,Azithromycin,antibiotic,tablet,202,39,2026-06-25 00:00:00+00,false,true,1.73,PharmaDist,2026-03-09 14:00:04,true
+749,DRUG-0749,Atorvastatin 20mg,Atorvastatin,statin,tablet,59,53,2026-05-22 00:00:00+00,false,true,0.29,Cardinal Health,2026-01-27 09:22:24,true
+750,DRUG-0750,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,329,48,2026-05-08 00:00:00+00,false,false,0.2,PharmaDist,2026-04-08 16:25:20,true
+751,DRUG-0751,Omeprazole 20mg,Omeprazole,PPI,capsule,486,39,2026-08-13 00:00:00+00,false,false,0.58,Cardinal Health,2026-02-25 01:19:05,true
+752,DRUG-0752,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,198,70,2027-01-16 00:00:00+00,true,true,5.29,MedLine,2026-01-27 07:42:51,true
+753,DRUG-0753,Warfarin 5mg,Warfarin,anticoagulant,tablet,365,73,2026-05-06 00:00:00+00,false,true,0.34,PharmaDist,2026-03-23 06:57:08,true
+754,DRUG-0754,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,106,49,2026-04-02 00:00:00+00,false,false,0.22,HealthCare Logistics,2026-04-03 04:17:37,false
+755,DRUG-0755,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,297,67,2026-09-10 00:00:00+00,false,true,0.55,MedLine,2026-02-14 16:44:03,true
+756,DRUG-0756,Metformin 500mg,Metformin,antidiabetic,tablet,274,20,2027-12-23 00:00:00+00,false,true,0.37,HealthCare Logistics,2026-02-19 19:55:35,true
+757,DRUG-0757,Propofol 200mg/20mL,Propofol,anesthetic,vial,191,85,2026-10-18 00:00:00+00,true,true,16.55,Cardinal Health,2026-02-18 22:05:46,true
+758,DRUG-0758,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,100,61,2027-05-02 00:00:00+00,true,true,18.47,MedSupply Co,2026-03-29 04:36:45,true
+759,DRUG-0759,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,231,23,2028-01-22 00:00:00+00,true,true,4.67,Cardinal Health,2026-04-09 19:11:36,true
+760,DRUG-0760,Vancomycin 500mg,Vancomycin,antibiotic,vial,104,43,2027-04-26 00:00:00+00,false,true,9.92,MedSupply Co,2026-04-07 03:48:19,true
+761,DRUG-0761,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,447,46,2027-10-30 00:00:00+00,false,true,0.16,HealthCare Logistics,2026-04-15 21:47:29,true
+762,DRUG-0762,Metoprolol 50mg,Metoprolol,beta blocker,tablet,345,47,2027-01-30 00:00:00+00,false,true,0.55,HealthCare Logistics,2026-03-11 01:36:35,true
+763,DRUG-0763,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,331,100,2026-12-09 00:00:00+00,false,false,0.15,PharmaDist,2026-03-15 15:52:21,true
+764,DRUG-0764,Paracetamol 500mg,Acetaminophen,analgesic,tablet,158,21,2026-09-27 00:00:00+00,false,false,0.08,HealthCare Logistics,2026-02-14 01:45:40,true
+765,DRUG-0765,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,484,69,2027-07-07 00:00:00+00,false,true,8.04,MedLine,2026-03-24 11:15:02,true
+766,DRUG-0766,Pantoprazole 40mg,Pantoprazole,PPI,tablet,84,82,2027-11-27 00:00:00+00,false,true,0.47,HealthCare Logistics,2026-04-12 05:24:58,true
+767,DRUG-0767,Warfarin 5mg,Warfarin,anticoagulant,tablet,438,51,2026-07-13 00:00:00+00,false,true,0.18,MedSupply Co,2026-04-17 19:48:59,true
+768,DRUG-0768,Paracetamol 500mg,Acetaminophen,analgesic,tablet,317,26,2026-12-31 00:00:00+00,false,false,0.18,MedSupply Co,2026-02-23 12:00:23,true
+769,DRUG-0769,Insulin Glargine,Insulin glargine,insulin,vial,195,92,2026-07-03 00:00:00+00,false,true,58.45,MedSupply Co,2026-03-01 18:32:34,true
+770,DRUG-0770,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,330,44,2028-04-23 00:00:00+00,false,true,0.49,HealthCare Logistics,2026-02-01 10:14:57,true
+771,DRUG-0771,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,213,22,2026-04-30 00:00:00+00,false,true,7.97,MedSupply Co,2026-02-23 08:45:09,true
+772,DRUG-0772,Metformin 500mg,Metformin,antidiabetic,tablet,134,78,2026-10-21 00:00:00+00,false,true,0.38,MedSupply Co,2026-03-27 20:33:57,true
+773,DRUG-0773,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,487,23,2027-07-26 00:00:00+00,false,true,0.46,PharmaDist,2026-01-26 10:20:55,true
+774,DRUG-0774,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,44,50,2027-11-09 00:00:00+00,false,true,0.82,Cardinal Health,2026-02-20 13:22:27,true
+775,DRUG-0775,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,11,92,2028-04-12 00:00:00+00,false,true,9.8,PharmaDist,2026-02-14 23:01:09,true
+776,DRUG-0776,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,203,68,2027-08-17 00:00:00+00,false,true,0.31,MedLine,2026-04-15 16:00:58,true
+777,DRUG-0777,Insulin Glargine,Insulin glargine,insulin,vial,211,42,2027-11-06 00:00:00+00,false,true,58.92,MedSupply Co,2026-03-29 18:56:13,true
+778,DRUG-0778,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,491,55,2028-03-31 00:00:00+00,false,true,0.65,MedLine,2026-02-13 17:14:48,true
+779,DRUG-0779,Azithromycin 500mg,Azithromycin,antibiotic,tablet,136,23,2026-10-04 00:00:00+00,false,true,1.94,PharmaDist,2026-04-01 23:59:03,true
+780,DRUG-0780,Insulin Glargine,Insulin glargine,insulin,vial,414,20,2026-05-10 00:00:00+00,false,true,59.83,Cardinal Health,2026-04-16 03:31:49,true
+781,DRUG-0781,Tramadol 50mg,Tramadol,opioid analgesic,capsule,222,91,2027-08-08 00:00:00+00,true,true,0.97,PharmaDist,2026-04-04 12:19:19,true
+782,DRUG-0782,Tramadol 50mg,Tramadol,opioid analgesic,capsule,380,26,2026-06-24 00:00:00+00,true,true,0.5,Cardinal Health,2026-03-01 16:47:20,true
+783,DRUG-0783,Insulin Glargine,Insulin glargine,insulin,vial,420,80,2027-04-12 00:00:00+00,false,true,41.78,HealthCare Logistics,2026-04-05 13:05:24,true
+784,DRUG-0784,Propofol 200mg/20mL,Propofol,anesthetic,vial,276,38,2028-01-09 00:00:00+00,true,true,15.06,HealthCare Logistics,2026-03-05 13:18:26,true
+785,DRUG-0785,Atorvastatin 20mg,Atorvastatin,statin,tablet,297,71,2027-03-16 00:00:00+00,false,true,0.35,HealthCare Logistics,2026-02-08 08:56:05,true
+786,DRUG-0786,Ondansetron 4mg,Ondansetron,antiemetic,tablet,344,83,2027-05-17 00:00:00+00,false,true,1.51,HealthCare Logistics,2026-03-07 22:53:06,true
+787,DRUG-0787,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,308,52,2027-03-01 00:00:00+00,false,true,0.74,HealthCare Logistics,2026-03-28 16:57:54,true
+788,DRUG-0788,Insulin Glargine,Insulin glargine,insulin,vial,230,89,2026-09-10 00:00:00+00,false,true,54.47,MedSupply Co,2026-02-27 09:13:47,true
+789,DRUG-0789,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,470,100,2027-03-10 00:00:00+00,false,true,6.89,Cardinal Health,2026-03-27 11:12:59,true
+790,DRUG-0790,Ondansetron 4mg,Ondansetron,antiemetic,tablet,381,40,2027-11-03 00:00:00+00,false,true,1.78,PharmaDist,2026-04-14 06:56:39,true
+791,DRUG-0791,Azithromycin 500mg,Azithromycin,antibiotic,tablet,105,70,2027-05-29 00:00:00+00,false,true,0.94,MedSupply Co,2026-03-14 17:13:59,true
+792,DRUG-0792,Propofol 200mg/20mL,Propofol,anesthetic,vial,21,86,2026-03-30 00:00:00+00,true,true,10.28,HealthCare Logistics,2026-03-19 11:33:46,false
+793,DRUG-0793,Warfarin 5mg,Warfarin,anticoagulant,tablet,482,41,2028-02-24 00:00:00+00,false,true,0.41,HealthCare Logistics,2026-03-13 12:47:48,true
+794,DRUG-0794,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,166,67,2027-05-04 00:00:00+00,false,true,0.88,Cardinal Health,2026-03-29 19:35:37,true
+795,DRUG-0795,Ondansetron 4mg,Ondansetron,antiemetic,tablet,201,48,2027-05-17 00:00:00+00,false,true,1.37,MedSupply Co,2026-02-15 23:06:40,true
+796,DRUG-0796,Furosemide 40mg,Furosemide,diuretic,tablet,329,78,2028-03-05 00:00:00+00,false,true,0.15,PharmaDist,2026-04-04 13:47:45,true
+797,DRUG-0797,Paracetamol 500mg,Acetaminophen,analgesic,tablet,457,84,2027-08-15 00:00:00+00,false,false,0.17,PharmaDist,2026-04-23 22:59:42,true
+798,DRUG-0798,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,355,59,2027-05-15 00:00:00+00,false,true,0.42,HealthCare Logistics,2026-04-15 03:51:16,true
+799,DRUG-0799,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,277,32,2026-10-07 00:00:00+00,false,true,0.48,MedSupply Co,2026-01-26 14:43:12,true
+800,DRUG-0800,Paracetamol 500mg,Acetaminophen,analgesic,tablet,151,35,2028-02-20 00:00:00+00,false,false,0.08,MedSupply Co,2026-01-31 13:05:49,true
+801,DRUG-0801,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,231,35,2027-03-27 00:00:00+00,false,true,9.22,MedLine,2026-01-26 01:33:03,true
+802,DRUG-0802,Metoprolol 50mg,Metoprolol,beta blocker,tablet,305,58,2027-04-13 00:00:00+00,false,true,0.34,PharmaDist,2026-02-23 12:47:55,true
+803,DRUG-0803,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,317,95,2028-01-05 00:00:00+00,false,true,14.12,Cardinal Health,2026-03-23 15:29:53,true
+804,DRUG-0804,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,347,82,2027-08-19 00:00:00+00,false,false,0.3,HealthCare Logistics,2026-02-28 03:58:19,true
+805,DRUG-0805,Paracetamol 500mg,Acetaminophen,analgesic,tablet,130,80,2027-04-22 00:00:00+00,false,false,0.18,Cardinal Health,2026-04-09 18:39:33,true
+806,DRUG-0806,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,216,95,2027-03-20 00:00:00+00,false,true,0.93,MedLine,2026-01-27 16:36:13,true
+807,DRUG-0807,Vancomycin 500mg,Vancomycin,antibiotic,vial,19,82,2026-06-22 00:00:00+00,false,true,20.9,MedLine,2026-02-18 12:29:30,true
+808,DRUG-0808,Propofol 200mg/20mL,Propofol,anesthetic,vial,47,30,2028-03-27 00:00:00+00,true,true,13.4,MedSupply Co,2026-03-10 04:25:13,true
+809,DRUG-0809,Vancomycin 500mg,Vancomycin,antibiotic,vial,383,63,2027-07-19 00:00:00+00,false,true,12.1,MedSupply Co,2026-02-25 09:16:19,true
+810,DRUG-0810,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,282,77,2027-05-20 00:00:00+00,true,true,3.3,MedSupply Co,2026-01-26 00:54:40,true
+811,DRUG-0811,Warfarin 5mg,Warfarin,anticoagulant,tablet,65,95,2026-04-23 00:00:00+00,false,true,0.45,Cardinal Health,2026-03-09 04:31:17,false
+812,DRUG-0812,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,257,43,2028-03-08 00:00:00+00,false,true,0.53,Cardinal Health,2026-03-03 17:26:42,true
+813,DRUG-0813,Azithromycin 500mg,Azithromycin,antibiotic,tablet,473,88,2026-05-14 00:00:00+00,false,true,1.91,HealthCare Logistics,2026-03-22 21:36:50,true
+814,DRUG-0814,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,357,86,2027-07-01 00:00:00+00,false,true,0.84,HealthCare Logistics,2026-04-17 21:51:07,true
+815,DRUG-0815,Atorvastatin 20mg,Atorvastatin,statin,tablet,20,57,2027-06-05 00:00:00+00,false,true,0.44,MedSupply Co,2026-04-01 17:18:06,true
+816,DRUG-0816,Metformin 500mg,Metformin,antidiabetic,tablet,495,29,2027-08-05 00:00:00+00,false,true,0.16,PharmaDist,2026-01-25 14:11:21,true
+817,DRUG-0817,Vancomycin 500mg,Vancomycin,antibiotic,vial,397,42,2026-05-09 00:00:00+00,false,true,21.13,HealthCare Logistics,2026-02-11 18:35:41,true
+818,DRUG-0818,Omeprazole 20mg,Omeprazole,PPI,capsule,174,94,2026-11-15 00:00:00+00,false,false,0.54,MedLine,2026-04-13 12:40:34,true
+819,DRUG-0819,Metoprolol 50mg,Metoprolol,beta blocker,tablet,485,34,2026-08-15 00:00:00+00,false,true,0.24,PharmaDist,2026-04-06 22:04:48,true
+820,DRUG-0820,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,288,23,2027-04-05 00:00:00+00,false,true,4.63,MedLine,2026-01-27 00:46:50,true
+821,DRUG-0821,Metoprolol 50mg,Metoprolol,beta blocker,tablet,268,67,2026-07-12 00:00:00+00,false,true,0.45,MedLine,2026-03-12 00:37:40,true
+822,DRUG-0822,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,142,75,2027-06-01 00:00:00+00,false,false,0.21,MedSupply Co,2026-01-31 08:47:39,true
+823,DRUG-0823,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,134,65,2027-08-27 00:00:00+00,false,true,0.54,PharmaDist,2026-04-23 01:29:37,true
+824,DRUG-0824,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,448,37,2026-09-07 00:00:00+00,false,true,0.14,MedSupply Co,2026-03-21 10:06:04,true
+825,DRUG-0825,Atorvastatin 20mg,Atorvastatin,statin,tablet,340,45,2027-10-06 00:00:00+00,false,true,0.38,HealthCare Logistics,2026-03-20 03:41:14,true
+826,DRUG-0826,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,244,28,2028-01-27 00:00:00+00,false,true,14.71,PharmaDist,2026-03-22 13:21:49,true
+827,DRUG-0827,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,59,91,2026-10-19 00:00:00+00,false,true,4.44,PharmaDist,2026-02-23 04:46:29,true
+828,DRUG-0828,Metformin 500mg,Metformin,antidiabetic,tablet,382,70,2026-05-26 00:00:00+00,false,true,0.1,Cardinal Health,2026-04-11 13:18:02,true
+829,DRUG-0829,Paracetamol 500mg,Acetaminophen,analgesic,tablet,57,87,2027-11-15 00:00:00+00,false,false,0.15,Cardinal Health,2026-01-25 21:33:51,true
+830,DRUG-0830,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,450,37,2026-11-30 00:00:00+00,true,true,3.92,MedLine,2026-04-12 19:54:53,true
+831,DRUG-0831,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,96,80,2026-10-31 00:00:00+00,false,true,0.32,MedSupply Co,2026-02-10 18:41:15,true
+832,DRUG-0832,Vancomycin 500mg,Vancomycin,antibiotic,vial,283,100,2026-06-06 00:00:00+00,false,true,17.2,PharmaDist,2026-03-30 19:20:21,true
+833,DRUG-0833,Metformin 500mg,Metformin,antidiabetic,tablet,439,85,2026-06-03 00:00:00+00,false,true,0.14,MedLine,2026-03-15 21:11:51,true
+834,DRUG-0834,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,289,41,2027-05-23 00:00:00+00,false,true,0.42,HealthCare Logistics,2026-02-15 22:00:35,true
+835,DRUG-0835,Ondansetron 4mg,Ondansetron,antiemetic,tablet,134,72,2027-06-11 00:00:00+00,false,true,0.59,MedSupply Co,2026-04-19 13:43:47,true
+836,DRUG-0836,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,399,70,2028-02-11 00:00:00+00,true,true,5.41,HealthCare Logistics,2026-03-03 23:29:57,true
+837,DRUG-0837,Insulin Glargine,Insulin glargine,insulin,vial,310,48,2026-08-03 00:00:00+00,false,true,49.94,MedLine,2026-03-25 17:44:08,true
+838,DRUG-0838,Azithromycin 500mg,Azithromycin,antibiotic,tablet,260,72,2028-01-05 00:00:00+00,false,true,1.9,PharmaDist,2026-02-17 11:17:20,true
+839,DRUG-0839,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,266,56,2026-06-10 00:00:00+00,false,true,4.98,MedLine,2026-03-24 06:36:38,true
+840,DRUG-0840,Paracetamol 500mg,Acetaminophen,analgesic,tablet,213,28,2028-03-16 00:00:00+00,false,false,0.13,PharmaDist,2026-04-10 01:57:15,true
+841,DRUG-0841,Furosemide 40mg,Furosemide,diuretic,tablet,20,67,2027-01-07 00:00:00+00,false,true,0.18,MedLine,2026-03-29 03:55:23,true
+842,DRUG-0842,Azithromycin 500mg,Azithromycin,antibiotic,tablet,469,63,2027-09-25 00:00:00+00,false,true,1.32,Cardinal Health,2026-02-25 19:05:40,true
+843,DRUG-0843,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,157,80,2027-04-25 00:00:00+00,false,true,0.25,Cardinal Health,2026-04-02 12:58:25,true
+844,DRUG-0844,Propofol 200mg/20mL,Propofol,anesthetic,vial,472,97,2027-11-03 00:00:00+00,true,true,21.19,PharmaDist,2026-03-11 14:32:18,true
+845,DRUG-0845,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,46,82,2027-09-22 00:00:00+00,true,true,19.63,Cardinal Health,2026-03-25 21:09:47,true
+846,DRUG-0846,Furosemide 40mg,Furosemide,diuretic,tablet,32,52,2026-12-28 00:00:00+00,false,true,0.29,HealthCare Logistics,2026-03-23 18:03:21,true
+847,DRUG-0847,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,116,60,2027-02-20 00:00:00+00,false,true,17.05,PharmaDist,2026-03-20 23:50:06,true
+848,DRUG-0848,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,178,59,2027-03-04 00:00:00+00,false,true,0.22,Cardinal Health,2026-03-31 16:21:07,true
+849,DRUG-0849,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,142,53,2028-02-09 00:00:00+00,false,true,10.58,PharmaDist,2026-04-09 15:13:34,true
+850,DRUG-0850,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,455,37,2028-02-28 00:00:00+00,false,true,6.81,HealthCare Logistics,2026-02-12 11:34:39,true
+851,DRUG-0851,Warfarin 5mg,Warfarin,anticoagulant,tablet,351,66,2027-10-13 00:00:00+00,false,true,0.4,HealthCare Logistics,2026-02-13 21:21:41,true
+852,DRUG-0852,Azithromycin 500mg,Azithromycin,antibiotic,tablet,236,94,2026-07-24 00:00:00+00,false,true,1.68,HealthCare Logistics,2026-03-28 00:57:35,true
+853,DRUG-0853,Omeprazole 20mg,Omeprazole,PPI,capsule,105,96,2027-03-06 00:00:00+00,false,false,0.52,PharmaDist,2026-04-21 04:25:16,true
+854,DRUG-0854,Furosemide 40mg,Furosemide,diuretic,tablet,414,83,2027-05-01 00:00:00+00,false,true,0.21,MedLine,2026-04-04 15:45:08,true
+855,DRUG-0855,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,477,92,2027-03-10 00:00:00+00,false,true,9.59,PharmaDist,2026-02-18 18:28:43,true
+856,DRUG-0856,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,36,52,2027-04-15 00:00:00+00,false,true,2.75,Cardinal Health,2026-03-04 04:52:11,true
+857,DRUG-0857,Paracetamol 500mg,Acetaminophen,analgesic,tablet,34,44,2026-12-11 00:00:00+00,false,false,0.17,MedLine,2026-03-10 04:35:37,true
+858,DRUG-0858,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,281,94,2027-08-31 00:00:00+00,false,true,0.35,Cardinal Health,2026-03-06 20:44:41,true
+859,DRUG-0859,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,136,26,2027-12-29 00:00:00+00,false,true,0.49,MedLine,2026-03-23 20:00:30,true
+860,DRUG-0860,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,243,75,2026-07-26 00:00:00+00,false,true,0.77,PharmaDist,2026-02-11 14:55:45,true
+861,DRUG-0861,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,185,26,2026-06-05 00:00:00+00,false,true,0.53,HealthCare Logistics,2026-02-04 11:19:42,true
+862,DRUG-0862,Propofol 200mg/20mL,Propofol,anesthetic,vial,274,54,2026-07-02 00:00:00+00,true,true,10.8,MedLine,2026-02-13 22:21:33,true
+863,DRUG-0863,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,456,92,2026-07-18 00:00:00+00,false,false,0.11,HealthCare Logistics,2026-03-26 15:47:20,true
+864,DRUG-0864,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,141,56,2026-11-17 00:00:00+00,false,true,0.3,PharmaDist,2026-03-26 01:41:45,true
+865,DRUG-0865,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,292,54,2027-03-23 00:00:00+00,false,true,7.57,PharmaDist,2026-02-08 18:25:05,true
+866,DRUG-0866,Paracetamol 500mg,Acetaminophen,analgesic,tablet,283,94,2026-11-06 00:00:00+00,false,false,0.1,PharmaDist,2026-04-13 06:21:56,true
+867,DRUG-0867,Ondansetron 4mg,Ondansetron,antiemetic,tablet,196,46,2026-04-12 00:00:00+00,false,true,1.31,PharmaDist,2026-02-02 21:23:03,false
+868,DRUG-0868,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,379,98,2026-12-27 00:00:00+00,false,true,17.72,MedLine,2026-02-06 03:10:41,true
+869,DRUG-0869,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,126,72,2027-07-09 00:00:00+00,false,true,0.65,Cardinal Health,2026-02-10 02:53:59,true
+870,DRUG-0870,Diazepam 5mg,Diazepam,benzodiazepine,tablet,88,48,2026-03-29 00:00:00+00,true,true,0.37,PharmaDist,2026-03-31 04:50:40,false
+871,DRUG-0871,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,222,94,2027-04-25 00:00:00+00,true,true,7.17,MedLine,2026-02-14 18:09:15,true
+872,DRUG-0872,Omeprazole 20mg,Omeprazole,PPI,capsule,51,30,2027-06-23 00:00:00+00,false,false,0.36,MedLine,2026-02-08 15:20:54,true
+873,DRUG-0873,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,454,69,2027-04-19 00:00:00+00,false,true,0.45,MedSupply Co,2026-03-18 14:09:45,true
+874,DRUG-0874,Pantoprazole 40mg,Pantoprazole,PPI,tablet,139,46,2027-08-11 00:00:00+00,false,true,0.65,MedLine,2026-04-11 16:47:51,true
+875,DRUG-0875,Diazepam 5mg,Diazepam,benzodiazepine,tablet,268,63,2027-08-19 00:00:00+00,true,true,0.39,Cardinal Health,2026-03-25 19:27:53,true
+876,DRUG-0876,Vancomycin 500mg,Vancomycin,antibiotic,vial,429,76,2027-04-11 00:00:00+00,false,true,18.31,PharmaDist,2026-04-03 08:05:48,true
+877,DRUG-0877,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,307,68,2027-05-13 00:00:00+00,false,true,0.38,PharmaDist,2026-02-15 04:44:04,true
+878,DRUG-0878,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,180,71,2028-03-27 00:00:00+00,true,true,9.11,HealthCare Logistics,2026-04-22 06:28:15,true
+879,DRUG-0879,Omeprazole 20mg,Omeprazole,PPI,capsule,194,96,2026-04-19 00:00:00+00,false,false,0.55,Cardinal Health,2026-02-17 17:39:20,false
+880,DRUG-0880,Furosemide 40mg,Furosemide,diuretic,tablet,357,28,2026-04-17 00:00:00+00,false,true,0.24,MedLine,2026-03-21 12:58:51,false
+881,DRUG-0881,Midazolam 5mg/mL,Midazolam,benzodiazepine,vial,184,68,2027-06-15 00:00:00+00,true,true,3.18,MedLine,2026-04-23 07:29:11,true
+882,DRUG-0882,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,45,75,2026-11-15 00:00:00+00,false,true,6.8,HealthCare Logistics,2026-03-01 15:09:08,true
+883,DRUG-0883,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,133,81,2026-11-05 00:00:00+00,false,true,0.15,Cardinal Health,2026-03-28 15:54:16,true
+884,DRUG-0884,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,306,87,2026-05-02 00:00:00+00,false,true,15.53,MedLine,2026-03-01 10:26:19,true
+885,DRUG-0885,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,389,49,2026-09-04 00:00:00+00,false,false,0.12,MedSupply Co,2026-03-25 19:01:37,true
+886,DRUG-0886,Metoprolol 50mg,Metoprolol,beta blocker,tablet,283,26,2027-09-14 00:00:00+00,false,true,0.3,HealthCare Logistics,2026-03-10 00:43:34,true
+887,DRUG-0887,Metformin 500mg,Metformin,antidiabetic,tablet,150,38,2027-01-05 00:00:00+00,false,true,0.36,PharmaDist,2026-02-16 06:44:24,true
+888,DRUG-0888,Heparin 5000 IU/mL,Heparin sodium,anticoagulant,vial,159,41,2026-11-18 00:00:00+00,false,true,9.73,MedSupply Co,2026-03-26 07:49:50,true
+889,DRUG-0889,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,293,42,2027-07-20 00:00:00+00,false,false,0.16,MedLine,2026-04-21 22:14:38,true
+890,DRUG-0890,Atorvastatin 20mg,Atorvastatin,statin,tablet,120,22,2026-10-12 00:00:00+00,false,true,0.52,Cardinal Health,2026-04-04 05:14:16,true
+891,DRUG-0891,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,34,32,2026-09-25 00:00:00+00,false,true,0.43,Cardinal Health,2026-02-06 02:11:07,true
+892,DRUG-0892,Pantoprazole 40mg,Pantoprazole,PPI,tablet,236,90,2028-04-04 00:00:00+00,false,true,0.59,PharmaDist,2026-02-08 20:47:05,true
+893,DRUG-0893,Propofol 200mg/20mL,Propofol,anesthetic,vial,477,43,2026-04-03 00:00:00+00,true,true,13.4,HealthCare Logistics,2026-04-18 02:10:05,false
+894,DRUG-0894,Atorvastatin 20mg,Atorvastatin,statin,tablet,392,54,2026-04-16 00:00:00+00,false,true,0.41,Cardinal Health,2026-03-15 00:31:03,false
+895,DRUG-0895,Diazepam 5mg,Diazepam,benzodiazepine,tablet,29,70,2026-05-14 00:00:00+00,true,true,0.28,MedLine,2026-02-09 04:13:11,true
+896,DRUG-0896,Tramadol 50mg,Tramadol,opioid analgesic,capsule,67,50,2027-04-06 00:00:00+00,true,true,0.9,Cardinal Health,2026-04-11 01:48:49,true
+897,DRUG-0897,Salbutamol Inhaler,Albuterol,bronchodilator,inhaler,236,51,2028-03-22 00:00:00+00,false,true,9.55,MedSupply Co,2026-04-04 07:20:11,true
+898,DRUG-0898,Omeprazole 20mg,Omeprazole,PPI,capsule,82,97,2026-06-02 00:00:00+00,false,false,0.5,MedLine,2026-02-07 05:36:16,true
+899,DRUG-0899,Paracetamol 500mg,Acetaminophen,analgesic,tablet,147,78,2027-08-09 00:00:00+00,false,false,0.13,MedLine,2026-03-19 11:15:12,true
+900,DRUG-0900,Propofol 200mg/20mL,Propofol,anesthetic,vial,371,71,2027-07-16 00:00:00+00,true,true,27.55,Cardinal Health,2026-02-28 09:39:15,true
+901,DRUG-0901,Azithromycin 500mg,Azithromycin,antibiotic,tablet,310,93,2027-05-14 00:00:00+00,false,true,2.02,HealthCare Logistics,2026-03-16 20:41:57,true
+902,DRUG-0902,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,208,41,2027-08-19 00:00:00+00,false,true,0.25,PharmaDist,2026-04-13 04:20:05,true
+903,DRUG-0903,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,105,29,2027-04-06 00:00:00+00,false,false,0.22,HealthCare Logistics,2026-02-05 06:08:36,true
+904,DRUG-0904,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,462,72,2027-01-26 00:00:00+00,false,true,4.3,HealthCare Logistics,2026-01-27 08:33:34,true
+905,DRUG-0905,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,249,45,2026-11-01 00:00:00+00,true,true,16.25,MedLine,2026-04-10 06:58:24,true
+906,DRUG-0906,Furosemide 40mg,Furosemide,diuretic,tablet,384,38,2027-11-20 00:00:00+00,false,true,0.23,PharmaDist,2026-03-29 01:22:13,true
+907,DRUG-0907,Azithromycin 500mg,Azithromycin,antibiotic,tablet,154,70,2026-04-11 00:00:00+00,false,true,1.22,PharmaDist,2026-04-22 18:36:49,false
+908,DRUG-0908,Insulin Glargine,Insulin glargine,insulin,vial,129,82,2028-03-24 00:00:00+00,false,true,35.97,MedLine,2026-03-02 02:44:19,true
+909,DRUG-0909,Diazepam 5mg,Diazepam,benzodiazepine,tablet,104,79,2026-05-17 00:00:00+00,true,true,0.28,PharmaDist,2026-02-08 04:03:05,true
+910,DRUG-0910,Diazepam 5mg,Diazepam,benzodiazepine,tablet,327,32,2026-05-19 00:00:00+00,true,true,0.38,HealthCare Logistics,2026-03-11 04:39:41,true
+911,DRUG-0911,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,197,75,2027-01-21 00:00:00+00,false,true,0.12,HealthCare Logistics,2026-04-14 18:12:46,true
+912,DRUG-0912,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,282,81,2027-07-29 00:00:00+00,false,true,5.53,MedSupply Co,2026-02-28 06:16:05,true
+913,DRUG-0913,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,99,59,2026-09-11 00:00:00+00,true,true,18.83,MedSupply Co,2026-02-03 20:58:37,true
+914,DRUG-0914,Metformin 500mg,Metformin,antidiabetic,tablet,381,91,2026-04-20 00:00:00+00,false,true,0.18,Cardinal Health,2026-02-15 06:31:05,false
+915,DRUG-0915,Furosemide 40mg,Furosemide,diuretic,tablet,266,67,2027-05-13 00:00:00+00,false,true,0.11,HealthCare Logistics,2026-04-12 13:35:26,true
+916,DRUG-0916,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,235,64,2027-01-11 00:00:00+00,false,true,5.73,HealthCare Logistics,2026-01-29 23:34:06,true
+917,DRUG-0917,Azithromycin 500mg,Azithromycin,antibiotic,tablet,264,94,2027-06-17 00:00:00+00,false,true,1.01,MedLine,2026-03-08 02:50:20,true
+918,DRUG-0918,Pantoprazole 40mg,Pantoprazole,PPI,tablet,263,24,2027-10-08 00:00:00+00,false,true,0.55,Cardinal Health,2026-03-15 03:52:06,true
+919,DRUG-0919,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,495,39,2027-04-16 00:00:00+00,false,true,0.77,HealthCare Logistics,2026-03-30 04:16:19,true
+920,DRUG-0920,Metoprolol 50mg,Metoprolol,beta blocker,tablet,225,54,2026-10-13 00:00:00+00,false,true,0.26,MedSupply Co,2026-03-25 22:20:46,true
+921,DRUG-0921,Vancomycin 500mg,Vancomycin,antibiotic,vial,141,70,2026-05-10 00:00:00+00,false,true,11.74,HealthCare Logistics,2026-01-26 05:09:14,true
+922,DRUG-0922,Metformin 500mg,Metformin,antidiabetic,tablet,99,73,2027-05-27 00:00:00+00,false,true,0.27,PharmaDist,2026-03-07 11:42:02,true
+923,DRUG-0923,Propofol 200mg/20mL,Propofol,anesthetic,vial,290,52,2026-10-27 00:00:00+00,true,true,29.79,MedSupply Co,2026-01-31 11:14:51,true
+924,DRUG-0924,Atorvastatin 20mg,Atorvastatin,statin,tablet,439,24,2027-08-02 00:00:00+00,false,true,0.31,MedSupply Co,2026-02-15 07:27:06,true
+925,DRUG-0925,Insulin Glargine,Insulin glargine,insulin,vial,468,41,2027-08-13 00:00:00+00,false,true,56.99,MedSupply Co,2026-02-01 19:16:02,true
+926,DRUG-0926,Warfarin 5mg,Warfarin,anticoagulant,tablet,235,63,2027-04-11 00:00:00+00,false,true,0.37,MedLine,2026-02-19 02:18:09,true
+927,DRUG-0927,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,285,90,2028-04-23 00:00:00+00,false,true,16.56,HealthCare Logistics,2026-03-27 08:29:00,true
+928,DRUG-0928,Warfarin 5mg,Warfarin,anticoagulant,tablet,167,87,2028-02-22 00:00:00+00,false,true,0.2,Cardinal Health,2026-03-16 12:43:30,true
+929,DRUG-0929,Warfarin 5mg,Warfarin,anticoagulant,tablet,142,96,2026-12-02 00:00:00+00,false,true,0.42,PharmaDist,2026-04-14 03:51:12,true
+930,DRUG-0930,Paracetamol 500mg,Acetaminophen,analgesic,tablet,222,81,2027-08-29 00:00:00+00,false,false,0.09,HealthCare Logistics,2026-03-14 11:23:10,true
+931,DRUG-0931,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,207,26,2027-01-27 00:00:00+00,false,true,0.48,HealthCare Logistics,2026-02-04 09:04:48,true
+932,DRUG-0932,Ondansetron 4mg,Ondansetron,antiemetic,tablet,75,91,2026-11-05 00:00:00+00,false,true,0.84,PharmaDist,2026-03-11 02:55:58,true
+933,DRUG-0933,Diazepam 5mg,Diazepam,benzodiazepine,tablet,78,32,2027-08-25 00:00:00+00,true,true,0.62,HealthCare Logistics,2026-03-06 02:27:26,true
+934,DRUG-0934,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,204,73,2027-01-26 00:00:00+00,false,true,0.35,MedSupply Co,2026-02-17 13:58:37,true
+935,DRUG-0935,Atorvastatin 20mg,Atorvastatin,statin,tablet,319,81,2028-02-02 00:00:00+00,false,true,0.58,MedSupply Co,2026-04-10 06:43:35,true
+936,DRUG-0936,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,474,27,2027-06-11 00:00:00+00,true,true,11.53,PharmaDist,2026-03-06 06:08:02,true
+937,DRUG-0937,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,500,23,2027-04-09 00:00:00+00,false,true,5.34,MedSupply Co,2026-02-23 22:38:02,true
+938,DRUG-0938,Omeprazole 20mg,Omeprazole,PPI,capsule,249,82,2027-05-05 00:00:00+00,false,false,0.57,Cardinal Health,2026-02-14 19:38:50,true
+939,DRUG-0939,Vancomycin 500mg,Vancomycin,antibiotic,vial,220,50,2027-12-11 00:00:00+00,false,true,12.87,PharmaDist,2026-02-26 16:07:14,true
+940,DRUG-0940,Atorvastatin 20mg,Atorvastatin,statin,tablet,306,61,2026-06-18 00:00:00+00,false,true,0.44,MedSupply Co,2026-02-02 00:13:10,true
+941,DRUG-0941,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,407,21,2027-06-07 00:00:00+00,false,true,0.38,MedLine,2026-04-22 02:06:38,true
+942,DRUG-0942,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,478,39,2026-03-28 00:00:00+00,false,true,0.8,MedLine,2026-02-11 06:41:59,false
+943,DRUG-0943,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,68,57,2027-04-05 00:00:00+00,false,false,0.3,HealthCare Logistics,2026-03-30 16:57:10,true
+944,DRUG-0944,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,44,25,2027-02-06 00:00:00+00,false,true,7.15,HealthCare Logistics,2026-02-03 17:52:29,true
+945,DRUG-0945,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,298,30,2027-12-15 00:00:00+00,false,false,0.3,MedSupply Co,2026-04-14 18:59:41,true
+946,DRUG-0946,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,98,41,2027-08-10 00:00:00+00,false,true,0.37,MedSupply Co,2026-02-19 23:50:58,true
+947,DRUG-0947,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,149,98,2026-06-07 00:00:00+00,false,true,15.88,Cardinal Health,2026-02-21 15:43:45,true
+948,DRUG-0948,Metformin 500mg,Metformin,antidiabetic,tablet,33,79,2026-12-17 00:00:00+00,false,true,0.28,PharmaDist,2026-03-28 12:18:16,true
+949,DRUG-0949,Pantoprazole 40mg,Pantoprazole,PPI,tablet,358,85,2027-12-07 00:00:00+00,false,true,0.29,PharmaDist,2026-04-01 22:29:08,true
+950,DRUG-0950,Morphine 10mg/mL,Morphine sulfate,opioid analgesic,vial,16,70,2028-02-04 00:00:00+00,true,true,7.11,PharmaDist,2026-04-02 12:10:46,true
+951,DRUG-0951,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,414,77,2027-08-29 00:00:00+00,false,true,5.51,HealthCare Logistics,2026-02-22 13:11:11,true
+952,DRUG-0952,Furosemide 40mg,Furosemide,diuretic,tablet,361,71,2026-11-21 00:00:00+00,false,true,0.23,HealthCare Logistics,2026-03-30 17:24:44,true
+953,DRUG-0953,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,107,50,2028-03-15 00:00:00+00,true,true,11.92,PharmaDist,2026-01-28 14:40:10,true
+954,DRUG-0954,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,30,95,2026-08-24 00:00:00+00,false,true,0.74,MedSupply Co,2026-03-09 14:59:04,true
+955,DRUG-0955,Metformin 500mg,Metformin,antidiabetic,tablet,76,29,2027-03-01 00:00:00+00,false,true,0.18,HealthCare Logistics,2026-03-22 06:43:20,true
+956,DRUG-0956,Omeprazole 20mg,Omeprazole,PPI,capsule,367,81,2026-07-29 00:00:00+00,false,false,0.37,Cardinal Health,2026-04-05 20:30:15,true
+957,DRUG-0957,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,154,46,2028-01-26 00:00:00+00,false,true,16.64,MedSupply Co,2026-03-01 09:35:38,true
+958,DRUG-0958,Atorvastatin 20mg,Atorvastatin,statin,tablet,200,44,2026-05-15 00:00:00+00,false,true,0.34,MedSupply Co,2026-04-16 16:52:46,true
+959,DRUG-0959,Tramadol 50mg,Tramadol,opioid analgesic,capsule,411,52,2027-08-17 00:00:00+00,true,true,0.57,MedLine,2026-03-29 22:56:36,true
+960,DRUG-0960,Vancomycin 500mg,Vancomycin,antibiotic,vial,401,61,2027-02-23 00:00:00+00,false,true,15.64,MedLine,2026-03-29 23:07:08,true
+961,DRUG-0961,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,490,92,2026-09-30 00:00:00+00,true,true,18.02,MedSupply Co,2026-04-19 10:14:50,true
+962,DRUG-0962,Azithromycin 500mg,Azithromycin,antibiotic,tablet,84,52,2027-08-06 00:00:00+00,false,true,1.51,HealthCare Logistics,2026-02-08 10:10:50,true
+963,DRUG-0963,Ibuprofen 400mg,Ibuprofen,analgesic,tablet,452,37,2027-12-04 00:00:00+00,false,false,0.15,MedLine,2026-02-21 00:23:26,true
+964,DRUG-0964,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,103,43,2026-04-04 00:00:00+00,false,true,0.23,HealthCare Logistics,2026-04-04 02:31:32,false
+965,DRUG-0965,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,409,98,2026-03-28 00:00:00+00,true,true,10.6,MedSupply Co,2026-03-12 21:55:35,false
+966,DRUG-0966,Pantoprazole 40mg,Pantoprazole,PPI,tablet,422,84,2026-08-24 00:00:00+00,false,true,0.34,HealthCare Logistics,2026-04-01 02:16:06,true
+967,DRUG-0967,Warfarin 5mg,Warfarin,anticoagulant,tablet,439,84,2027-04-30 00:00:00+00,false,true,0.25,Cardinal Health,2026-03-23 08:51:39,true
+968,DRUG-0968,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,474,98,2028-04-12 00:00:00+00,false,true,3.18,MedSupply Co,2026-03-10 05:02:27,true
+969,DRUG-0969,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,302,90,2027-07-06 00:00:00+00,false,true,0.25,MedSupply Co,2026-02-21 15:49:27,true
+970,DRUG-0970,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,9,72,2026-05-29 00:00:00+00,true,true,13.84,MedLine,2026-04-15 13:55:21,true
+971,DRUG-0971,Diazepam 5mg,Diazepam,benzodiazepine,tablet,213,79,2027-12-09 00:00:00+00,true,true,0.75,Cardinal Health,2026-02-16 11:03:58,true
+972,DRUG-0972,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,161,95,2026-12-22 00:00:00+00,false,true,0.17,HealthCare Logistics,2026-04-21 14:18:03,true
+973,DRUG-0973,Furosemide 40mg,Furosemide,diuretic,tablet,436,24,2028-02-08 00:00:00+00,false,true,0.35,Cardinal Health,2026-02-18 17:07:05,true
+974,DRUG-0974,Vancomycin 500mg,Vancomycin,antibiotic,vial,135,20,2026-05-06 00:00:00+00,false,true,17.02,PharmaDist,2026-04-14 19:10:30,true
+975,DRUG-0975,Insulin Glargine,Insulin glargine,insulin,vial,122,70,2026-05-13 00:00:00+00,false,true,20.09,MedSupply Co,2026-04-12 22:37:54,true
+976,DRUG-0976,Azithromycin 500mg,Azithromycin,antibiotic,tablet,140,88,2027-10-06 00:00:00+00,false,true,2.18,MedLine,2026-01-26 15:00:27,true
+977,DRUG-0977,Norepinephrine 4mg/4mL,Norepinephrine,vasopressor,vial,444,59,2028-02-03 00:00:00+00,false,true,15.0,MedSupply Co,2026-03-14 06:10:10,true
+978,DRUG-0978,Ceftriaxone 1g,Ceftriaxone,antibiotic,vial,109,88,2027-01-14 00:00:00+00,false,true,13.6,MedSupply Co,2026-04-18 01:45:50,true
+979,DRUG-0979,Omeprazole 20mg,Omeprazole,PPI,capsule,473,69,2027-02-25 00:00:00+00,false,false,0.42,PharmaDist,2026-03-18 23:00:50,true
+980,DRUG-0980,Furosemide 40mg,Furosemide,diuretic,tablet,102,21,2026-06-15 00:00:00+00,false,true,0.31,HealthCare Logistics,2026-03-28 20:10:41,true
+981,DRUG-0981,Omeprazole 20mg,Omeprazole,PPI,capsule,484,81,2026-08-05 00:00:00+00,false,false,0.21,HealthCare Logistics,2026-02-10 10:46:33,true
+982,DRUG-0982,Warfarin 5mg,Warfarin,anticoagulant,tablet,149,52,2027-06-05 00:00:00+00,false,true,0.3,PharmaDist,2026-04-05 19:59:41,true
+983,DRUG-0983,Atorvastatin 20mg,Atorvastatin,statin,tablet,185,32,2027-01-15 00:00:00+00,false,true,0.51,HealthCare Logistics,2026-03-18 16:37:15,true
+984,DRUG-0984,Metoprolol 50mg,Metoprolol,beta blocker,tablet,280,28,2026-09-01 00:00:00+00,false,true,0.23,MedSupply Co,2026-04-17 20:37:45,true
+985,DRUG-0985,Prednisolone 5mg,Prednisolone,corticosteroid,tablet,1,50,2026-12-27 00:00:00+00,false,true,0.12,PharmaDist,2026-02-05 01:05:51,true
+986,DRUG-0986,Pantoprazole 40mg,Pantoprazole,PPI,tablet,231,63,2027-09-24 00:00:00+00,false,true,0.3,MedLine,2026-03-15 15:07:38,true
+987,DRUG-0987,Ciprofloxacin 500mg,Ciprofloxacin,antibiotic,tablet,246,98,2026-06-19 00:00:00+00,false,true,0.69,HealthCare Logistics,2026-04-11 15:25:40,true
+988,DRUG-0988,Amoxicillin 500mg,Amoxicillin,antibiotic,capsule,180,42,2026-10-05 00:00:00+00,false,true,0.49,Cardinal Health,2026-02-18 08:06:35,true
+989,DRUG-0989,Amlodipine 5mg,Amlodipine,calcium channel blocker,tablet,9,99,2026-06-22 00:00:00+00,false,true,0.43,MedSupply Co,2026-02-09 19:05:34,true
+990,DRUG-0990,Metformin 500mg,Metformin,antidiabetic,tablet,175,40,2028-03-01 00:00:00+00,false,true,0.26,Cardinal Health,2026-02-12 21:22:28,true
+991,DRUG-0991,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,473,100,2027-03-09 00:00:00+00,false,true,5.46,MedLine,2026-04-11 23:58:07,true
+992,DRUG-0992,Pantoprazole 40mg,Pantoprazole,PPI,tablet,221,33,2027-05-12 00:00:00+00,false,true,0.61,PharmaDist,2026-02-10 07:16:53,true
+993,DRUG-0993,Lisinopril 10mg,Lisinopril,ACE inhibitor,tablet,317,81,2028-03-09 00:00:00+00,false,true,0.42,MedSupply Co,2026-04-07 08:05:16,true
+994,DRUG-0994,Omeprazole 20mg,Omeprazole,PPI,capsule,427,83,2027-07-07 00:00:00+00,false,false,0.42,MedLine,2026-02-25 07:44:15,true
+995,DRUG-0995,Furosemide 40mg,Furosemide,diuretic,tablet,188,45,2026-05-02 00:00:00+00,false,true,0.37,MedLine,2026-02-12 07:11:02,true
+996,DRUG-0996,Paracetamol 500mg,Acetaminophen,analgesic,tablet,292,65,2028-02-04 00:00:00+00,false,false,0.05,HealthCare Logistics,2026-03-29 00:32:40,true
+997,DRUG-0997,Fentanyl 50mcg/mL,Fentanyl,opioid analgesic,vial,212,20,2027-07-13 00:00:00+00,true,true,19.54,MedSupply Co,2026-02-07 01:21:10,true
+998,DRUG-0998,Ondansetron 4mg,Ondansetron,antiemetic,tablet,49,96,2026-07-23 00:00:00+00,false,true,1.28,Cardinal Health,2026-02-07 05:17:32,true
+999,DRUG-0999,Adrenaline 1mg/mL,Epinephrine,vasopressor,vial,253,90,2028-04-07 00:00:00+00,false,true,9.97,HealthCare Logistics,2026-02-05 15:58:10,true
+1000,DRUG-1000,Dexamethasone 4mg/mL,Dexamethasone,corticosteroid,vial,415,24,2028-01-08 00:00:00+00,false,true,6.72,HealthCare Logistics,2026-02-17 22:14:01,true
