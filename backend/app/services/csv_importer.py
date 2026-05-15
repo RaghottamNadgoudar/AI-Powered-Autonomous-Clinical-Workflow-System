@@ -17,38 +17,48 @@ import re
 import logging
 from typing import Generator
 
-from app.services.supabase_client import get_supabase
+from app.services.supabase_client import get_supabase, get_supabase_admin
 
 logger = logging.getLogger(__name__)
 
 CHUNK_SIZE = 50  # rows per batch — keep SQL bodies small
 
 
-# ── Direct psycopg2 DB Helper ────────────────────────────────────────────────
+
+# ── Supabase RPC SQL Helper ───────────────────────────────────────────────────
 
 def _run_sql(sql: str, params=None) -> list:
     """
-    Execute arbitrary SQL directly via psycopg2, bypassing PostgREST entirely.
-    Returns rows as list of dicts for SELECT, empty list for DDL/DML.
+    Execute arbitrary SQL via Supabase RPC exec_sql/exec_sql_select.
+    Uses service_role key — bypasses PostgREST schema cache for DDL.
     """
-    import psycopg2
-    from app.config import settings
+    sb = get_supabase_admin()
 
-    db_url = settings.supabase_db_url
-    if not db_url:
-        raise RuntimeError("SUPABASE_DB_URL not set in .env")
+    # For SELECT queries, use exec_sql_select to get rows back
+    sql_stripped = sql.strip().upper()
+    is_select = sql_stripped.startswith("SELECT")
 
-    conn = psycopg2.connect(db_url, connect_timeout=15)
-    try:
-        conn.autocommit = True
-        with conn.cursor() as cur:
-            cur.execute(sql, params)
-            if cur.description:
-                cols = [d[0] for d in cur.description]
-                return [dict(zip(cols, row)) for row in cur.fetchall()]
+    if is_select:
+        try:
+            resp = sb.rpc("exec_sql_select", {"query": sql}).execute()
+            data = resp.data
+            if isinstance(data, dict) and "error" in data:
+                raise RuntimeError(data["error"])
+            return data if isinstance(data, list) else []
+        except Exception as e:
+            logger.warning(f"exec_sql_select RPC failed: {e}")
             return []
-    finally:
-        conn.close()
+    else:
+        try:
+            resp = sb.rpc("exec_sql", {"query": sql}).execute()
+            result = resp.data
+            if isinstance(result, str) and result != "OK":
+                # Non-OK means SQL error was caught inside the function
+                raise RuntimeError(result)
+            return []
+        except Exception as e:
+            logger.warning(f"exec_sql RPC failed: {e} | SQL: {sql[:120]}")
+            raise
 
 
 # ── Type Inference ─────────────────────────────────────────────────────────────
@@ -249,7 +259,11 @@ def import_csv(
                 logger.error(f"Insert chunk error: {chunk_err}")
 
         # 3. Register in department_tables
-        _register_dept_table(dept_slug, table_name, csv_filename, total_inserted)
+        _register_dept_table(
+            dept_slug, table_name, csv_filename, total_inserted,
+            columns=list(col_mapping.values()),
+            column_types={col_mapping[h]: col_types[h] for h in headers},
+        )
 
         # 4. Notify PostgREST to reload schema so the new table becomes queryable
         try:
@@ -287,8 +301,11 @@ def _register_dept_table(
     table_name: str,
     csv_source: str,
     row_count: int,
+    columns: list | None = None,
+    column_types: dict | None = None,
 ) -> None:
     """Insert or update the department_tables registry entry."""
+    import json
     try:
         sb = get_supabase()
         existing = (
@@ -300,8 +317,8 @@ def _register_dept_table(
         )
         payload = {
             "row_count": row_count,
-            "csv_source": csv_source,
-            "description": f"CSV import: {csv_source}",
+            "columns": json.dumps(columns or []),
+            "column_types": json.dumps(column_types or {}),
         }
         if existing.data:
             sb.table("department_tables").update(payload).eq(
@@ -316,6 +333,8 @@ def _register_dept_table(
         logger.info(f"Registered {table_name} for dept {dept_slug}")
     except Exception as e:
         logger.error(f"Failed to register dept table: {e}")
+
+
 
 
 def _refresh_dept_agent_tables(dept_slug: str) -> None:

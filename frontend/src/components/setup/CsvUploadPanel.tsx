@@ -81,8 +81,14 @@ export function CsvUploadPanel({ departments, token }: CsvUploadPanelProps) {
         deptSlug: item.deptSlug,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Upload failed";
-      updateFile(idx, { status: "error", error: msg });
+      // Extract actual backend error detail from axios response
+      type AxiosErr = { response?: { data?: { detail?: string } }; message?: string };
+      const axiosErr = err as AxiosErr;
+      const msg =
+        axiosErr?.response?.data?.detail ||
+        axiosErr?.message ||
+        "Upload failed";
+      updateFile(idx, { status: "error", error: String(msg) });
     }
   };
 
@@ -202,7 +208,12 @@ export function CsvUploadPanel({ departments, token }: CsvUploadPanelProps) {
                       </button>
                     )}
                     {item.status === "error" && (
-                      <AlertCircle className="h-4 w-4 text-destructive shrink-0" title={item.error} />
+                      <div className="flex flex-col items-end gap-0.5">
+                        <AlertCircle className="h-4 w-4 text-destructive shrink-0" />
+                        {item.error && (
+                          <p className="text-[9px] text-destructive max-w-[140px] text-right leading-tight">{item.error}</p>
+                        )}
+                      </div>
                     )}
                     {item.status === "uploading" && (
                       <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" />
