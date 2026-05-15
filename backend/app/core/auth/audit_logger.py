@@ -12,6 +12,7 @@ IMPORTANT:
 
 import uuid
 import logging
+from app.core.auth.access_context import AccessContext
 from dataclasses import dataclass, asdict
 from typing import Optional
 
