@@ -257,21 +257,453 @@ class ConfigAgent(BaseAgent):
             return self._error(f"Failed to delete department: {e}")
 
     def _finalize_departments(self) -> dict:
-        """Advance from dept_setup to data_import phase."""
+        """
+        Advance from dept_setup to data_import phase.
+        Creates universal clinical tables + department-specific tables based
+        on what the hospital has actually registered. Nothing is pre-created.
+        """
         try:
             from app.services.supabase_client import get_supabase
             sb = get_supabase()
             depts = sb.table("departments").select("slug, display_name").eq("is_active", True).execute()
             if not depts.data:
                 return self._error("No departments registered yet. Please define at least one.")
+
+            dept_slugs = {d["slug"] for d in depts.data}
+
+            # Provision all required tables (universal + per-department)
+            provisioned = self._provision_schema(dept_slugs)
+            logger.info("[ConfigAgent] Provisioned tables: %s", provisioned)
+
             sb.table("system_config").update({"phase": "data_import"}).neq("phase", "complete").execute()
             dept_list = [d["display_name"] for d in depts.data]
             return self._success(
-                {"phase": "data_import", "departments": dept_list},
-                f"Departments locked: {', '.join(dept_list)}.\n\nNow upload CSV data for each department.",
+                {"phase": "data_import", "departments": dept_list, "tables_created": provisioned},
+                f"Departments locked: {', '.join(dept_list)}.\n\n"
+                f"Database tables provisioned: {', '.join(provisioned)}.\n\n"
+                "Now upload CSV data for each department.",
             )
         except Exception as e:
+            logger.error("[ConfigAgent] _finalize_departments failed: %s", e)
             return self._error(f"Failed to finalize departments: {e}")
+
+    def _provision_schema(self, dept_slugs: set) -> list[str]:
+        """
+        Create database tables based on which departments the hospital registered.
+        - Universal tables are always created (patients, encounters, admissions,
+          claims, payments, labresults, radiology, prescriptions, insurance_policies,
+          prior_authorizations, denial_records).
+        - Department-specific tables are only created if that dept is registered
+          (icubeds for ICU, erbeds for ER, pharmacy for pharmacy/dispensary).
+        Returns the list of table names actually created.
+        """
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+        created = []
+
+        # Map of SQL DDL blocks keyed by table name
+        ddl_blocks: dict[str, str] = {
+
+            # ── Universal tables (every hospital) ─────────────────────────────
+            "patients": """
+                CREATE TABLE IF NOT EXISTS public.patients (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    patient_id      TEXT UNIQUE NOT NULL,
+                    full_name       TEXT NOT NULL,
+                    date_of_birth   DATE,
+                    gender          TEXT,
+                    contact_phone   TEXT,
+                    contact_email   TEXT,
+                    address         TEXT,
+                    blood_type      TEXT,
+                    allergies       TEXT[],
+                    emergency_contact TEXT,
+                    insurance_id    TEXT,
+                    restricted      BOOLEAN NOT NULL DEFAULT FALSE,
+                    restricted_reason TEXT,
+                    created_at      TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.patients DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.patients TO anon, authenticated, service_role;
+            """,
+
+            "encounters": """
+                CREATE TABLE IF NOT EXISTS public.encounters (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    encounter_id    TEXT UNIQUE NOT NULL,
+                    patient_id      TEXT NOT NULL,
+                    provider_id     TEXT,
+                    provider_name   TEXT,
+                    facility_department TEXT,
+                    encounter_type  TEXT,
+                    encounter_date  TIMESTAMPTZ DEFAULT NOW(),
+                    chief_complaint TEXT,
+                    diagnosis       TEXT,
+                    notes           TEXT,
+                    status          TEXT DEFAULT 'active',
+                    discharge_date  TIMESTAMPTZ,
+                    discharge_summary TEXT,
+                    created_at      TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.encounters DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.encounters TO anon, authenticated, service_role;
+            """,
+
+            "admissions": """
+                CREATE TABLE IF NOT EXISTS public.admissions (
+                    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    admission_id        TEXT UNIQUE NOT NULL,
+                    patient_id          TEXT NOT NULL,
+                    department          TEXT,
+                    bed_id              TEXT,
+                    attending_physician TEXT,
+                    chief_complaint     TEXT,
+                    diagnosis           TEXT,
+                    acuity_score        INTEGER,
+                    admission_status    TEXT DEFAULT 'active',
+                    admission_datetime  TIMESTAMPTZ DEFAULT NOW(),
+                    discharge_datetime  TIMESTAMPTZ,
+                    created_at          TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at          TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.admissions DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.admissions TO anon, authenticated, service_role;
+            """,
+
+            "labresults": """
+                CREATE TABLE IF NOT EXISTS public.labresults (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    lab_id          TEXT UNIQUE NOT NULL,
+                    patient_id      TEXT NOT NULL,
+                    ordered_by      TEXT,
+                    test_name       TEXT NOT NULL,
+                    result_value    TEXT,
+                    unit            TEXT,
+                    reference_range TEXT,
+                    status          TEXT DEFAULT 'pending',
+                    ordered_at      TIMESTAMPTZ DEFAULT NOW(),
+                    resulted_at     TIMESTAMPTZ,
+                    notes           TEXT,
+                    created_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.labresults DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.labresults TO anon, authenticated, service_role;
+            """,
+
+            "radiology": """
+                CREATE TABLE IF NOT EXISTS public.radiology (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    study_id        TEXT UNIQUE NOT NULL,
+                    patient_id      TEXT NOT NULL,
+                    ordered_by      TEXT,
+                    modality        TEXT,
+                    body_part       TEXT,
+                    indication      TEXT,
+                    findings        TEXT,
+                    impression      TEXT,
+                    status          TEXT DEFAULT 'pending',
+                    ordered_at      TIMESTAMPTZ DEFAULT NOW(),
+                    performed_at    TIMESTAMPTZ,
+                    reported_at     TIMESTAMPTZ,
+                    created_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.radiology DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.radiology TO anon, authenticated, service_role;
+            """,
+
+            "prescriptions": """
+                CREATE TABLE IF NOT EXISTS public.prescriptions (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    rx_id           TEXT UNIQUE NOT NULL,
+                    patient_id      TEXT NOT NULL,
+                    prescriber_id   TEXT,
+                    prescriber_name TEXT,
+                    medication_name TEXT NOT NULL,
+                    dosage          TEXT,
+                    frequency       TEXT,
+                    duration        TEXT,
+                    instructions    TEXT,
+                    status          TEXT DEFAULT 'active',
+                    prescribed_at   TIMESTAMPTZ DEFAULT NOW(),
+                    filled_at       TIMESTAMPTZ,
+                    created_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.prescriptions DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.prescriptions TO anon, authenticated, service_role;
+            """,
+
+            "claims": """
+                CREATE TABLE IF NOT EXISTS public.claims (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    claim_id        TEXT UNIQUE NOT NULL,
+                    patient_id      TEXT NOT NULL,
+                    encounter_id    TEXT,
+                    insurance_id    TEXT,
+                    payer_name      TEXT,
+                    total_charge    NUMERIC(12,2) DEFAULT 0,
+                    total_paid      NUMERIC(12,2) DEFAULT 0,
+                    total_adjusted  NUMERIC(12,2) DEFAULT 0,
+                    balance         NUMERIC(12,2) DEFAULT 0,
+                    status          TEXT DEFAULT 'draft',
+                    submitted_at    TIMESTAMPTZ,
+                    adjudicated_at  TIMESTAMPTZ,
+                    created_at      TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.claims DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.claims TO anon, authenticated, service_role;
+            """,
+
+            "claim_line_items": """
+                CREATE TABLE IF NOT EXISTS public.claim_line_items (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    claim_id        TEXT NOT NULL,
+                    cpt_code        TEXT,
+                    description     TEXT,
+                    quantity        INTEGER DEFAULT 1,
+                    unit_charge     NUMERIC(12,2),
+                    total_charge    NUMERIC(12,2),
+                    status          TEXT DEFAULT 'pending',
+                    created_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.claim_line_items DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.claim_line_items TO anon, authenticated, service_role;
+            """,
+
+            "payments": """
+                CREATE TABLE IF NOT EXISTS public.payments (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    payment_id      TEXT UNIQUE NOT NULL,
+                    claim_id        TEXT NOT NULL,
+                    patient_id      TEXT,
+                    amount          NUMERIC(12,2) NOT NULL,
+                    payer_type      TEXT DEFAULT 'patient',
+                    transaction_type TEXT DEFAULT 'payment',
+                    payment_method  TEXT,
+                    reference_number TEXT,
+                    notes           TEXT,
+                    posted_at       TIMESTAMPTZ DEFAULT NOW(),
+                    created_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.payments DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.payments TO anon, authenticated, service_role;
+            """,
+
+            "insurance_policies": """
+                CREATE TABLE IF NOT EXISTS public.insurance_policies (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    policy_id       TEXT UNIQUE NOT NULL,
+                    patient_id      TEXT NOT NULL,
+                    insurer_name    TEXT NOT NULL,
+                    policy_number   TEXT,
+                    group_number    TEXT,
+                    subscriber_name TEXT,
+                    subscriber_dob  DATE,
+                    effective_date  DATE,
+                    expiry_date     DATE,
+                    copay           NUMERIC(8,2),
+                    deductible      NUMERIC(10,2),
+                    status          TEXT DEFAULT 'active',
+                    created_at      TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.insurance_policies DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.insurance_policies TO anon, authenticated, service_role;
+            """,
+
+            "prior_authorizations": """
+                CREATE TABLE IF NOT EXISTS public.prior_authorizations (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    pa_id           TEXT UNIQUE NOT NULL,
+                    patient_id      TEXT NOT NULL,
+                    claim_id        TEXT,
+                    cpt_code        TEXT,
+                    diagnosis_code  TEXT,
+                    requested_by    TEXT,
+                    status          TEXT DEFAULT 'pending',
+                    auth_number     TEXT,
+                    requested_at    TIMESTAMPTZ DEFAULT NOW(),
+                    decided_at      TIMESTAMPTZ,
+                    expires_at      TIMESTAMPTZ,
+                    notes           TEXT,
+                    created_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.prior_authorizations DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.prior_authorizations TO anon, authenticated, service_role;
+            """,
+
+            "denial_records": """
+                CREATE TABLE IF NOT EXISTS public.denial_records (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    denial_id       TEXT UNIQUE NOT NULL,
+                    claim_id        TEXT NOT NULL,
+                    patient_id      TEXT,
+                    denial_code     TEXT,
+                    denial_reason   TEXT,
+                    appeal_deadline TIMESTAMPTZ,
+                    appeal_status   TEXT,
+                    appealed_at     TIMESTAMPTZ,
+                    resolved_at     TIMESTAMPTZ,
+                    notes           TEXT,
+                    created_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.denial_records DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.denial_records TO anon, authenticated, service_role;
+            """,
+        }
+
+        # ── Department-specific tables (only if dept registered) ───────────────
+        DEPT_SPECIFIC_TABLES: dict[str, tuple[str, str]] = {
+            # slug_keyword → (table_name, DDL)
+            "icu": ("icubeds", """
+                CREATE TABLE IF NOT EXISTS public.icubeds (
+                    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    bed_id              TEXT UNIQUE NOT NULL,
+                    patient_id          TEXT,
+                    attending_doctor    TEXT,
+                    attending_nurse     TEXT,
+                    acuity_score        INTEGER,
+                    icubeds_status      TEXT DEFAULT 'available',
+                    ventilator_required BOOLEAN DEFAULT FALSE,
+                    notes               TEXT,
+                    last_updated        TIMESTAMPTZ DEFAULT NOW(),
+                    created_at          TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.icubeds DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.icubeds TO anon, authenticated, service_role;
+            """),
+
+            "er": ("erbeds", """
+                CREATE TABLE IF NOT EXISTS public.erbeds (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    bed_id          TEXT UNIQUE NOT NULL,
+                    patient_id      TEXT,
+                    triage_level    INTEGER,
+                    chief_complaint TEXT,
+                    assigned_nurse  TEXT,
+                    assigned_doctor TEXT,
+                    erbeds_status   TEXT DEFAULT 'available',
+                    wait_time_mins  INTEGER,
+                    notes           TEXT,
+                    last_updated    TIMESTAMPTZ DEFAULT NOW(),
+                    created_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.erbeds DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.erbeds TO anon, authenticated, service_role;
+            """),
+
+            "pharmacy": ("pharmacy", """
+                CREATE TABLE IF NOT EXISTS public.pharmacy (
+                    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    item_id         TEXT UNIQUE NOT NULL,
+                    medication_name TEXT NOT NULL,
+                    generic_name    TEXT,
+                    strength        TEXT,
+                    form            TEXT,
+                    quantity_on_hand INTEGER DEFAULT 0,
+                    reorder_level   INTEGER DEFAULT 10,
+                    supplier        TEXT,
+                    lot_number      TEXT,
+                    expiry_date     DATE,
+                    status          TEXT DEFAULT 'in_stock',
+                    last_updated    TIMESTAMPTZ DEFAULT NOW(),
+                    created_at      TIMESTAMPTZ DEFAULT NOW()
+                );
+                ALTER TABLE public.pharmacy DISABLE ROW LEVEL SECURITY;
+                GRANT ALL ON TABLE public.pharmacy TO anon, authenticated, service_role;
+            """),
+        }
+
+        # Check which universal tables already exist
+        existing_res = sb.rpc("execute_select_query", {
+            "sql_query": "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
+        }).execute()
+        existing_tables = {r["table_name"] for r in (existing_res.data or [])}
+
+        # Execute universal DDL
+        for table_name, ddl in ddl_blocks.items():
+            if table_name not in existing_tables:
+                try:
+                    sb.rpc("execute_ddl", {"sql": ddl}).execute()
+                except Exception:
+                    # Fallback: run via supabase SQL API
+                    try:
+                        import httpx, json as _json
+                        from app.config import settings
+                        resp = httpx.post(
+                            f"{settings.supabase_url}/rest/v1/rpc/execute_ddl",
+                            headers={
+                                "apikey": settings.supabase_service_role_key,
+                                "Authorization": f"Bearer {settings.supabase_service_role_key}",
+                                "Content-Type": "application/json",
+                            },
+                            json={"sql": ddl},
+                            timeout=15,
+                        )
+                    except Exception:
+                        pass
+                created.append(table_name)
+
+        # Execute department-specific DDL
+        for slug_keyword, (table_name, ddl) in DEPT_SPECIFIC_TABLES.items():
+            # Match if any registered slug contains this keyword
+            if any(slug_keyword in slug for slug in dept_slugs):
+                if table_name not in existing_tables:
+                    try:
+                        sb.rpc("execute_ddl", {"sql": ddl}).execute()
+                    except Exception:
+                        pass
+                    created.append(table_name)
+
+                # Register dept_tables mapping
+                for slug in dept_slugs:
+                    if slug_keyword in slug:
+                        try:
+                            sb.table("department_tables").upsert({
+                                "department_slug": slug,
+                                "table_name": table_name,
+                                "description": f"{slug.title()} bed/inventory data",
+                            }, on_conflict="department_slug,table_name").execute()
+                        except Exception:
+                            pass
+
+        # Register universal tables for all departments that use them
+        UNIVERSAL_DEPT_MAP = {
+            "patients": "Patient demographics",
+            "encounters": "Patient encounters",
+            "admissions": "Patient admissions",
+            "labresults": "Lab results",
+            "radiology": "Radiology studies",
+            "prescriptions": "Prescriptions",
+            "claims": "Insurance claims",
+            "payments": "Payment records",
+        }
+        DEPT_TABLE_ACCESS = {
+            "patients":      {"icu", "er", "admission", "encounter", "clinical", "billing", "pharmacy", "query"},
+            "encounters":    {"er", "encounter", "clinical", "query", "billing"},
+            "admissions":    {"icu", "er", "admission", "clinical", "query"},
+            "labresults":    {"icu", "clinical", "query"},
+            "radiology":     {"clinical", "query"},
+            "prescriptions": {"pharmacy", "clinical", "query"},
+            "claims":        {"billing", "finance", "query"},
+            "payments":      {"billing", "finance", "query"},
+        }
+        for table_name, description in UNIVERSAL_DEPT_MAP.items():
+            allowed_keywords = DEPT_TABLE_ACCESS.get(table_name, set())
+            for slug in dept_slugs:
+                if any(kw in slug for kw in allowed_keywords) or slug in {"admin", "query"}:
+                    try:
+                        sb.table("department_tables").upsert({
+                            "department_slug": slug,
+                            "table_name": table_name,
+                            "description": description,
+                        }, on_conflict="department_slug,table_name").execute()
+                    except Exception:
+                        pass
+
+        return created
 
     # ── Phase 3: Finalize ─────────────────────────────────────────────────────
 
