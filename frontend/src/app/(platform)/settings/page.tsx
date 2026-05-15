@@ -1,9 +1,11 @@
 "use client";
 import { PageHeader } from "@/components/shared/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, Brain, Layers, Shield, Server } from "lucide-react";
+import { Settings, Brain, Layers, Shield, Server, KeyRound } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 
 export default function SettingsPage() {
   return (
@@ -73,7 +75,55 @@ export default function SettingsPage() {
           </Card>
         </TabsContent>
         <TabsContent value="security">
-          <Card><CardContent className="p-6"><p className="text-sm text-muted-foreground">Zero-trust security settings, RBAC configuration, and audit log retention policies.</p></CardContent></Card>
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-primary" />
+                  Change Password
+                </CardTitle>
+                <CardDescription>
+                  Update your login password. Your new password will be securely
+                  hashed using bcrypt and stored in the database.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ChangePasswordModal
+                  trigger={
+                    <Button id="settings-change-password-btn" className="gap-2">
+                      <KeyRound className="h-4 w-4" />
+                      Change Password
+                    </Button>
+                  }
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Shield className="h-4 w-4 text-primary" />
+                  Zero-Trust Security
+                </CardTitle>
+                <CardDescription>
+                  Every request is validated against your JWT — no server-side session state.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {[
+                  ["Authentication", "JWT (HS256) · 60 min expiry"],
+                  ["Password Hashing", "bcrypt · auto-salted"],
+                  ["RBAC", "Role + Department enforced on every endpoint"],
+                  ["Audit Logging", "All auth events persisted to Supabase"],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex items-center justify-between py-2 border-b border-border/50 last:border-0">
+                    <span className="text-sm text-muted-foreground">{k}</span>
+                    <span className="text-sm font-medium">{v}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
       </Tabs>
     </div>

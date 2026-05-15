@@ -62,6 +62,7 @@ class BaseLLMClient(ABC):
         system_prompt: Optional[str] = None,
         max_tokens: Optional[int] = None,
         temperature: float = 0.7,
+        use_structured_output: bool = False,
     ) -> LLMResponse:
         """
         Send a chat completion request to OpenRouter.
@@ -71,6 +72,7 @@ class BaseLLMClient(ABC):
             system_prompt: Optional system message prepended to conversation.
             max_tokens: Override default max tokens for this request.
             temperature: Controls randomness (0.0 = deterministic, 1.0 = creative).
+            use_structured_output: If True, enforce JSON schema for structured output.
         
         Returns:
             LLMResponse with content, usage stats, and latency.
@@ -87,6 +89,43 @@ class BaseLLMClient(ABC):
             "max_tokens": max_tokens or self.max_tokens,
             "temperature": temperature,
         }
+
+        # Add structured output schema if requested (for DeepSeek R1)
+        if use_structured_output and "deepseek" in self.model_id.lower():
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "department_routing",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "department": {
+                                "type": "string",
+                                "enum": ["icu", "er", "surgery", "pharmacy", "radiology", "lab", 
+                                        "hr", "finance", "billing", "admin", "query", "patient", 
+                                        "config", "db"]
+                            },
+                            "action": {"type": "string"},
+                            "priority": {
+                                "type": "string",
+                                "enum": ["low", "medium", "high", "critical"]
+                            },
+                            "requires_escalation": {"type": "boolean"},
+                            "escalation_reason": {"type": ["string", "null"]},
+                            "context": {"type": "object"},
+                            "plan_summary": {"type": "string"},
+                            "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                            }
+                        },
+                        "required": ["department", "action", "priority", "confidence"],
+                        "additionalProperties": False
+                    }
+                }
+            }
 
         start_time = time.time()
 
