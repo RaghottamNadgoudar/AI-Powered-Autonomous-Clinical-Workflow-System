@@ -27,10 +27,22 @@ export function AppSidebar() {
   const departments = useSetupStore((s) => s.departments);
   const sidebarTitle = hospitalName || "Agentic Clinical";
 
-  // Standard nav items filtered by role
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.roles || (user && item.roles.includes(user.role))
-  );
+  // Standard nav items filtered by role + department scope
+  const visibleItems = NAV_ITEMS.filter((item) => {
+    // Role check
+    if (item.roles && (!user || !item.roles.includes(user.role))) return false;
+
+    // Department check — only applied for lower roles
+    if (item.departments && user) {
+      const seniorRoles = [HospitalRole.BOARD, HospitalRole.CMO, HospitalRole.ADMIN, HospitalRole.DEPT_HEAD];
+      if (!seniorRoles.includes(user.role)) {
+        // Doctor/Nurse/Receptionist — only show if their department matches
+        if (!item.departments.includes(user.department?.toLowerCase())) return false;
+      }
+    }
+
+    return true;
+  });
 
   // All registered departments get dynamic sidebar links → /dept/[slug]
   const customDeptItems = departments
