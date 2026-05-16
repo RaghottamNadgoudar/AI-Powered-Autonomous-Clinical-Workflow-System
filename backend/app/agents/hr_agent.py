@@ -51,6 +51,84 @@ STAGE_DONE                  = "done"
 VALID_ROLES = [r.value for r in HospitalRole]
 VALID_DEPTS = [d.value for d in Department]
 
+# Human-readable role labels
+ROLE_LABELS = {
+    "board": "Board of Directors",
+    "cmo": "Chief Medical Officer (CMO)",
+    "dept_head": "Department Head",
+    "doctor": "Doctor",
+    "nurse": "Nurse",
+    "admin": "Admin Staff",
+    "receptionist": "Receptionist",
+    "billing_staff": "Billing Coordinator",
+    "billing_admin": "Billing Manager",
+    "billing_readonly": "Billing Auditor",
+}
+
+# Clinical departments — shown for doctor/nurse/dept_head
+_CLINICAL_DEPTS = {"icu", "er", "surgery", "pharmacy", "radiology", "lab", "gynecology"}
+# Admin departments
+_ADMIN_DEPTS = {"hr", "admin"}
+# Finance/billing departments
+_BILLING_DEPTS = {"billing", "finance"}
+
+
+def _get_depts_for_role(role: str) -> list[str]:
+    """
+    Return the departments appropriate for this role.
+    Queries DB for custom departments and merges with static defaults.
+    """
+    # Try to load from DB
+    try:
+        from app.services.supabase_client import get_supabase
+        from app.core.auth.rbac import get_department_type, DepartmentType
+        sb = get_supabase()
+        rows = sb.table("departments").select("slug, department_type").eq("is_active", True).execute()
+        all_db_depts = rows.data or []
+    except Exception:
+        all_db_depts = []
+
+    # Build slug → type map from DB
+    db_map: dict[str, str] = {}
+    for row in all_db_depts:
+        slug = (row.get("slug") or "").lower().strip()
+        dtype = (row.get("department_type") or "clinical").lower().strip()
+        if slug:
+            db_map[slug] = dtype
+
+    role_lower = role.lower()
+
+    if role_lower in ("board", "cmo"):
+        # Show everything except system-only slugs
+        return sorted({s for s, t in db_map.items() if t != "system"} |
+                      _CLINICAL_DEPTS | _ADMIN_DEPTS | _BILLING_DEPTS)
+
+    if role_lower in ("billing_staff", "billing_admin", "billing_readonly"):
+        return sorted({s for s, t in db_map.items() if t == "billing"} | _BILLING_DEPTS)
+
+    if role_lower == "admin":
+        return sorted({s for s, t in db_map.items() if t in ("admin", "clinical")} |
+                      _ADMIN_DEPTS | _CLINICAL_DEPTS)
+
+    if role_lower == "receptionist":
+        return sorted({s for s, t in db_map.items() if t == "clinical"} | _CLINICAL_DEPTS)
+
+    # doctor / nurse / dept_head → clinical only
+    return sorted({s for s, t in db_map.items() if t == "clinical"} | _CLINICAL_DEPTS)
+
+
+def _fmt_depts(depts: list[str]) -> str:
+    """Format department list into a readable bullet list."""
+    return "\n".join(f"  • {d}" for d in sorted(depts))
+
+
+def _fmt_roles() -> str:
+    """Format all roles into a readable list."""
+    lines = []
+    for r, label in ROLE_LABELS.items():
+        lines.append(f"  • **{r}** — {label}")
+    return "\n".join(lines)
+
 
 def _get_hospital_domain() -> str:
     """Fetch hospital_domain from system_config. Falls back to 'hospital.com'."""
@@ -192,7 +270,8 @@ class HRAgent(BaseAgent):
             return self._ask(
                 session_id,
                 STAGE_COLLECT_NAME,
-                "What is the full name of the new staff member?",
+                "👋 Welcome to the Staff Onboarding portal!\n\n"
+                "I'm happy to help you get someone new set up. To begin, could you please provide the **full name** of the staff member?",
             )
 
         session = _HR_SESSIONS[session_id]
@@ -236,10 +315,10 @@ class HRAgent(BaseAgent):
         session["stage"] = STAGE_COLLECT_CONTACT_EMAIL
         return self._ask(
             sid, STAGE_COLLECT_CONTACT_EMAIL,
-            f"Got it — {full_name}.\n"
-            f"🏥 Their hospital login email will be: **{login_email}**\n\n"
-            f"Now, what is their personal contact email?\n"
-            f"(This is where we'll send the temporary password and credentials — it is NOT used to log in)",
+            f"✅ Great! Onboarding **{full_name}**.\n"
+            f"🏥 Their hospital login email will be: `{login_email}`\n\n"
+            f"📧 What is their **personal contact email address**?\n"
+            f"_(Credentials and temporary password will be sent here — this is NOT their login email)_",
         )
 
     def _handle_contact_email(self, sid: str, session: dict, message: str) -> dict:
@@ -255,10 +334,10 @@ class HRAgent(BaseAgent):
         login_email = session["data"]["login_email"]
         return self._ask(
             sid, STAGE_COLLECT_ROLE,
-            f"Personal email noted. Credentials will be sent to {contact_email}.\n"
-            f"(Login email: {login_email})\n\n"
-            f"What role should they have?\n"
-            f"Options: {', '.join(VALID_ROLES)}",
+            f"📬 Perfect! Credentials will be sent to **{contact_email}**.\n"
+            f"_(Login email: `{login_email}`)_\n\n"
+            f"👔 What **role** should they have?\n\n"
+            f"{_fmt_roles()}",
         )
 
     def _handle_role(self, sid: str, session: dict, message: str) -> dict:
@@ -269,11 +348,15 @@ class HRAgent(BaseAgent):
             session["data"]["role"] = role
             session["data"]["role_type"] = "standard"
             session["data"]["custom_role_id"] = None
+            # Get appropriate departments for this role
+            role_depts = _get_depts_for_role(role)
+            session["data"]["_role_depts"] = role_depts  # cache for later steps
             session["stage"] = STAGE_COLLECT_DEPT
             return self._ask(
                 sid, STAGE_COLLECT_DEPT,
-                f"Role set to '{role}'. Which department should they belong to?\n"
-                f"Options: {', '.join(VALID_DEPTS)}",
+                f"✅ Role set to **{ROLE_LABELS.get(role, role)}**.\n\n"
+                f"🏥 Which **department** will they be working in?\n\n"
+                f"{_fmt_depts(role_depts)}",
             )
         
         # Check if it's a custom role slug
@@ -302,13 +385,17 @@ class HRAgent(BaseAgent):
                 
                 # Skip department collection, go straight to allowed departments
                 session["stage"] = STAGE_COLLECT_ALLOW
+                role_depts = _get_depts_for_role(role)
+                session["data"]["_role_depts"] = role_depts
                 return self._ask(
                     sid, STAGE_COLLECT_ALLOW,
-                    f"Custom role '{custom_role['role_name']}' selected.\n"
-                    f"Primary department: {primary_dept}\n"
-                    f"Category: {custom_role['role_category']}\n\n"
-                    f"Which departments should they have ACCESS to?\n"
-                    f"Enter comma-separated list, or 'same' for their own department only, or 'all'.",
+                    f"✅ Custom role **'{custom_role['role_name']}'** selected.\n"
+                    f"  🏥 Primary department: **{primary_dept}**\n"
+                    f"  🏷️  Category: {custom_role['role_category']}\n\n"
+                    f"🔓 Which departments should they have **read/write access** to?\n\n"
+                    f"  • Type `same` to restrict to their own department only\n"
+                    f"  • Type `all` to grant access to all departments\n"
+                    f"  • Or enter a comma-separated list, e.g. `icu, er, pharmacy`",
                 )
             
         except Exception as e:
@@ -329,22 +416,27 @@ class HRAgent(BaseAgent):
                 options_msg += f"\n\nCustom roles: {', '.join(custom_role_list)}"
             
             return self._ask(sid, STAGE_COLLECT_ROLE,
-                             f"Invalid role. Choose from:\n{options_msg}")
+                             f"⚠️ That role isn't recognised. Please choose from:\n\n{_fmt_roles()}")
         except Exception:
             return self._ask(sid, STAGE_COLLECT_ROLE,
-                             f"Invalid role. Choose from: {', '.join(VALID_ROLES)}")
+                             f"⚠️ That role isn't recognised. Please choose from:\n\n{_fmt_roles()}")
 
     def _handle_dept(self, sid: str, session: dict, message: str) -> dict:
         dept = message.lower().strip()
-        if dept not in VALID_DEPTS:
+        role_depts: list[str] = session["data"].get("_role_depts") or VALID_DEPTS
+        if dept not in role_depts:
             return self._ask(sid, STAGE_COLLECT_DEPT,
-                             f"Invalid department. Choose from: {', '.join(VALID_DEPTS)}")
+                             f"⚠️ Please choose a valid department from the list below:\n\n"
+                             f"{_fmt_depts(role_depts)}")
         session["data"]["department"] = dept
         session["stage"] = STAGE_COLLECT_ALLOW
         return self._ask(
             sid, STAGE_COLLECT_ALLOW,
-            f"Department set to '{dept}'. Which departments should they have ACCESS to?\n"
-            f"Enter comma-separated list, or 'same' for their own department only, or 'all'.",
+            f"✅ Department set to **{dept.upper()}**.\n\n"
+            f"🔓 Which departments should they have **read/write access** to?\n\n"
+            f"  • Type `same` to restrict to their own department only\n"
+            f"  • Type `all` to grant access to all departments\n"
+            f"  • Or enter a comma-separated list, e.g. `icu, er, pharmacy`",
         )
 
     def _handle_allowed(self, sid: str, session: dict, message: str) -> dict:
@@ -359,8 +451,10 @@ class HRAgent(BaseAgent):
         session["stage"] = STAGE_COLLECT_RESTRICT
         return self._ask(
             sid, STAGE_COLLECT_RESTRICT,
-            "Which departments should be RESTRICTED (forbidden) for this person?\n"
-            "Enter comma-separated list, or 'none' for no restrictions.",
+            f"✅ Access granted to: **{', '.join(allowed) if allowed else 'none'}**.\n\n"
+            f"🚫 Are there any departments they should be **blocked from**?\n\n"
+            f"  • Type `none` if there are no restrictions\n"
+            f"  • Or enter a comma-separated list, e.g. `finance, hr`",
         )
 
     def _handle_restricted(self, sid: str, session: dict, message: str) -> dict:
@@ -373,29 +467,41 @@ class HRAgent(BaseAgent):
         session["stage"] = STAGE_COLLECT_CUSTOM
         return self._ask(
             sid, STAGE_COLLECT_CUSTOM,
-            "Any custom instructions for this person's AI persona? "
-            "(e.g. 'Do not discuss financial data') — or type 'none'.",
+            f"✅ Restrictions noted.\n\n"
+            f"📝 Any **custom AI instructions** for this person's assistant persona?\n"
+            f"_(e.g. 'Do not discuss financial data', 'Always escalate critical cases to CMO')_\n\n"
+            f"Type `none` to skip.",
         )
 
     def _handle_custom(self, sid: str, session: dict, message: str) -> dict:
         session["data"]["custom_instructions"] = "" if message.lower() == "none" else message
         session["stage"] = STAGE_CONFIRM
         d = session["data"]
-        
+
         # Build summary with custom role info if applicable
         role_display = d.get("custom_role_name", d["role"])
-        role_type_display = " (Custom Role)" if d.get("role_type") == "custom" else ""
-        
+        role_label   = ROLE_LABELS.get(role_display, role_display)
+        role_type_display = " *(Custom Role)*" if d.get("role_type") == "custom" else ""
+        allowed_str   = ', '.join(d['allowed_departments']) if d['allowed_departments'] else 'same as department'
+        restricted_str = ', '.join(d['restricted_departments']) if d['restricted_departments'] else 'none'
+        custom_str    = d['custom_instructions'] if d['custom_instructions'] else 'none'
+
         summary = (
-            f"Please confirm the following:\n"
-            f"  Name:          {d['full_name']}\n"
-            f"  Login Email:   {d['login_email']} (hospital login)\n"
-            f"  Contact Email: {d['contact_email']} (credentials sent here)\n"
-            f"  Role:          {role_display}{role_type_display}\n"
-            f"  Department:    {d['department']}\n"
-            f"  Allowed:       {', '.join(d['allowed_departments']) or 'none'}\n"
-            f"  Restricted:    {', '.join(d['restricted_departments']) or 'none'}\n"
-            f"  Custom note:   {d['custom_instructions'] or 'none'}\n\n"
+            f"📋 **Almost done! Please review the details below:**\n\n"
+            f"┌─────────────────────────────────────────┐\n"
+            f"  👤  **Name**          {d['full_name']}\n"
+            f"  🔑  **Login Email**   `{d['login_email']}`\n"
+            f"  📧  **Contact Email** {d['contact_email']}\n"
+            f"  👔  **Role**          {role_label}{role_type_display}\n"
+            f"  🏥  **Department**    {d['department'].upper()}\n"
+            f"  🔓  **Access**        {allowed_str}\n"
+            f"  🚫  **Restricted**    {restricted_str}\n"
+            f"  📝  **AI Note**       {custom_str}\n"
+            f"└─────────────────────────────────────────┘\n\n"
+            f"🔐 A **secure temporary password** will be auto-generated.\n"
+            f"📬 Credentials will be emailed to **{d['contact_email']}**.\n"
+            f"⚠️  The user **must change their password** on first login.\n\n"
+            f"Type **`yes`** to create this account, or **`no`** to cancel."
         )
         
         # Add custom role access summary if applicable
@@ -434,7 +540,7 @@ class HRAgent(BaseAgent):
             _HR_SESSIONS.pop(sid, None)
             return self._success(
                 {"session_id": sid, "cancelled": True},
-                "Staff creation cancelled.",
+                "❌ **Staff creation cancelled.** No account was created. You can start over any time by saying 'Create Doctor' (or whichever role you need).",
             )
 
         data = session["data"]

@@ -15,6 +15,7 @@ import {
   Pill,
   BookOpen,
   FileText,
+  DatabaseZap,
 } from "lucide-react";
 import { HospitalRole } from "@/types";
 
@@ -91,6 +92,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/departments",
     icon: LayoutDashboard,
     roles: [HospitalRole.CMO, HospitalRole.BOARD],
+  },
+  {
+    label: "Data Management",
+    href: "/data-management",
+    icon: DatabaseZap,
+    roles: [HospitalRole.BOARD],
   },
   {
     label: "Analytics",

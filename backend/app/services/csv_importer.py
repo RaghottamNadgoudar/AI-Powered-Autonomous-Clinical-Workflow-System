@@ -279,6 +279,14 @@ def import_csv(
         # 5. Refresh dept agent table list
         _refresh_dept_agent_tables(dept_slug)
 
+        # 6. Bust the QueryAgent's table + dept caches so new table is immediately
+        #    discoverable on the next clinical query — no TTL wait required.
+        try:
+            from app.agents.query_agent import bust_query_agent_cache
+            bust_query_agent_cache()
+        except Exception as cache_err:
+            logger.debug("Could not bust QueryAgent cache: %s", cache_err)
+
         logger.info(f"CSV import complete: {table_name} ({total_inserted} rows, {len(errors)} errors)")
         return {
             "table_name": table_name,

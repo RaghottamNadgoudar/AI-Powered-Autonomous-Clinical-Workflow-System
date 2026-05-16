@@ -1,0 +1,101 @@
+patient_id,patient_name,age,diagnosis,treatment_plan,current_status,attending_oncologist,last_visit_date,next_appointment_date
+ONC-PT-0001,Thomas Thomas,46,Melanoma,Stem Cell Transplant,Relapse,Dr. Ian Malcolm,2026-02-12,2026-06-21
+ONC-PT-0002,Michael Martin,59,Leukemia - AML,Radiation Therapy,Remission,Dr. Alan Grant,2025-10-16,2026-05-11
+ONC-PT-0003,Thomas Robinson,84,Prostate Cancer - Stage I,Targeted Therapy,Discharged,Dr. Sarah Harding,2025-02-14,2026-05-09
+ONC-PT-0004,Mary Thomas,70,Colorectal Cancer - Stage IV,Palliative Care,Observation,Dr. Ian Malcolm,2025-07-26,2026-06-25
+ONC-PT-0005,Linda Robinson,36,Lung Cancer - Stage III,Palliative Care,Observation,Dr. Ellie Sattler,2025-12-19,2026-05-14
+ONC-PT-0006,Jessica Davis,50,Pancreatic Cancer - Stage II,Hormone Therapy,Remission,Dr. Sarah Harding,2025-10-23,2026-05-21
+ONC-PT-0007,David Harris,49,Melanoma,Hormone Therapy,Relapse,Dr. Alan Grant,2025-06-11,2026-06-01
+ONC-PT-0008,Jessica Robinson,66,Thyroid Cancer - Stage I,Stem Cell Transplant,Remission,Dr. Sarah Harding,2025-11-22,2026-06-24
+ONC-PT-0009,Thomas Taylor,50,Colorectal Cancer - Stage IV,Hormone Therapy,Active Treatment,Dr. Ian Malcolm,2025-11-19,2026-06-27
+ONC-PT-0010,Robert Miller,75,Pancreatic Cancer - Stage II,Stem Cell Transplant,Relapse,Dr. Sarah Harding,2025-01-07,2026-06-10
+ONC-PT-0011,Patricia Jackson,81,Ovarian Cancer - Stage III,Surgery - Resection,Relapse,Dr. Ian Malcolm,2025-05-23,2026-06-13
+ONC-PT-0012,Joseph Johnson,36,Lung Cancer - Stage III,Surgery - Resection,Remission,Dr. Sarah Harding,2026-01-23,2026-05-17
+ONC-PT-0013,Robert Moore,72,Lymphoma - Hodgkin,Stem Cell Transplant,Discharged,Dr. Sarah Harding,2026-03-16,2026-05-26
+ONC-PT-0014,Jennifer Davis,76,Lymphoma - Hodgkin,Chemotherapy,Discharged,Dr. Alan Grant,2025-09-06,2026-05-12
+ONC-PT-0015,Jennifer Thompson,38,Pancreatic Cancer - Stage II,Hormone Therapy,Observation,Dr. Ellie Sattler,2025-12-02,2026-05-31
+ONC-PT-0016,Michael Garcia,79,Ovarian Cancer - Stage III,Targeted Therapy,Discharged,Dr. Alan Grant,2025-10-03,2026-05-21
+ONC-PT-0017,John Robinson,38,Ovarian Cancer - Stage III,Chemotherapy,Relapse,Dr. Ellie Sattler,2025-07-20,2026-05-18
+ONC-PT-0018,Karen Taylor,64,Lung Cancer - Stage III,Immunotherapy,Discharged,Dr. Sarah Harding,2025-11-21,2026-06-10
+ONC-PT-0019,John Davis,57,Pancreatic Cancer - Stage II,Chemotherapy,Active Treatment,Dr. Ellie Sattler,2025-10-09,2026-06-23
+ONC-PT-0020,Jessica Johnson,36,Leukemia - AML,Targeted Therapy,Relapse,Dr. Ian Malcolm,2025-11-27,2026-05-18
+ONC-PT-0021,Mary Taylor,39,Prostate Cancer - Stage I,Targeted Therapy,Discharged,Dr. Ellie Sattler,2025-04-07,2026-05-31
+ONC-PT-0022,David Jones,77,Colorectal Cancer - Stage IV,Targeted Therapy,Remission,Dr. Ellie Sattler,2025-10-07,2026-05-24
+ONC-PT-0023,James Jackson,82,Thyroid Cancer - Stage I,Palliative Care,Remission,Dr. Sarah Harding,2025-05-31,2026-05-10
+ONC-PT-0024,Karen Anderson,53,Pancreatic Cancer - Stage II,Hormone Therapy,Relapse,Dr. Ellie Sattler,2025-05-15,2026-05-27
+ONC-PT-0025,William Jones,84,Thyroid Cancer - Stage I,Radiation Therapy,Observation,Dr. Ian Malcolm,2025-12-23,2026-06-20
+ONC-PT-0026,Barbara Martinez,39,Breast Cancer - Stage II,Immunotherapy,Observation,Dr. Ian Malcolm,2026-02-16,2026-05-21
+ONC-PT-0027,Joseph Taylor,35,Leukemia - AML,Immunotherapy,Relapse,Dr. Ian Malcolm,2025-01-16,2026-06-23
+ONC-PT-0028,Jennifer Jones,83,Leukemia - AML,Immunotherapy,Discharged,Dr. Ellie Sattler,2025-05-29,2026-05-10
+ONC-PT-0029,Barbara Garcia,45,Melanoma,Stem Cell Transplant,Relapse,Dr. Ian Malcolm,2025-02-06,2026-05-23
+ONC-PT-0030,Jessica Davis,42,Leukemia - AML,Immunotherapy,Discharged,Dr. Alan Grant,2025-12-24,2026-06-06
+ONC-PT-0031,Karen Smith,81,Lymphoma - Hodgkin,Immunotherapy,Relapse,Dr. Ellie Sattler,2026-02-14,2026-06-16
+ONC-PT-0032,Robert Harris,36,Leukemia - AML,Hormone Therapy,Relapse,Dr. Ellie Sattler,2025-05-14,2026-05-18
+ONC-PT-0033,Robert Martin,51,Ovarian Cancer - Stage III,Chemotherapy,Active Treatment,Dr. Alan Grant,2025-10-12,2026-05-01
+ONC-PT-0034,Elizabeth Williams,62,Lung Cancer - Stage III,Immunotherapy,Relapse,Dr. Sarah Harding,2025-10-11,2026-05-14
+ONC-PT-0035,Patricia Brown,79,Prostate Cancer - Stage I,Chemotherapy,Remission,Dr. Alan Grant,2026-04-05,2026-05-03
+ONC-PT-0036,Elizabeth Robinson,71,Lymphoma - Hodgkin,Palliative Care,Relapse,Dr. Ian Malcolm,2025-07-31,2026-05-05
+ONC-PT-0037,Karen Taylor,83,Breast Cancer - Stage II,Chemotherapy,Discharged,Dr. Sarah Harding,2026-01-21,2026-06-21
+ONC-PT-0038,Barbara White,40,Leukemia - AML,Palliative Care,Relapse,Dr. Alan Grant,2025-03-22,2026-05-23
+ONC-PT-0039,Barbara Anderson,72,Leukemia - AML,Surgery - Resection,Discharged,Dr. Ian Malcolm,2026-02-21,2026-06-09
+ONC-PT-0040,Mary Thompson,35,Pancreatic Cancer - Stage II,Immunotherapy,Remission,Dr. Sarah Harding,2025-04-06,2026-06-02
+ONC-PT-0041,Elizabeth Harris,69,Thyroid Cancer - Stage I,Hormone Therapy,Discharged,Dr. Ian Malcolm,2025-07-21,2026-06-21
+ONC-PT-0042,Elizabeth Davis,83,Lymphoma - Hodgkin,Hormone Therapy,Remission,Dr. Ellie Sattler,2025-04-03,2026-06-23
+ONC-PT-0043,Joseph Jackson,75,Lymphoma - Hodgkin,Hormone Therapy,Discharged,Dr. Ellie Sattler,2025-04-26,2026-06-11
+ONC-PT-0044,Charles Thomas,71,Leukemia - AML,Hormone Therapy,Active Treatment,Dr. Ian Malcolm,2025-06-26,2026-06-08
+ONC-PT-0045,John Smith,59,Leukemia - AML,Hormone Therapy,Relapse,Dr. Sarah Harding,2025-12-21,2026-05-17
+ONC-PT-0046,William Taylor,46,Leukemia - AML,Radiation Therapy,Observation,Dr. Ian Malcolm,2025-03-26,2026-05-19
+ONC-PT-0047,Jennifer Johnson,83,Lymphoma - Hodgkin,Immunotherapy,Active Treatment,Dr. Ian Malcolm,2026-04-14,2026-05-21
+ONC-PT-0048,Jennifer Brown,76,Breast Cancer - Stage II,Hormone Therapy,Discharged,Dr. Ellie Sattler,2025-09-11,2026-05-25
+ONC-PT-0049,Elizabeth Garcia,58,Prostate Cancer - Stage I,Hormone Therapy,Active Treatment,Dr. Sarah Harding,2025-07-05,2026-06-27
+ONC-PT-0050,Charles White,82,Thyroid Cancer - Stage I,Targeted Therapy,Discharged,Dr. Ellie Sattler,2025-12-30,2026-06-23
+ONC-PT-0051,Susan Garcia,41,Thyroid Cancer - Stage I,Surgery - Resection,Active Treatment,Dr. Ian Malcolm,2025-03-14,2026-05-08
+ONC-PT-0052,Elizabeth Wilson,40,Prostate Cancer - Stage I,Radiation Therapy,Observation,Dr. Ellie Sattler,2025-04-20,2026-05-09
+ONC-PT-0053,Barbara Thompson,76,Thyroid Cancer - Stage I,Targeted Therapy,Discharged,Dr. Ellie Sattler,2026-01-06,2026-05-30
+ONC-PT-0054,Sarah Williams,57,Thyroid Cancer - Stage I,Palliative Care,Relapse,Dr. Alan Grant,2025-11-30,2026-05-10
+ONC-PT-0055,Michael Robinson,38,Colorectal Cancer - Stage IV,Targeted Therapy,Observation,Dr. Ian Malcolm,2026-03-27,2026-06-26
+ONC-PT-0056,Joseph Martin,62,Prostate Cancer - Stage I,Immunotherapy,Observation,Dr. Ian Malcolm,2026-01-07,2026-05-09
+ONC-PT-0057,Thomas Thompson,41,Thyroid Cancer - Stage I,Hormone Therapy,Remission,Dr. Sarah Harding,2025-04-12,2026-05-16
+ONC-PT-0058,Susan Brown,49,Breast Cancer - Stage II,Immunotherapy,Observation,Dr. Alan Grant,2025-09-01,2026-06-09
+ONC-PT-0059,Susan Brown,73,Melanoma,Radiation Therapy,Relapse,Dr. Sarah Harding,2026-04-24,2026-06-29
+ONC-PT-0060,Karen Jones,58,Lymphoma - Hodgkin,Targeted Therapy,Relapse,Dr. Ellie Sattler,2025-04-12,2026-06-18
+ONC-PT-0061,Michael Jackson,78,Lymphoma - Hodgkin,Radiation Therapy,Discharged,Dr. Ian Malcolm,2026-02-02,2026-05-29
+ONC-PT-0062,Thomas Taylor,61,Leukemia - AML,Targeted Therapy,Discharged,Dr. Alan Grant,2025-12-27,2026-05-04
+ONC-PT-0063,Thomas Davis,38,Leukemia - AML,Hormone Therapy,Observation,Dr. Alan Grant,2025-02-19,2026-05-14
+ONC-PT-0064,Linda Johnson,63,Lung Cancer - Stage III,Stem Cell Transplant,Active Treatment,Dr. Sarah Harding,2025-04-01,2026-05-14
+ONC-PT-0065,Joseph Harris,53,Breast Cancer - Stage II,Immunotherapy,Remission,Dr. Ellie Sattler,2025-11-05,2026-05-21
+ONC-PT-0066,John Robinson,40,Thyroid Cancer - Stage I,Targeted Therapy,Discharged,Dr. Ellie Sattler,2025-02-01,2026-06-29
+ONC-PT-0067,Susan Brown,72,Colorectal Cancer - Stage IV,Palliative Care,Remission,Dr. Ian Malcolm,2025-10-09,2026-05-09
+ONC-PT-0068,William Anderson,58,Melanoma,Hormone Therapy,Relapse,Dr. Ellie Sattler,2025-10-25,2026-06-14
+ONC-PT-0069,James Martin,42,Lymphoma - Hodgkin,Radiation Therapy,Relapse,Dr. Ellie Sattler,2026-01-25,2026-05-26
+ONC-PT-0070,Karen Brown,65,Thyroid Cancer - Stage I,Surgery - Resection,Observation,Dr. Alan Grant,2026-03-30,2026-05-30
+ONC-PT-0071,Karen Martin,59,Colorectal Cancer - Stage IV,Hormone Therapy,Active Treatment,Dr. Ellie Sattler,2026-03-27,2026-06-29
+ONC-PT-0072,Patricia Smith,43,Lung Cancer - Stage III,Chemotherapy,Active Treatment,Dr. Ellie Sattler,2025-08-24,2026-06-24
+ONC-PT-0073,James Martinez,40,Ovarian Cancer - Stage III,Surgery - Resection,Remission,Dr. Sarah Harding,2025-02-06,2026-06-10
+ONC-PT-0074,Robert Miller,58,Melanoma,Palliative Care,Relapse,Dr. Ellie Sattler,2025-02-27,2026-05-30
+ONC-PT-0075,James Johnson,81,Prostate Cancer - Stage I,Immunotherapy,Discharged,Dr. Ian Malcolm,2026-01-25,2026-05-07
+ONC-PT-0076,Mary Martin,60,Colorectal Cancer - Stage IV,Stem Cell Transplant,Relapse,Dr. Ellie Sattler,2025-02-28,2026-06-18
+ONC-PT-0077,Linda Jones,42,Lung Cancer - Stage III,Hormone Therapy,Observation,Dr. Ian Malcolm,2025-01-24,2026-05-14
+ONC-PT-0078,Elizabeth Johnson,51,Thyroid Cancer - Stage I,Targeted Therapy,Discharged,Dr. Ellie Sattler,2025-07-22,2026-05-31
+ONC-PT-0079,Mary Wilson,69,Lung Cancer - Stage III,Chemotherapy,Discharged,Dr. Ellie Sattler,2025-05-04,2026-05-18
+ONC-PT-0080,Linda Jackson,44,Prostate Cancer - Stage I,Stem Cell Transplant,Remission,Dr. Alan Grant,2025-11-18,2026-06-30
+ONC-PT-0081,Charles Martin,50,Melanoma,Hormone Therapy,Active Treatment,Dr. Ellie Sattler,2025-12-02,2026-06-11
+ONC-PT-0082,Linda Smith,56,Breast Cancer - Stage II,Radiation Therapy,Active Treatment,Dr. Ian Malcolm,2025-12-29,2026-05-05
+ONC-PT-0083,Sarah Garcia,71,Pancreatic Cancer - Stage II,Radiation Therapy,Remission,Dr. Ian Malcolm,2025-03-25,2026-06-26
+ONC-PT-0084,Thomas Jackson,71,Colorectal Cancer - Stage IV,Chemotherapy,Relapse,Dr. Ellie Sattler,2025-02-10,2026-05-15
+ONC-PT-0085,Robert Martin,80,Breast Cancer - Stage II,Hormone Therapy,Discharged,Dr. Alan Grant,2026-04-28,2026-06-05
+ONC-PT-0086,Michael Smith,57,Breast Cancer - Stage II,Hormone Therapy,Relapse,Dr. Alan Grant,2026-01-06,2026-06-06
+ONC-PT-0087,Robert Taylor,60,Lymphoma - Hodgkin,Surgery - Resection,Relapse,Dr. Sarah Harding,2026-03-21,2026-05-28
+ONC-PT-0088,Sarah Martinez,45,Breast Cancer - Stage II,Hormone Therapy,Relapse,Dr. Ellie Sattler,2025-05-31,2026-06-01
+ONC-PT-0089,Mary Miller,45,Melanoma,Hormone Therapy,Observation,Dr. Ellie Sattler,2025-12-07,2026-06-26
+ONC-PT-0090,Thomas Jones,54,Pancreatic Cancer - Stage II,Immunotherapy,Relapse,Dr. Ellie Sattler,2025-02-13,2026-05-18
+ONC-PT-0091,Barbara Thompson,44,Ovarian Cancer - Stage III,Stem Cell Transplant,Discharged,Dr. Alan Grant,2025-12-14,2026-05-17
+ONC-PT-0092,Karen Davis,51,Lung Cancer - Stage III,Palliative Care,Observation,Dr. Ellie Sattler,2025-08-14,2026-05-07
+ONC-PT-0093,Robert Brown,71,Prostate Cancer - Stage I,Targeted Therapy,Remission,Dr. Alan Grant,2026-04-20,2026-06-21
+ONC-PT-0094,Barbara Wilson,49,Thyroid Cancer - Stage I,Radiation Therapy,Relapse,Dr. Ellie Sattler,2025-10-08,2026-05-05
+ONC-PT-0095,John Wilson,72,Breast Cancer - Stage II,Surgery - Resection,Observation,Dr. Ellie Sattler,2025-11-09,2026-05-12
+ONC-PT-0096,William Robinson,37,Melanoma,Chemotherapy,Relapse,Dr. Alan Grant,2025-07-23,2026-05-01
+ONC-PT-0097,Sarah Harris,74,Melanoma,Palliative Care,Discharged,Dr. Ian Malcolm,2026-03-27,2026-06-18
+ONC-PT-0098,Elizabeth Thompson,59,Breast Cancer - Stage II,Stem Cell Transplant,Observation,Dr. Alan Grant,2025-12-12,2026-06-03
+ONC-PT-0099,Joseph Miller,73,Ovarian Cancer - Stage III,Stem Cell Transplant,Relapse,Dr. Alan Grant,2025-04-30,2026-05-13
+ONC-PT-0100,Elizabeth Jackson,55,Pancreatic Cancer - Stage II,Radiation Therapy,Active Treatment,Dr. Sarah Harding,2025-04-12,2026-06-18

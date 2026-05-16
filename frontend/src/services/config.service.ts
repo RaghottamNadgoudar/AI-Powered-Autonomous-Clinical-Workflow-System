@@ -110,6 +110,16 @@ export const configService = {
     return data.result?.departments ?? [];
   },
 
+  /** Create a single department by name (Board only, works post-setup) */
+  async createDepartment(display_name: string, token: string): Promise<{ status: string; message: string }> {
+    const { data } = await apiClient.post(
+      "/config/departments",
+      { display_name },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return data;
+  },
+
   /** Delete a department during setup (before finalize) */
   async deleteDepartment(slug: string, token: string): Promise<{ status: string; message: string }> {
     const { data } = await apiClient.delete(`/config/departments/${slug}`, {

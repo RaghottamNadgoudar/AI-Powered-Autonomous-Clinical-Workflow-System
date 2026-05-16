@@ -159,6 +159,81 @@ async def config_chat(
     return result
 
 
+class CreateDepartmentRequest(BaseModel):
+    display_name: str
+    slug: str | None = None  # auto-derived if not provided
+
+
+@router.post("/config/departments")
+async def create_department(
+    body: CreateDepartmentRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Create a new department directly (Board only).
+    Works in any phase — bypasses NLP to use exact display_name provided.
+    """
+    import re
+    payload = _get_board_user(credentials)
+    display_name = body.display_name.strip()
+    if not display_name:
+        raise HTTPException(status_code=400, detail="display_name cannot be empty.")
+
+    # Derive slug from display_name directly — no LLM involved
+    slug = body.slug or re.sub(r"[^a-z0-9_]", "", display_name.lower().replace(" ", "_"))[:30]
+    if not slug:
+        raise HTTPException(status_code=400, detail="Could not derive a valid slug.")
+
+    try:
+        from app.services.supabase_client import get_supabase
+        sb = get_supabase()
+
+        # Idempotent — skip if already exists
+        existing = sb.table("departments").select("slug").eq("slug", slug).execute()
+        if existing.data:
+            return {
+                "status": "ok",
+                "message": f"Department '{display_name}' already exists.",
+                "result": {"slug": slug, "display_name": display_name},
+            }
+
+        sb.table("departments").insert({
+            "slug": slug,
+            "display_name": display_name,
+            "description": f"{display_name} department",
+            "agent_type": "dynamic",
+            "created_by": str(payload.sub),
+            "is_active": True,
+        }).execute()
+
+        # Spawn the dynamic agent in-process
+        try:
+            from app.agents.dynamic_dept_agent import DynamicDeptAgent
+            from app.core.orchestrator.dispatcher import register_agent
+            agent = DynamicDeptAgent(dept_slug=slug, dept_display_name=display_name, tables=[])
+            register_agent(slug, agent)
+        except Exception as spawn_err:
+            logger.warning("Could not spawn dynamic dept agent for %s: %s", slug, spawn_err)
+
+        # Bust QueryAgent caches so the new dept is visible immediately
+        try:
+            from app.agents.query_agent import bust_query_agent_cache
+            bust_query_agent_cache()
+        except Exception:
+            pass
+
+        return {
+            "status": "success",
+            "message": f"Department '{display_name}' created successfully.",
+            "result": {"slug": slug, "display_name": display_name, "agent_type": "dynamic"},
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("create_department error: %s", e)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.post("/config/upload-csv")
 async def upload_csv(
     department_slug: str = Form(...),

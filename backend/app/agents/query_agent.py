@@ -210,7 +210,18 @@ def _get_all_department_slugs() -> list[str]:
 
 # ── Persistent table cache ────────────────────────────────────────────────────
 _TABLE_CACHE: dict = {"rows": [], "expires": 0.0, "client_id": None}
-_TABLE_CACHE_TTL = 120.0
+_TABLE_CACHE_TTL = 60.0
+
+
+def bust_query_agent_cache() -> None:
+    """Immediately invalidate both the table and department caches.
+
+    Call this after any CSV upload or department creation so the QueryAgent
+    picks up new tables on the very next query instead of waiting for TTL.
+    """
+    _TABLE_CACHE["expires"] = 0.0
+    _DEPT_CACHE["expires"]  = 0.0
+    logger.info("[QueryAgent] Cache busted — will re-fetch on next query")
 
 def _get_all_tables_cached() -> list[dict]:
     """Return department_tables from Supabase with persistent last-known-good cache."""

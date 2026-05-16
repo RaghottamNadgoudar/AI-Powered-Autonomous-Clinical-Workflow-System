@@ -161,9 +161,7 @@ class ConfigAgent(BaseAgent):
     # ── Phase 1: Department Setup ─────────────────────────────────────────────
 
     def _handle_dept_setup(self, message: str, user_id: str) -> dict:
-        phase = self._get_current_phase()
-        if phase not in ("dept_setup", "data_import"):
-            return self._error(f"Cannot add departments in phase '{phase}'.")
+        # Allow department creation in any phase — Board can always add depts
         if not message:
             return self._ask_for_departments()
 
