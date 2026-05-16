@@ -198,10 +198,6 @@ class Settings(BaseSettings):
     mcp_edge_function_url: str = ""
     mcp_secret: str = ""
 
-    # Email Service (Gmail SMTP)
-    gmail_address: str = ""           # e.g. hospital.system@gmail.com
-    gmail_app_password: str = ""      # Gmail App Password (not regular password)
-    frontend_url: str = "http://localhost:3000"
 
     # JWT Authentication
     jwt_secret_key: str = "change-this-in-production"
