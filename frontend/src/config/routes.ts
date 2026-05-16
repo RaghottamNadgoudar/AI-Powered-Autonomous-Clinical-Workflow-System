@@ -21,6 +21,7 @@ export interface NavItem {
   href: string;
   icon: React.ElementType;
   roles?: HospitalRole[];
+  departments?: string[];  // If set, lower roles only see this item when their dept matches
   badge?: string;
 }
 
@@ -35,6 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/icu",
     icon: HeartPulse,
     roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.RECEPTIONIST],
+    departments: ["icu"],
   },
   {
     label: "Patients",
@@ -47,6 +49,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/er",
     icon: Stethoscope,
     roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.RECEPTIONIST],
+    departments: ["er"],
   },
   {
     label: "Pharmacy",
