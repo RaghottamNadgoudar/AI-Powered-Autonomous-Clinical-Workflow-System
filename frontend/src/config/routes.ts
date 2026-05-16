@@ -2,9 +2,6 @@ import {
   LayoutDashboard,
   Users,
   Bed,
-  Syringe,
-  FlaskConical,
-  Scan,
   Stethoscope,
   HeartPulse,
   ShieldCheck,
@@ -52,28 +49,10 @@ export const NAV_ITEMS: NavItem[] = [
     roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.RECEPTIONIST],
   },
   {
-    label: "Surgery",
-    href: "/surgery",
-    icon: Syringe,
-    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR],
-  },
-  {
     label: "Pharmacy",
     href: "/pharmacy",
     icon: Pill,
     roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.ADMIN, HospitalRole.RECEPTIONIST],
-  },
-  {
-    label: "Laboratory",
-    href: "/lab",
-    icon: FlaskConical,
-    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR, HospitalRole.NURSE, HospitalRole.RECEPTIONIST],
-  },
-  {
-    label: "Radiology",
-    href: "/radiology",
-    icon: Scan,
-    roles: [HospitalRole.CMO, HospitalRole.DEPT_HEAD, HospitalRole.DOCTOR],
   },
   {
     label: "Resources",
