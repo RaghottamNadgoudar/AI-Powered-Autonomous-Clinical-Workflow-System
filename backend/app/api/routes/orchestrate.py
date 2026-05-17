@@ -216,7 +216,8 @@ def _wrap(result: dict, user: TokenPayload, request: OrchestrateRequest) -> dict
     top_path = agent_path or result.get("path", "unknown")
     
     # ── Format response as beautiful markdown ─────────────────────────────────
-    # Apply markdown formatting to the main message/response content
+    # Apply markdown formatting to non-structured responses only
+    # Structured database results (Found N result(s): format) are already well-formatted
     formatter = get_markdown_formatter()
     
     # Determine which field contains the main response
@@ -236,24 +237,26 @@ def _wrap(result: dict, user: TokenPayload, request: OrchestrateRequest) -> dict
     # Format the response if we found content
     if response_content and response_key:
         try:
-            # Preserve structured format for database results
-            preserve_structure = (
+            # Skip formatting for structured database results - they're already perfect
+            is_structured_db_result = (
                 response_content.startswith("Found ") and "[1]" in response_content
             )
             
-            formatted_content = formatter.format_as_markdown(
-                content=response_content,
-                query=request.query,
-                preserve_structure=preserve_structure
-            )
-            
-            # Update the appropriate field with formatted content
-            if response_key == "message":
-                result["message"] = formatted_content
-            elif response_key == "response":
-                result["response"] = formatted_content
-            elif response_key == "agent_result_message":
-                result["agent_result"]["message"] = formatted_content
+            # Only format non-structured responses
+            if not is_structured_db_result:
+                formatted_content = formatter.format_as_markdown(
+                    content=response_content,
+                    query=request.query,
+                    preserve_structure=False
+                )
+                
+                # Update the appropriate field with formatted content
+                if response_key == "message":
+                    result["message"] = formatted_content
+                elif response_key == "response":
+                    result["response"] = formatted_content
+                elif response_key == "agent_result_message":
+                    result["agent_result"]["message"] = formatted_content
                 
         except Exception as e:
             logger.warning(f"[Orchestrate] Markdown formatting failed: {e}")

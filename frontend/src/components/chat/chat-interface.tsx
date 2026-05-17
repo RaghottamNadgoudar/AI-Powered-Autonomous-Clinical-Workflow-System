@@ -154,9 +154,90 @@ function MarkdownRenderer({ content }: { content: string }) {
   );
 }
 
-// ── Message Renderer ──────────────────────────────────────────────────────────
-// Backend now always emits clean markdown — pipe everything through MarkdownRenderer.
+// ── Smart Message Renderer ────────────────────────────────────────────────────
+// Detects content type and renders appropriately:
+// - Legacy structured format (Found N result(s): [1] key: value) → custom card renderer
+// - Markdown content → full markdown rendering
+// - Plain text → markdown rendering with auto-formatting
 function StructuredMessageRenderer({ content }: { content: string }) {
+  // Check for legacy structured format: "Found N result(s):\n\n[1]\n  key: value..."
+  const legacyStructuredMatch = content.match(/^(Found \d+ result\(s\):)([\s\S]*)$/);
+
+  if (legacyStructuredMatch) {
+    const header = legacyStructuredMatch[1];
+    const body   = legacyStructuredMatch[2].trim();
+
+    // Split body into record blocks delimited by "[N]" markers
+    const blocks = body.split(/\n(?=\[\d+\])/).map(b => b.trim()).filter(Boolean);
+
+    // Check for a trailing "... and N more" line
+    const trailingMore = body.match(/\.{3} and \d+ more result\(s\)\..*/);
+
+    return (
+      <div className="space-y-2">
+        {/* Header */}
+        <p className="font-semibold text-primary text-[13px]">{header}</p>
+
+        {/* Record cards */}
+        {blocks.map((block, bi) => {
+          // Separate the "[N]" label from its key:value lines
+          const lines = block.split("\n");
+          const label = lines[0]; // e.g. "[1]"
+          const kvLines = lines.slice(1).filter(l => l.trim());
+
+          // Extra info / "... and N more" lines don't have ":" separators — keep as prose
+          if (!kvLines.length) {
+            return (
+              <p key={bi} className="text-muted-foreground text-[12px] italic">
+                {label}
+              </p>
+            );
+          }
+
+          const pairs: { k: string; v: string }[] = kvLines.map(line => {
+            const colonIdx = line.indexOf(":");
+            if (colonIdx === -1) return { k: "", v: line.trim() };
+            return {
+              k: line.slice(0, colonIdx).replace(/^\s+/, "").replace(/_/g, " "),
+              v: line.slice(colonIdx + 1).trim(),
+            };
+          });
+
+          return (
+            <div key={bi}
+                 className="rounded-lg border border-border/60 bg-background/60 overflow-hidden">
+              {/* Record number header */}
+              <div className="px-3 py-1 bg-primary/10 border-b border-border/40">
+                <span className="text-[10px] font-bold text-primary/70 uppercase tracking-wider">
+                  Record {label.replace(/[\[\]]/g, "")}
+                </span>
+              </div>
+              {/* Key/value grid */}
+              <div className="divide-y divide-border/30">
+                {pairs.map(({ k, v }, pi) => (
+                  <div key={pi} className="grid grid-cols-[auto_1fr] gap-x-3 px-3 py-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground capitalize min-w-[80px]">
+                      {k || "—"}
+                    </span>
+                    <span className="text-[12px] text-foreground font-medium break-all">
+                      {v}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Trailing "... and N more" notice */}
+        {trailingMore && !blocks.some(b => b.includes("more result")) && (
+          <p className="text-muted-foreground text-[11px] italic">{trailingMore[0]}</p>
+        )}
+      </div>
+    );
+  }
+
+  // ── Default: Full markdown rendering ──────────────────────────────────────
   return (
     <div className="markdown-content">
       <MarkdownRenderer content={content} />
@@ -301,14 +382,28 @@ export function ChatInterface() {
           res.help || "Contact your department head if you need access."
         }`;
       } else {
+        // Extract content with better fallback handling
+        const resAny = res as any; // Type assertion for dynamic response structure
         content =
-          res.message ||
-          res.response ||
-          (res.agent_result?.message
-            ? String(res.agent_result.message)
+          resAny.message ||
+          resAny.response ||
+          (resAny.agent_result?.message
+            ? String(resAny.agent_result.message)
             : null) ||
-          res.plan?.plan_summary ||
-          JSON.stringify(res.agent_result || res, null, 2);
+          (resAny.agent_result?.result?.message
+            ? String(resAny.agent_result.result.message)
+            : null) ||
+          resAny.plan?.plan_summary ||
+          JSON.stringify(resAny.agent_result || resAny, null, 2);
+        
+        // Debug logging
+        console.log("[Chat] Response structure:", {
+          hasMessage: !!resAny.message,
+          hasResponse: !!resAny.response,
+          hasAgentResultMessage: !!resAny.agent_result?.message,
+          hasAgentResultResultMessage: !!resAny.agent_result?.result?.message,
+          contentPreview: content.substring(0, 100),
+        });
       }
 
       addAssistantMessage(

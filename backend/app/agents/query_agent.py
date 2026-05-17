@@ -568,14 +568,27 @@ class QueryAgent(BaseAgent):
                     logger.info("[QueryAgent] Tier 0 agentic loop succeeded (%d rows)", row_count)
                     return self._success(
                         {
-                            "query":      nl_result.get("raw_tool_result", ""),
+                            "query":      nl_result.get("sql", ""),
                             "row_count":  row_count,
-                            "results":    results,
-                            "path":       "mcp_agentic",
-                            "model_used": nl_result.get("model_used", "gemini-flash"),
+            "results":    results,
+            "path":       "mcp_agentic",
+            "model_used": nl_result.get("model_used", "gemini-flash"),
                         },
                         explanation,
                     )
+                # If explanation is missing/short but we have rows, format them properly
+                if results:
+                    message = self._format_response_from_rows(nl_query, results, row_count)
+                    return self._success(
+                        {
+                            "query":      nl_result.get("sql", ""),
+                            "row_count":  row_count,
+            "results":    results,
+            "path":       "mcp_agentic",
+            "model_used": nl_result.get("model_used", "gemini-flash"),
+        },
+        message,
+    )
         except Exception as _e:
             logger.warning("[QueryAgent] Tier 0 agentic loop error: %s", _e)
 
@@ -1260,11 +1273,15 @@ class QueryAgent(BaseAgent):
         return [m.lower() for m in matches if m.lower() not in sql_keywords]
 
     def _execute_query(self, sql: str) -> tuple[list[dict], int]:
-        """Execute SQL via RPC only — no regex fallback."""
+        """Execute SQL via execute_select_query RPC."""
         from app.services.supabase_client import get_supabase
         sb = get_supabase()
         result = sb.rpc("execute_select_query", {"sql_query": sql}).execute()
         data = result.data or []
+        # Unwrap the nested key returned by the RPC:
+        # [{"execute_select_query": [...actual rows...]}] → [...actual rows...]
+        if data and isinstance(data[0], dict) and "execute_select_query" in data[0]:
+            data = data[0]["execute_select_query"] or []
         return data, len(data)
 
     # ── Result Validation ─────────────────────────────────────────────────────
