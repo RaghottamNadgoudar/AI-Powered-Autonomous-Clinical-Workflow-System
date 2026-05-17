@@ -538,8 +538,49 @@ class QueryAgent(BaseAgent):
         schema         = self._introspect_table_schema(table_names)
         schema_context = self._build_schema_context(accessible_tables, schema)
 
-        # ── Tier 1: MCP path — LLM generates SQL, MCP executes it ────────────
-        logger.info("[QueryAgent] Tier 1 — MCP path for: %s", nl_query[:60])
+        # ── Tier 0: MCP Agentic Loop — LLM uses tools to query & answer ──────
+        # The LLM (Gemini Flash) receives the query + schema, decides what SQL
+        # to run, calls execute_sql via MCP, sees the results, and generates a
+        # formatted markdown answer — all in one loop. No manual SQL generation.
+        from app.services.supabase_mcp_client import get_mcp_client
+        client = get_mcp_client()
+
+        try:
+            import asyncio as _asyncio
+            _loop = _asyncio.new_event_loop()
+            try:
+                nl_result = _loop.run_until_complete(
+                    client.natural_language_query(
+                        nl_query, table_names, schema_context, user_role
+                    )
+                )
+            finally:
+                _loop.close()
+
+            if nl_result is not None:
+                explanation = (nl_result.get("explanation") or "").strip()
+                results = nl_result.get("results", [])
+                row_count = nl_result.get("row_count", len(results))
+
+                # If the LLM produced a natural language answer, use it directly.
+                # Otherwise fall through to format raw rows.
+                if explanation and len(explanation) > 20:
+                    logger.info("[QueryAgent] Tier 0 agentic loop succeeded (%d rows)", row_count)
+                    return self._success(
+                        {
+                            "query":      nl_result.get("raw_tool_result", ""),
+                            "row_count":  row_count,
+                            "results":    results,
+                            "path":       "mcp_agentic",
+                            "model_used": nl_result.get("model_used", "gemini-flash"),
+                        },
+                        explanation,
+                    )
+        except Exception as _e:
+            logger.warning("[QueryAgent] Tier 0 agentic loop error: %s", _e)
+
+        # ── Tier 1: LLM generates SQL → MCP executes it ───────────────────────
+        logger.info("[QueryAgent] Tier 1 — MCP SQL path for: %s", nl_query[:60])
         mcp_result, tier1_sql, tier1_explanation = self._try_mcp_query(
             nl_query, table_names, schema_context, user_role, schema=schema
         )
@@ -969,6 +1010,11 @@ class QueryAgent(BaseAgent):
         try:
             result = sb.rpc("execute_select_query", {"sql_query": col_sql}).execute()
             rows = result.data or []
+            # The execute_select_query RPC may wrap results in a nested key:
+            # [{"execute_select_query": [...actual rows...]}]
+            # Unwrap it so we get the flat row list.
+            if rows and isinstance(rows[0], dict) and "execute_select_query" in rows[0]:
+                rows = rows[0]["execute_select_query"] or []
         except Exception:
             rows = []
             for table in table_names:
@@ -1013,7 +1059,11 @@ class QueryAgent(BaseAgent):
                         f"WHERE {col_info['name']} IS NOT NULL LIMIT 25"
                     )
                     res = sb.rpc("execute_select_query", {"sql_query": dist_sql}).execute()
-                    vals = [r[col_info["name"]] for r in (res.data or []) if r.get(col_info["name"])]
+                    raw_rows = res.data or []
+                    # Unwrap nested key if present
+                    if raw_rows and isinstance(raw_rows[0], dict) and "execute_select_query" in raw_rows[0]:
+                        raw_rows = raw_rows[0]["execute_select_query"] or []
+                    vals = [r[col_info["name"]] for r in raw_rows if r.get(col_info["name"])]
                     if len(vals) <= 20:
                         col_info["samples"] = vals
                 except Exception:
@@ -1229,23 +1279,23 @@ class QueryAgent(BaseAgent):
         return True, "ok"
 
 
-    # ── Response Formatting (Tasks 6, 7) ──────────────────────────────────────
+    # ── Response Formatting ────────────────────────────────────────────────────
 
     def _format_response_from_rows(
         self, nl_query: str, results: list[dict], row_count: int
     ) -> str:
         """
-        Deterministic formatter — LLM used only for non-critical ≤5-row results.
+        Always use Gemini Flash to produce beautiful markdown responses.
 
-        Step A: COUNT results → plain text, no LLM.
-        Step B: Critical medical queries → structured, no LLM.
-        Step C: >5 rows → structured, no LLM.
-        Step D: Non-critical ≤5 rows → Flash Lite prose with grounding check.
+        Step A: Zero results → friendly message.
+        Step B: COUNT result → inline stat.
+        Step C: All other results → Gemini Flash markdown (table or card layout).
+                Falls back to clean markdown bullets if Gemini is unavailable.
         """
         if row_count == 0:
-            return f"No results found for: {nl_query}"
+            return f"No results found for: _{nl_query}_"
 
-        # Step A — COUNT results
+        # Step A — COUNT results (e.g. SELECT COUNT(*))
         if results and len(results) == 1:
             first = results[0]
             for key in ("count", "cnt", "total"):
@@ -1253,57 +1303,69 @@ class QueryAgent(BaseAgent):
                     n = int(first[key])
                     return f"There are **{n:,}** matching records."
 
-        query_lower = nl_query.lower()
+        # Step C — Gemini Flash for ALL data results
+        return self._format_with_gemini_flash(nl_query, results, row_count)
 
-        # Step B — Critical medical queries (never LLM)
-        critical_terms = (
-            "patient", "medication", "drug", "prescription", "diagnosis", "icd",
-            "procedure", "surgery", "allergy", "blood type", "attending physician",
-            "attending doctor", "lab result", "vital", "discharge", "admission",
-            "rx-", "enc-", "p-",
-        )
-        if any(t in query_lower for t in critical_terms):
-            return _format_structured(nl_query, results, row_count)
-
-        # Step C — More than 5 rows
-        if row_count > 5:
-            return _format_structured(nl_query, results, row_count)
-
-        # Step D — Non-critical, ≤5 rows → Flash Lite
+    def _format_with_gemini_flash(
+        self, nl_query: str, results: list[dict], row_count: int
+    ) -> str:
+        """Use Gemini Flash to generate beautiful markdown from DB rows."""
         try:
             from app.config import settings
             import httpx, openai
 
-            http_client = httpx.Client(timeout=20.0)
+            display_rows = results[:20]  # cap at 20 for prompt size
+            rows_text = json.dumps(display_rows, indent=2, default=str)
+
+            if row_count > 5:
+                format_hint = (
+                    "Format the results as a clean **markdown table** where each row is a record "
+                    "and columns are the fields. Add a one-line header above the table summarising "
+                    f"what was found (e.g. 'Found **{row_count}** records'). "
+                    + (
+                        f"Note: only the first 20 of {row_count} results are shown."
+                        if row_count > 20 else ""
+                    )
+                )
+            else:
+                format_hint = (
+                    "Format the result(s) as clean, readable markdown. For each record use bold "
+                    "field labels and their values (e.g. **Insurance Provider:** Blue Cross). "
+                    "Group related fields. Add a brief 1-sentence summary at the top."
+                )
+
+            prompt = (
+                f'The user asked: "{nl_query}"\n\n'
+                f"Database returned {min(row_count, 20)} of {row_count} row(s):\n{rows_text}\n\n"
+                f"{format_hint}\n\n"
+                "CRITICAL RULES:\n"
+                "- Use ONLY the values from the JSON above. Never invent, infer, or add data.\n"
+                "- Skip fields that are null, empty, or false.\n"
+                "- Output clean markdown only — no JSON, no code fences.\n"
+                "- Use medical/clinical terminology naturally.\n"
+                "- Be concise."
+            )
+
+            http_client = httpx.Client(timeout=25.0)
             client = openai.OpenAI(
                 api_key=settings.low_reasoning_api_key,
                 base_url=settings.openrouter_base_url,
                 http_client=http_client,
             )
-            rows_text = json.dumps(results, indent=2, default=str)
-            prompt = (
-                f'The user asked: "{nl_query}"\n\n'
-                f"Database returned {row_count} row(s):\n{rows_text}\n\n"
-                "Write 1-3 sentences summarising the data. Rules:\n"
-                "- Use ONLY values from the JSON. Do not add, invent, or infer anything.\n"
-                "- If a field is null or empty, do not mention it.\n"
-                "- No JSON syntax, no code blocks, no bullet points.\n"
-                "Answer:"
-            )
             resp = client.chat.completions.create(
                 model=settings.active_low_reasoning_model,
                 messages=[{"role": "user", "content": prompt}],
-                max_tokens=200,
+                max_tokens=1200,
                 temperature=0.0,
             )
-            prose = resp.choices[0].message.content.strip()
-            if prose and _prose_is_grounded(prose, results):
-                return prose
-            logger.warning("[QueryAgent] Prose grounding check failed — using structured")
+            text = resp.choices[0].message.content.strip()
+            if text and _prose_is_grounded(text, results):
+                return text
+            logger.warning("[QueryAgent] Gemini Flash grounding check failed — using markdown fallback")
         except Exception as e:
-            logger.warning("[QueryAgent] Flash Lite formatting failed: %s", e)
+            logger.warning("[QueryAgent] Gemini Flash formatting failed: %s", e)
 
-        return _format_structured(nl_query, results, row_count)
+        return _format_markdown_fallback(nl_query, results, row_count)
 
     def _format_response(
         self,
@@ -1313,30 +1375,38 @@ class QueryAgent(BaseAgent):
         explanation: str = "",
     ) -> str:
         """Backward-compatible wrapper for older tests/callers."""
-        if row_count > 5:
-            shown = _format_structured(nl_query, results[:5], min(row_count, 5))
-            return f"{shown}\n\n... and {row_count - 5} more result(s). Refine your query to see fewer results."
         return self._format_response_from_rows(nl_query, results, row_count)
 
 
 # ── Module-level helpers (no self needed) ─────────────────────────────────────
 
-def _format_structured(nl_query: str, results: list[dict], row_count: int) -> str:
-    """Deterministic structured output from raw DB rows."""
-    lines = [f"Found {row_count} result(s):\n"]
+def _format_markdown_fallback(nl_query: str, results: list[dict], row_count: int) -> str:
+    """
+    Deterministic markdown output used when Gemini Flash is unavailable.
+    Produces clean bullet-point cards — never the legacy [1] format.
+    """
+    lines = [f"**Found {row_count} result(s)** for: _{nl_query}_\n"]
     for i, row in enumerate(results[:10], 1):
-        row_lines = [
-            f"  {k}: {v}"
-            for k, v in row.items()
-            if v is not None and v != "" and v is not False
-        ]
-        lines.append(f"[{i}]\n" + "\n".join(row_lines))
+        if len(results) > 1:
+            lines.append(f"**Record {i}**")
+        for k, v in row.items():
+            if v is not None and v != "" and v is not False:
+                label = k.replace("_", " ").title()
+                lines.append(f"- **{label}:** {v}")
+        lines.append("")
     if row_count > 10:
         lines.append(
-            f"\n... and {row_count - 10} more result(s). "
-            "Refine your query to see fewer results."
+            f"_... and {row_count - 10} more result(s). "
+            "Refine your query to see fewer results._"
         )
     return "\n".join(lines)
+
+
+# Keep _format_structured as a thin alias so existing callers don't break
+def _format_structured(nl_query: str, results: list[dict], row_count: int) -> str:
+    """Deprecated: use _format_markdown_fallback instead."""
+    return _format_markdown_fallback(nl_query, results, row_count)
+
 
 
 def _prose_is_grounded(prose: str, results: list[dict]) -> bool:

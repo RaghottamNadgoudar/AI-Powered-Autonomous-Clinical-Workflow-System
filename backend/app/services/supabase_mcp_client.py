@@ -242,7 +242,12 @@ class SupabaseMCPClient:
         import httpx
         import openai
 
-        if use_high_reasoning:
+        # Groq (llama-3.3-70b-versatile) is preferred — native tool-calling, ~1-3s
+        if settings.use_groq_for_sql and settings.groq_api_key:
+            api_key  = settings.groq_api_key
+            model    = settings.groq_sql_model   # llama-3.3-70b-versatile
+            base_url = settings.groq_base_url
+        elif use_high_reasoning:
             api_key  = settings.active_high_reasoning_api_key
             model    = settings.active_high_reasoning_model
             base_url = settings.active_high_reasoning_base_url
@@ -273,8 +278,12 @@ class SupabaseMCPClient:
             "3. For 'how many' / 'count' / 'total' queries: use COUNT(*) with no LIMIT.\n"
             "4. For listing queries: add LIMIT 50.\n"
             "5. Use ILIKE for all text/status comparisons (case-insensitive).\n"
-            "6. Use exact column and table names from the schema above.\n"
-            "7. After getting results, respond in clear, friendly PROSE — not raw JSON or SQL.\n"
+            "6. Use ONLY the exact column and table names from the schema above — never guess.\n"
+            "7. After getting results, respond in clear, well-formatted **markdown**:\n"
+            "   - Use **bold** for field labels: e.g. **Insurance Provider:** Aetna\n"
+            "   - For multiple records, use a markdown table.\n"
+            "   - Start with a 1-sentence summary of what was found.\n"
+            "   - Never output raw JSON or SQL in your final answer.\n"
             "8. If the query mentions a patient ID (e.g., P-0446), always confirm it in your response.\n\n"
             "STATUS SYNONYMS:\n"
             "  vacant/free/empty → ILIKE '%available%'\n"

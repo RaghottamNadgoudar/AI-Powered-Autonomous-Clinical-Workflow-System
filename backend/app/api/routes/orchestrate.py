@@ -24,6 +24,7 @@ from app.api.routes.auth import get_current_user
 from app.models.user import TokenPayload
 from app.services.audit_logger import audit_logger
 from app.models.audit import AuditLogCreate, EventType
+from app.services.markdown_formatter import get_markdown_formatter
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -213,6 +214,50 @@ def _wrap(result: dict, user: TokenPayload, request: OrchestrateRequest) -> dict
     
     # Top-level path: prefer the agent's data path over the orchestrator's routing path
     top_path = agent_path or result.get("path", "unknown")
+    
+    # ── Format response as beautiful markdown ─────────────────────────────────
+    # Apply markdown formatting to the main message/response content
+    formatter = get_markdown_formatter()
+    
+    # Determine which field contains the main response
+    response_content = None
+    response_key = None
+    
+    if "message" in result and result["message"]:
+        response_content = result["message"]
+        response_key = "message"
+    elif "response" in result and result["response"]:
+        response_content = result["response"]
+        response_key = "response"
+    elif agent_result.get("message"):
+        response_content = str(agent_result["message"])
+        response_key = "agent_result_message"
+    
+    # Format the response if we found content
+    if response_content and response_key:
+        try:
+            # Preserve structured format for database results
+            preserve_structure = (
+                response_content.startswith("Found ") and "[1]" in response_content
+            )
+            
+            formatted_content = formatter.format_as_markdown(
+                content=response_content,
+                query=request.query,
+                preserve_structure=preserve_structure
+            )
+            
+            # Update the appropriate field with formatted content
+            if response_key == "message":
+                result["message"] = formatted_content
+            elif response_key == "response":
+                result["response"] = formatted_content
+            elif response_key == "agent_result_message":
+                result["agent_result"]["message"] = formatted_content
+                
+        except Exception as e:
+            logger.warning(f"[Orchestrate] Markdown formatting failed: {e}")
+            # Continue with original content if formatting fails
 
     return {
         **result,

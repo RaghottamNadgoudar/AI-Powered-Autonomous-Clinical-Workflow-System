@@ -13,6 +13,9 @@ import {
 } from "lucide-react";
 import { WizardFormModal } from "./wizard-form-modal";
 import { PatientSearch } from "@/components/ui/patient-search";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeRaw from "rehype-raw";
 
 interface Message {
   id: string;
@@ -45,136 +48,122 @@ const sizeConfig: Record<ChatSize, string> = {
   fullscreen: "fixed inset-0 w-full h-full rounded-none",
 };
 
-// ── Inline text renderer ──────────────────────────────────────────────────────
-// Handles **bold**, `code`, [label](url), bare URLs, and line breaks.
-function InlineMarkdown({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/\S+)/g);
+// ── Enhanced Markdown Renderer ────────────────────────────────────────────────
+// Uses react-markdown for full markdown support with custom styling
+function MarkdownRenderer({ content }: { content: string }) {
   return (
-    <>
-      {parts.map((part, i) => {
-        if (part.startsWith("**") && part.endsWith("**"))
-          return <strong key={i}>{part.slice(2, -2)}</strong>;
-        if (part.startsWith("`") && part.endsWith("`"))
-          return (
-            <code key={i} className="rounded bg-black/20 px-1 py-0.5 font-mono text-[11px]">
-              {part.slice(1, -1)}
-            </code>
-          );
-        const mdLink = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
-        if (mdLink)
-          return (
-            <a key={i} href={mdLink[2]} target="_blank" rel="noopener noreferrer"
-               className="inline-flex items-center gap-1 px-2.5 py-1 mt-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary text-[12px] font-medium transition-colors cursor-pointer border border-primary/20">
-              {mdLink[1]}
-            </a>
-          );
-        if (part.match(/^https?:\/\/\S+$/))
-          return (
-            <a key={i} href={part} target="_blank" rel="noopener noreferrer"
-               className="text-primary underline underline-offset-2 break-all text-[11px]">
-              {part}
-            </a>
-          );
-        return <span key={i}>{part}</span>;
-      })}
-    </>
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      rehypePlugins={[rehypeRaw]}
+      components={{
+        // Headers
+        h1: ({ node, ...props }) => (
+          <h1 className="text-lg font-bold mt-4 mb-2 text-foreground" {...props} />
+        ),
+        h2: ({ node, ...props }) => (
+          <h2 className="text-base font-bold mt-3 mb-2 text-foreground" {...props} />
+        ),
+        h3: ({ node, ...props }) => (
+          <h3 className="text-sm font-semibold mt-2 mb-1 text-primary" {...props} />
+        ),
+        h4: ({ node, ...props }) => (
+          <h4 className="text-sm font-semibold mt-2 mb-1 text-foreground" {...props} />
+        ),
+        // Paragraphs
+        p: ({ node, ...props }) => (
+          <p className="mb-2 leading-relaxed" {...props} />
+        ),
+        // Lists
+        ul: ({ node, ...props }) => (
+          <ul className="list-disc list-inside mb-2 space-y-1" {...props} />
+        ),
+        ol: ({ node, ...props }) => (
+          <ol className="list-decimal list-inside mb-2 space-y-1" {...props} />
+        ),
+        li: ({ node, ...props }) => (
+          <li className="text-[12px] leading-relaxed" {...props} />
+        ),
+        // Code
+        code: ({ node, inline, ...props }: any) =>
+          inline ? (
+            <code
+              className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-[11px] text-primary"
+              {...props}
+            />
+          ) : (
+            <code
+              className="block rounded-lg bg-black/30 p-3 font-mono text-[11px] overflow-x-auto my-2"
+              {...props}
+            />
+          ),
+        pre: ({ node, ...props }) => (
+          <pre className="rounded-lg bg-black/30 p-3 overflow-x-auto my-2" {...props} />
+        ),
+        // Tables
+        table: ({ node, ...props }) => (
+          <div className="overflow-x-auto my-3">
+            <table className="min-w-full border border-border/60 rounded-lg" {...props} />
+          </div>
+        ),
+        thead: ({ node, ...props }) => (
+          <thead className="bg-primary/10 border-b border-border/60" {...props} />
+        ),
+        tbody: ({ node, ...props }) => (
+          <tbody className="divide-y divide-border/30" {...props} />
+        ),
+        tr: ({ node, ...props }) => (
+          <tr className="hover:bg-accent/50 transition-colors" {...props} />
+        ),
+        th: ({ node, ...props }) => (
+          <th className="px-3 py-2 text-left text-[11px] font-semibold text-primary" {...props} />
+        ),
+        td: ({ node, ...props }) => (
+          <td className="px-3 py-2 text-[12px] text-foreground" {...props} />
+        ),
+        // Links
+        a: ({ node, ...props }) => (
+          <a
+            className="text-primary underline underline-offset-2 hover:text-primary/80 transition-colors"
+            target="_blank"
+            rel="noopener noreferrer"
+            {...props}
+          />
+        ),
+        // Bold and Italic
+        strong: ({ node, ...props }) => (
+          <strong className="font-bold text-foreground" {...props} />
+        ),
+        em: ({ node, ...props }) => (
+          <em className="italic" {...props} />
+        ),
+        // Blockquotes
+        blockquote: ({ node, ...props }) => (
+          <blockquote
+            className="border-l-4 border-primary/40 pl-4 py-2 my-2 italic text-muted-foreground"
+            {...props}
+          />
+        ),
+        // Horizontal Rule
+        hr: ({ node, ...props }) => (
+          <hr className="my-4 border-border/60" {...props} />
+        ),
+      }}
+    >
+      {content}
+    </ReactMarkdown>
   );
 }
 
-// ── Structured DB result renderer ─────────────────────────────────────────────
-// Detects the backend's "Found N result(s):\n\n[1]\n  key: value\n  key: value\n[2]\n..."
-// format and renders each record as a clean key/value card.
-// Falls back to plain inline markdown for everything else.
+// ── Message Renderer ──────────────────────────────────────────────────────────
+// Backend now always emits clean markdown — pipe everything through MarkdownRenderer.
 function StructuredMessageRenderer({ content }: { content: string }) {
-  // Match header line e.g. "Found 3 result(s):" or "No results found for: ..."
-  const headerMatch = content.match(/^(Found \d+ result\(s\):)([\s\S]*)$/);
-
-  if (headerMatch) {
-    const header = headerMatch[1];
-    const body   = headerMatch[2].trim();
-
-    // Split body into record blocks delimited by "[N]" markers
-    const blocks = body.split(/\n(?=\[\d+\])/).map(b => b.trim()).filter(Boolean);
-
-    // Check for a trailing "... and N more" line
-    const trailingMore = body.match(/\.{3} and \d+ more result\(s\)\..*/);
-
-    return (
-      <div className="space-y-2">
-        {/* Header */}
-        <p className="font-semibold text-primary text-[13px]">{header}</p>
-
-        {/* Record cards */}
-        {blocks.map((block, bi) => {
-          // Separate the "[N]" label from its key:value lines
-          const lines = block.split("\n");
-          const label = lines[0]; // e.g. "[1]"
-          const kvLines = lines.slice(1).filter(l => l.trim());
-
-          // Extra info / "... and N more" lines don't have ":" separators — keep as prose
-          if (!kvLines.length) {
-            return (
-              <p key={bi} className="text-muted-foreground text-[12px] italic">
-                <InlineMarkdown text={label} />
-              </p>
-            );
-          }
-
-          const pairs: { k: string; v: string }[] = kvLines.map(line => {
-            const colonIdx = line.indexOf(":");
-            if (colonIdx === -1) return { k: "", v: line.trim() };
-            return {
-              k: line.slice(0, colonIdx).replace(/^\s+/, "").replace(/_/g, " "),
-              v: line.slice(colonIdx + 1).trim(),
-            };
-          });
-
-          return (
-            <div key={bi}
-                 className="rounded-lg border border-border/60 bg-background/60 overflow-hidden">
-              {/* Record number header */}
-              <div className="px-3 py-1 bg-primary/10 border-b border-border/40">
-                <span className="text-[10px] font-bold text-primary/70 uppercase tracking-wider">
-                  Record {label.replace(/[\[\]]/g, "")}
-                </span>
-              </div>
-              {/* Key/value grid */}
-              <div className="divide-y divide-border/30">
-                {pairs.map(({ k, v }, pi) => (
-                  <div key={pi} className="grid grid-cols-[auto_1fr] gap-x-3 px-3 py-1.5">
-                    <span className="text-[11px] font-medium text-muted-foreground capitalize min-w-[80px]">
-                      {k || "—"}
-                    </span>
-                    <span className="text-[12px] text-foreground font-medium break-all">
-                      <InlineMarkdown text={v} />
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-
-        {/* Trailing "... and N more" notice */}
-        {trailingMore && !blocks.some(b => b.includes("more result")) && (
-          <p className="text-muted-foreground text-[11px] italic">{trailingMore[0]}</p>
-        )}
-      </div>
-    );
-  }
-
-  // ── Plain text / "No results" / access-denied / prose ─────────────────────
   return (
-    <div className="whitespace-pre-wrap">
-      {content.split(/\n/).map((line, li, arr) => (
-        <span key={li}>
-          <InlineMarkdown text={line} />
-          {li < arr.length - 1 && <br />}
-        </span>
-      ))}
+    <div className="markdown-content">
+      <MarkdownRenderer content={content} />
     </div>
   );
 }
+
 
 export function ChatInterface() {
   const [open, setOpen]       = useState(false);
