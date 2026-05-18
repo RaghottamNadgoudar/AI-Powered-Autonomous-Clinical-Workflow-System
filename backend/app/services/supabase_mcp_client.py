@@ -25,8 +25,8 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-# Per-request timeout in seconds
-MCP_QUERY_TIMEOUT = 15
+# Per-request timeout in seconds — fail fast so Tier 2 (RPC) can run within budget
+MCP_QUERY_TIMEOUT = 8
 
 
 class SupabaseMCPClient:
@@ -277,7 +277,12 @@ class SupabaseMCPClient:
             "   Correct: execute_sql({\"query\": \"SELECT ...\"})\n"
             "3. For 'how many' / 'count' / 'total' queries: use COUNT(*) with no LIMIT.\n"
             "4. For listing queries: add LIMIT 50.\n"
-            "5. Use ILIKE for all text/status comparisons (case-insensitive).\n"
+            "5. ID LOOKUPS vs FREE-TEXT SEARCH — this is critical:\n"
+            "   • Structured IDs (patient_id, drug_id, policy_id, visit_id, claim_id,\n"
+            "     any column ending in _id or _number): EXACT match = 'value' only.\n"
+            "     NEVER use ILIKE for IDs — ILIKE '%P-1004%' matches P-10040, P-10041, etc.!\n"
+            "   • Free-text fields (name, description, notes, diagnosis, status, drug_name):\n"
+            "     use ILIKE '%value%' for case-insensitive search.\n"
             "6. Use ONLY the exact column and table names from the schema above — never guess.\n"
             "7. After getting results, respond in clear, well-formatted **markdown**:\n"
             "   - Use **bold** for field labels: e.g. **Insurance Provider:** Aetna\n"

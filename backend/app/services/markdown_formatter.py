@@ -22,12 +22,12 @@ class MarkdownFormatterService:
         self._initialize_client()
     
     def _initialize_client(self):
-        """Initialize OpenAI client for Gemini Flash via OpenRouter."""
+        """Initialize OpenAI client for Groq (llama-3.3-70b-versatile) — fast markdown formatting."""
         try:
-            http_client = httpx.Client(timeout=15.0)
+            http_client = httpx.Client(timeout=8.0)
             self.client = openai.OpenAI(
-                api_key=settings.low_reasoning_api_key,
-                base_url=settings.openrouter_base_url,
+                api_key=settings.groq_api_key,
+                base_url=settings.groq_base_url,
                 http_client=http_client,
             )
         except Exception as e:
@@ -71,7 +71,7 @@ class MarkdownFormatterService:
             prompt = self._build_formatting_prompt(content, query)
             
             response = self.client.chat.completions.create(
-                model=settings.active_low_reasoning_model,
+                model=settings.groq_sql_model,  # llama-3.3-70b-versatile
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=800,
                 temperature=0.3,
@@ -202,8 +202,8 @@ FORMATTED MARKDOWN:"""
         Validate that formatted markdown preserves original content.
         Basic check to prevent hallucinations.
         """
-        # Check length isn't drastically different
-        if len(formatted) > len(original) * 2:
+        # Allow up to 5x length — markdown tables/headers add significant text
+        if len(formatted) > len(original) * 5:
             return False
         
         # Check that key terms from original appear in formatted

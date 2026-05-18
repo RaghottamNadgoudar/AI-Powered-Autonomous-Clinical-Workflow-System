@@ -331,8 +331,12 @@ ABSOLUTE RULES (violating any of these makes the query unusable):
    NEVER invent or guess a column name — copy it character-for-character from the schema.
    If the question requires a column that does not exist in the schema,
    return {"sql": null, "explanation": "column not available"}.
-3. Use ILIKE for all text and status comparisons (case-insensitive).
-   Use the "known values" from the schema to pick correct filter values.
+3. ID LOOKUPS vs FREE-TEXT SEARCH — this is critical:
+   • Structured IDs (patient_id, drug_id, policy_id, visit_id, claim_id, user_id,
+     any column ending in _id or _number): EXACT match only: patient_id = 'P-1004'
+     NEVER use ILIKE for IDs — ILIKE '%P-1004%' matches P-10040, P-10041, etc.!
+   • Free-text fields (name, description, notes, diagnosis, status, drug_name):
+     use ILIKE '%value%' for case-insensitive search.
 4. COUNT questions ("how many", "count", "total", "number of"):
    → SELECT COUNT(*) AS count FROM table_name WHERE conditions
 5. Listing questions: add LIMIT 50 unless the question asks for a specific record.
@@ -562,33 +566,41 @@ class QueryAgent(BaseAgent):
                 results = nl_result.get("results", [])
                 row_count = nl_result.get("row_count", len(results))
 
-                # If the LLM produced a natural language answer, use it directly.
-                # Otherwise fall through to format raw rows.
-                if explanation and len(explanation) > 20:
-                    logger.info("[QueryAgent] Tier 0 agentic loop succeeded (%d rows)", row_count)
-                    return self._success(
-                        {
-                            "query":      nl_result.get("sql", ""),
-                            "row_count":  row_count,
-            "results":    results,
-            "path":       "mcp_agentic",
-            "model_used": nl_result.get("model_used", "gemini-flash"),
-                        },
-                        explanation,
+                tool_was_called = bool(nl_result.get("raw_tool_result", "").strip())
+
+                # Only accept LLM explanation if the tool was actually called.
+                # If raw_tool_result is empty, the LLM hallucinated without querying the DB.
+                if tool_was_called:
+                    if explanation and len(explanation) > 20:
+                        logger.info("[QueryAgent] Tier 0 agentic loop succeeded (%d rows)", row_count)
+                        return self._success(
+                            {
+                                "query":      nl_result.get("raw_tool_result", ""),
+                                "row_count":  row_count,
+                                "results":    results,
+                                "path":       "mcp_agentic",
+                                "model_used": nl_result.get("model_used", "groq"),
+                            },
+                            explanation,
+                        )
+                    # Tool called, no long explanation — format the rows
+                    if results:
+                        message = self._format_response_from_rows(nl_query, results, row_count)
+                        return self._success(
+                            {
+                                "query":      nl_result.get("raw_tool_result", ""),
+                                "row_count":  row_count,
+                                "results":    results,
+                                "path":       "mcp_agentic",
+                                "model_used": nl_result.get("model_used", "groq"),
+                            },
+                            message,
+                        )
+                else:
+                    logger.warning(
+                        "[QueryAgent] Tier 0 skipped — LLM did not call execute_sql (possible hallucination). "
+                        "Falling through to Tier 1."
                     )
-                # If explanation is missing/short but we have rows, format them properly
-                if results:
-                    message = self._format_response_from_rows(nl_query, results, row_count)
-                    return self._success(
-                        {
-                            "query":      nl_result.get("sql", ""),
-                            "row_count":  row_count,
-            "results":    results,
-            "path":       "mcp_agentic",
-            "model_used": nl_result.get("model_used", "gemini-flash"),
-        },
-        message,
-    )
         except Exception as _e:
             logger.warning("[QueryAgent] Tier 0 agentic loop error: %s", _e)
 
@@ -1021,7 +1033,7 @@ class QueryAgent(BaseAgent):
             f"ORDER BY table_name, ordinal_position"
         )
         try:
-            result = sb.rpc("execute_select_query", {"sql_query": col_sql}).execute()
+            result = sb.rpc("execute_select_query", {"query_text": col_sql}).execute()
             rows = result.data or []
             # The execute_select_query RPC may wrap results in a nested key:
             # [{"execute_select_query": [...actual rows...]}]
@@ -1071,7 +1083,7 @@ class QueryAgent(BaseAgent):
                         f"SELECT DISTINCT {col_info['name']} FROM {table} "
                         f"WHERE {col_info['name']} IS NOT NULL LIMIT 25"
                     )
-                    res = sb.rpc("execute_select_query", {"sql_query": dist_sql}).execute()
+                    res = sb.rpc("execute_select_query", {"query_text": dist_sql}).execute()
                     raw_rows = res.data or []
                     # Unwrap nested key if present
                     if raw_rows and isinstance(raw_rows[0], dict) and "execute_select_query" in raw_rows[0]:
@@ -1203,11 +1215,11 @@ class QueryAgent(BaseAgent):
                 return sql, expl
         except Exception as e:
             logger.warning(
-                "[QueryAgent] Groq SQL generation failed (%s) — falling back to OpenRouter: %s",
+                "[QueryAgent] Groq SQL generation failed (%s): %s — skipping to Tier 2",
                 settings.groq_sql_model, e,
             )
-        # If Groq fails for any reason, transparently try OpenRouter
-        return self._generate_sql_openrouter(nl_query, user_role, schema_context)
+        # Groq failed — return None so the pipeline falls to Tier 2 (RPC execute)
+        return None, ""
 
     # ── OpenRouter backend (original fallback) ────────────────────────────────
 
@@ -1276,7 +1288,7 @@ class QueryAgent(BaseAgent):
         """Execute SQL via execute_select_query RPC."""
         from app.services.supabase_client import get_supabase
         sb = get_supabase()
-        result = sb.rpc("execute_select_query", {"sql_query": sql}).execute()
+        result = sb.rpc("execute_select_query", {"query_text": sql}).execute()
         data = result.data or []
         # Unwrap the nested key returned by the RPC:
         # [{"execute_select_query": [...actual rows...]}] → [...actual rows...]
@@ -1363,14 +1375,14 @@ class QueryAgent(BaseAgent):
                 "- Be concise."
             )
 
-            http_client = httpx.Client(timeout=25.0)
+            http_client = httpx.Client(timeout=12.0)
             client = openai.OpenAI(
-                api_key=settings.low_reasoning_api_key,
-                base_url=settings.openrouter_base_url,
+                api_key=settings.groq_api_key,
+                base_url=settings.groq_base_url,
                 http_client=http_client,
             )
             resp = client.chat.completions.create(
-                model=settings.active_low_reasoning_model,
+                model=settings.groq_sql_model,  # llama-3.3-70b-versatile
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=1200,
                 temperature=0.0,
@@ -1378,7 +1390,7 @@ class QueryAgent(BaseAgent):
             text = resp.choices[0].message.content.strip()
             if text and _prose_is_grounded(text, results):
                 return text
-            logger.warning("[QueryAgent] Gemini Flash grounding check failed — using markdown fallback")
+            logger.warning("[QueryAgent] Groq grounding check failed — using markdown fallback")
         except Exception as e:
             logger.warning("[QueryAgent] Gemini Flash formatting failed: %s", e)
 
