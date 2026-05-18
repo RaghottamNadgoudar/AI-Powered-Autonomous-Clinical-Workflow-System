@@ -6,10 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   BookOpen, ShieldCheck, Stethoscope, UserCog, Users, DollarSign,
   CheckCircle2, XCircle, AlertTriangle, ChevronRight, Zap,
-  MessageSquare, ClipboardList, HeartPulse, FileText,
+  MessageSquare, ClipboardList, HeartPulse, FileText, Phone,
+  Building2, CreditCard,
 } from "lucide-react";
 
-// ─── Data ────────────────────────────────────────────────────────────────────
+// ─── Role Guide Data ──────────────────────────────────────────────────────────
 const PERSONA_GUIDE: Record<string, {
   color: string;
   icon: React.ElementType;
@@ -28,7 +29,7 @@ const PERSONA_GUIDE: Record<string, {
     description: "Full governance access — financial oversight, staff management, custom roles, and prescription templates. Cannot perform direct clinical actions.",
     can: [
       "View all departments, finances, and audit logs",
-      "Create and manage staff accounts",
+      "Create and manage staff accounts via the HR wizard",
       "Create custom roles (e.g. Physician Assistant)",
       "Add/manage prescription PDF templates",
       "Generate invoices and submit insurance claims",
@@ -42,18 +43,19 @@ const PERSONA_GUIDE: Record<string, {
     ],
     workflows: [
       {
-        title: "Add Prescription Template",
+        title: "Add New Staff Member",
         steps: [
-          "Go to Prescriptions in sidebar",
-          "Upload your hospital-branded PDF template",
-          "Mark it as the active template",
-          "All future prescriptions auto-use this template",
+          "Type: Create a new ICU Doctor",
+          "Wizard asks: full name, contact email",
+          "Wizard asks: role → 'doctor'",
+          "Wizard asks: department → 'icu'",
+          "Wizard asks: access and restrictions",
+          "Confirm with 'yes' — credentials emailed automatically",
         ],
       },
       {
         title: "Full Billing Lifecycle",
         steps: [
-          "Login as Admin for billing operations",
           "add charge 99213 $150 to ENC-[ID]",
           "generate invoice for ENC-[ID]",
           "submit claim for ENC-[ID]",
@@ -73,7 +75,7 @@ const PERSONA_GUIDE: Record<string, {
     ],
     keywords: [
       { category: "Finance", examples: ["show budget", "show hospital finance", "how many paid claims", "generate invoice for ENC-XXXX", "post payment $200 to CLM-XXXX"] },
-      { category: "Staff", examples: ["add new doctor", "list all staff", "create physician assistant role"] },
+      { category: "Staff", examples: ["add new doctor", "create new nurse", "list all staff", "create physician assistant role"] },
       { category: "Insurance", examples: ["show insurance for P-1001", "add insurance Aetna policy AET-001 for P-1001", "submit claim for ENC-XXXX"] },
       { category: "Override", examples: ["grant emergency access", "show audit logs", "list active overrides"] },
     ],
@@ -91,11 +93,11 @@ const PERSONA_GUIDE: Record<string, {
       "Grant emergency overrides to any staff",
       "View budgets (read-only)",
       "View staff information (no salary data)",
-      "View and post billing/claims",
+      "Create staff accounts via HR wizard",
     ],
     cannot: [
       "Approve or modify budgets",
-      "Hire or fire staff",
+      "Hire or fire staff (Board only)",
       "Modify salary records",
     ],
     workflows: [
@@ -112,10 +114,10 @@ const PERSONA_GUIDE: Record<string, {
       {
         title: "Cross-Department Patient Check",
         steps: [
-          "Ask: 'show patients in ICU'",
-          "Ask: 'show patients in ER'",
-          "Check: 'who is attending to P-1001'",
-          "View: 'show encounter ENC-XXXX'",
+          "show patients in ICU",
+          "show patients in ER",
+          "who is attending to P-1001",
+          "show encounter ENC-XXXX",
         ],
       },
     ],
@@ -126,6 +128,50 @@ const PERSONA_GUIDE: Record<string, {
     ],
   },
 
+  dept_head: {
+    color: "from-indigo-600 to-blue-600",
+    icon: Building2,
+    headline: "Department Head",
+    description: "Scoped leadership — full visibility into your department's patients, staff, and operations. Can approve overrides within your department.",
+    can: [
+      "View all patients in your department",
+      "View staff schedules and assignments for your department",
+      "View encounter summaries and clinical notes",
+      "Request or approve emergency access for department staff",
+      "View department-level billing summaries",
+    ],
+    cannot: [
+      "Access other departments' patient data",
+      "Create or finalize invoices (Admin only)",
+      "Prescribe medications",
+      "Modify staff salaries or fire staff",
+    ],
+    workflows: [
+      {
+        title: "Department Status Check",
+        steps: [
+          "show patients in [your department]",
+          "show my department staff",
+          "ICU bed status",
+          "how many staff on duty today",
+        ],
+      },
+      {
+        title: "Request Emergency Access",
+        steps: [
+          "Contact CMO or Board for cross-department override",
+          "They grant access via Settings → Emergency Overrides",
+        ],
+      },
+    ],
+    keywords: [
+      { category: "Department", examples: ["show patients in icu", "show staff in icu", "how many beds available", "show department summary"] },
+      { category: "Clinical", examples: ["show encounter ENC-XXXX", "who is attending to P-1001", "show today's schedule"] },
+      { category: "Capacity", examples: ["ICU bed status", "how many ventilators equipped", "show equipment inventory"] },
+    ],
+    emergencyNote: "If you need cross-department access for a clinical emergency, contact the CMO or Board to grant an emergency override. This is logged in the audit trail.",
+  },
+
   doctor: {
     color: "from-emerald-600 to-teal-600",
     icon: Stethoscope,
@@ -134,7 +180,7 @@ const PERSONA_GUIDE: Record<string, {
     can: [
       "Create and manage encounters (the multi-step wizard)",
       "Add and update diagnoses (ICD-10 codes)",
-      "Close encounters (triggers auto-invoice)",
+      "Close encounters (triggers admin billing workflow)",
       "Add charges (CPT codes) to encounters",
       "View billing summaries for your patients",
       "Prescribe medications",
@@ -142,7 +188,7 @@ const PERSONA_GUIDE: Record<string, {
       "Order lab and radiology tests",
     ],
     cannot: [
-      "Generate/finalize invoices (Admin only)",
+      "Generate or finalize invoices (Admin only)",
       "Submit insurance claims (Admin only)",
       "Post payments (Admin only)",
       "Access HR or financial management data",
@@ -154,7 +200,6 @@ const PERSONA_GUIDE: Record<string, {
           "Type: create encounter for P-1001",
           "Wizard asks: encounter type → 'outpatient'",
           "Wizard asks: department → 'general'",
-          "Wizard asks: provider → 'none' (or your name)",
           "Wizard asks: chief complaint → 'Routine checkup'",
           "Wizard asks: diagnoses → 'Z00.00'",
           "Confirm → note the ENC-XXXXXXXX ID",
@@ -163,7 +208,6 @@ const PERSONA_GUIDE: Record<string, {
       {
         title: "Update Diagnoses",
         steps: [
-          "After encounter exists, type:",
           "add diagnosis I10 to ENC-[YOUR_ID]",
           "add diagnosis J18.9 to ENC-[YOUR_ID]",
         ],
@@ -233,7 +277,7 @@ const PERSONA_GUIDE: Record<string, {
   admin: {
     color: "from-amber-600 to-orange-600",
     icon: UserCog,
-    headline: "Admin",
+    headline: "Admin Staff",
     description: "Administrative backbone of the hospital. You finalize the financial lifecycle — generating invoices, submitting claims, and posting payments after doctors close encounters.",
     can: [
       "Add charges (CPT codes) to encounters",
@@ -253,7 +297,7 @@ const PERSONA_GUIDE: Record<string, {
     ],
     workflows: [
       {
-        title: "Complete Revenue Cycle (after Doctor closes encounter)",
+        title: "Complete Revenue Cycle",
         steps: [
           "add insurance Aetna policy AET-001 for P-1001",
           "add charge 99213 $150 to ENC-[ID]",
@@ -280,13 +324,206 @@ const PERSONA_GUIDE: Record<string, {
       { category: "Operations", examples: ["show bed occupancy", "show equipment inventory", "show today's schedule"] },
     ],
   },
+
+  receptionist: {
+    color: "from-sky-600 to-blue-500",
+    icon: Phone,
+    headline: "Receptionist",
+    description: "Front-desk operations — patient registration, encounter creation, and basic billing charges. You are the first point of contact for patients.",
+    can: [
+      "Register new patients",
+      "Create new patient encounters (registration only)",
+      "Add basic billing charges (CPT codes)",
+      "View patient appointment schedules",
+      "View bed availability",
+      "Look up patient insurance policies",
+    ],
+    cannot: [
+      "Add clinical diagnoses",
+      "Access patient medical records",
+      "Generate or submit invoices",
+      "Post payments",
+      "Access HR or financial management data",
+      "Prescribe medications",
+    ],
+    workflows: [
+      {
+        title: "Register a New Patient",
+        steps: [
+          "Type: register new patient",
+          "Provide: full name, date of birth, contact info",
+          "System generates patient ID (e.g. P-XXXX)",
+          "Note the ID for the clinical team",
+        ],
+      },
+      {
+        title: "Check-In a Patient",
+        steps: [
+          "create encounter for P-[ID]",
+          "Set type to 'outpatient'",
+          "Add chief complaint",
+          "Notify the attending doctor",
+        ],
+      },
+    ],
+    keywords: [
+      { category: "Patients", examples: ["show patient P-1001", "show today's appointments", "who is scheduled for today"] },
+      { category: "Encounters", examples: ["create encounter for P-1001", "show encounter ENC-XXXX"] },
+      { category: "Insurance", examples: ["show insurance for P-1001", "check coverage for P-1001"] },
+    ],
+  },
+
+  billing_staff: {
+    color: "from-green-600 to-emerald-600",
+    icon: DollarSign,
+    headline: "Billing Coordinator",
+    description: "End-to-end revenue cycle management. You manage charges, claims, and patient financial interactions. You work closely with doctors and insurance providers.",
+    can: [
+      "Add and review charges (CPT codes) on encounters",
+      "Generate and review invoices",
+      "Submit insurance claims and track their status",
+      "Add and update patient insurance policies",
+      "View all billing data hospital-wide",
+      "Request prior authorizations",
+    ],
+    cannot: [
+      "Post final payments (Billing Manager only)",
+      "Write off denied claims (Billing Manager only)",
+      "Access patient medical/clinical records",
+      "Create clinical encounters",
+      "Access HR or staff salary data",
+    ],
+    workflows: [
+      {
+        title: "Process a Claim",
+        steps: [
+          "show insurance for P-[ID]  ← verify coverage",
+          "show billing for ENC-[ID]  ← verify charges",
+          "generate invoice for ENC-[ID]",
+          "submit claim for ENC-[ID]",
+          "Track status: how many claims are pending",
+        ],
+      },
+      {
+        title: "Add Insurance Policy",
+        steps: [
+          "add insurance [Provider] policy [Number] for P-[ID]",
+          "Confirm: show insurance for P-[ID]",
+        ],
+      },
+    ],
+    keywords: [
+      { category: "Billing", examples: ["add charge 99213 $150 to ENC-XXXX", "show billing for ENC-XXXX", "generate invoice for ENC-XXXX"] },
+      { category: "Claims", examples: ["submit claim for ENC-XXXX", "how many claims are pending", "show denied claims"] },
+      { category: "Insurance", examples: ["add insurance Aetna policy AET-001 for P-1001", "show insurance for P-1001"] },
+      { category: "Reports", examples: ["show revenue this month", "how many paid invoices", "show outstanding balances"] },
+    ],
+  },
+
+  billing_admin: {
+    color: "from-teal-600 to-green-700",
+    icon: CreditCard,
+    headline: "Billing Manager",
+    description: "Financial authority over the billing department. You approve write-offs, post payments, and manage claim denials. You have full billing visibility.",
+    can: [
+      "All Billing Coordinator permissions",
+      "Post payments against claims",
+      "Approve claim write-offs and adjustments",
+      "Manage claim denials and appeals",
+      "View and export financial reports",
+      "Approve payment plans for patients",
+    ],
+    cannot: [
+      "Access patient medical/clinical records",
+      "Create clinical encounters or diagnoses",
+      "Modify staff records or salaries",
+      "Approve hospital budgets (Board only)",
+    ],
+    workflows: [
+      {
+        title: "Post a Payment",
+        steps: [
+          "submit claim for ENC-[ID]  ← if not already submitted",
+          "post payment $[AMOUNT] to CLM-[ID]",
+          "Confirm: show billing for ENC-[ID]",
+        ],
+      },
+      {
+        title: "Handle a Denied Claim",
+        steps: [
+          "show denied claims",
+          "Review denial reason",
+          "Correct and resubmit: submit claim for ENC-[ID]",
+          "Or write off: approve write-off for CLM-[ID]",
+        ],
+      },
+    ],
+    keywords: [
+      { category: "Payments", examples: ["post payment $200 to CLM-XXXX", "show payment history for CLM-XXXX"] },
+      { category: "Claims", examples: ["show denied claims", "resubmit claim for ENC-XXXX", "how many claims pending"] },
+      { category: "Reports", examples: ["show total revenue", "show outstanding balances", "show monthly billing summary"] },
+    ],
+  },
+
+  billing_readonly: {
+    color: "from-slate-600 to-gray-600",
+    icon: FileText,
+    headline: "Billing Auditor",
+    description: "Read-only financial access for compliance and auditing. You can view all billing records but cannot create, modify, or submit any financial data.",
+    can: [
+      "View all invoices, claims, and payments",
+      "View patient insurance policies",
+      "View billing summaries and reports",
+      "View charge codes and CPT details",
+      "Export billing data for compliance reports",
+    ],
+    cannot: [
+      "Create, modify, or submit claims",
+      "Post or adjust payments",
+      "Add or modify insurance policies",
+      "Access patient clinical records",
+      "Create encounters or diagnoses",
+      "Modify any data in the system",
+    ],
+    workflows: [
+      {
+        title: "Audit Billing Records",
+        steps: [
+          "show billing for ENC-[ID]",
+          "show all invoices this month",
+          "show payment history for CLM-[ID]",
+          "show denied claims",
+        ],
+      },
+    ],
+    keywords: [
+      { category: "Invoices", examples: ["show billing for ENC-XXXX", "show all invoices", "show unpaid invoices"] },
+      { category: "Claims", examples: ["show all claims", "show denied claims", "show pending claims"] },
+      { category: "Reports", examples: ["show revenue this month", "show total paid claims", "show outstanding balances"] },
+    ],
+  },
+};
+
+// Map any unmapped role slug to the closest guide
+const ROLE_GUIDE_MAP: Record<string, string> = {
+  board: "board",
+  cmo: "cmo",
+  dept_head: "dept_head",
+  doctor: "doctor",
+  nurse: "nurse",
+  admin: "admin",
+  receptionist: "receptionist",
+  billing_staff: "billing_staff",
+  billing_admin: "billing_admin",
+  billing_readonly: "billing_readonly",
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function GuidePage() {
   const user = useAuthStore((s) => s.user);
-  const role = user?.role ?? "doctor";
-  const guide = PERSONA_GUIDE[role] ?? PERSONA_GUIDE.doctor;
+  const rawRole = user?.role ?? "doctor";
+  const guideKey = ROLE_GUIDE_MAP[rawRole] ?? "doctor";
+  const guide = PERSONA_GUIDE[guideKey];
   const Icon = guide.icon;
 
   return (
@@ -372,7 +609,7 @@ export default function GuidePage() {
                       <span className="shrink-0 h-4 w-4 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold mt-0.5">
                         {j + 1}
                       </span>
-                      <span className={step.startsWith("→") || step.startsWith("Type:") ? "font-mono text-primary" : "text-muted-foreground"}>
+                      <span className={step.startsWith("→") || step.includes("←") ? "font-mono text-primary" : "text-muted-foreground"}>
                         {step}
                       </span>
                     </li>
@@ -390,7 +627,7 @@ export default function GuidePage() {
           <MessageSquare className="h-5 w-5 text-primary" /> AI Chat Keywords & Examples
         </h2>
         <p className="text-sm text-muted-foreground mb-4">
-          Type these prompts in the chat assistant (bottom-right) to trigger the right action:
+          Type these prompts in the chat assistant to trigger the right action:
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {guide.keywords.map((group, i) => (
@@ -413,11 +650,12 @@ export default function GuidePage() {
         </div>
       </div>
 
-      {/* Role Switch Footer */}
+      {/* Footer */}
       <Card className="border-muted bg-muted/30">
         <CardContent className="pt-4 pb-4">
           <p className="text-xs text-muted-foreground text-center">
-            Logged in as <strong>{user?.full_name}</strong> &mdash; Role: <Badge variant="outline" className="text-xs">{role}</Badge>.
+            Logged in as <strong>{user?.full_name}</strong> &mdash; Role:{" "}
+            <Badge variant="outline" className="text-xs">{rawRole}</Badge>.{" "}
             This guide automatically updates based on your current role.
           </p>
         </CardContent>

@@ -184,18 +184,138 @@ INSERT INTO departments (slug, display_name, agent_type, department_type, create
 
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- STEP 5 : Create Operational and Governance Tables
+--
+-- These tables are required immediately by various backend services 
+-- (audit logger, HR wizard, RBAC decision engine) during initialization.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+-- 5.1: Department Tables (Maps departments to their physical SQL tables)
+CREATE TABLE department_tables (
+    id SERIAL PRIMARY KEY,
+    department_slug TEXT NOT NULL,
+    table_name TEXT NOT NULL,
+    csv_source TEXT,
+    row_count INTEGER DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(department_slug, table_name)
+);
+GRANT ALL ON department_tables TO anon, authenticated, service_role;
+
+-- 5.2: Persona Constraints (Used by HR wizard to assign specific constraints)
+CREATE TABLE persona_constraints (
+    id SERIAL PRIMARY KEY,
+    user_id TEXT NOT NULL UNIQUE,
+    allowed_departments TEXT[] DEFAULT '{}',
+    restricted_departments TEXT[] DEFAULT '{}',
+    allowed_actions TEXT[] DEFAULT '{}',
+    restricted_actions TEXT[] DEFAULT '{}',
+    custom_instructions TEXT DEFAULT '',
+    created_by TEXT DEFAULT 'system',
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+GRANT ALL ON persona_constraints TO anon, authenticated, service_role;
+
+-- 5.3: Audit Logs (System-wide immutable ledger)
+CREATE TABLE audit_logs (
+    id BIGSERIAL PRIMARY KEY,
+    timestamp TIMESTAMPTZ DEFAULT NOW(),
+    event_type TEXT NOT NULL,
+    actor_id TEXT DEFAULT 'system',
+    actor_role TEXT,
+    action TEXT NOT NULL,
+    resource_type TEXT,
+    resource_id TEXT,
+    department TEXT,
+    details JSONB DEFAULT '{}'::jsonb,
+    model_used TEXT,
+    model_tier TEXT,
+    latency_ms NUMERIC,
+    ip_address TEXT,
+    session_id TEXT,
+    previous_hash TEXT,
+    entry_hash TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+GRANT ALL ON audit_logs TO anon, authenticated, service_role;
+
+-- 5.4: Access Audit Logs (RBAC authorization decisions)
+CREATE TABLE access_audit_logs (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    user_role TEXT NOT NULL,
+    user_department TEXT NOT NULL,
+    action TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    resource_id TEXT,
+    target_department TEXT NOT NULL,
+    access_level TEXT NOT NULL,
+    granted BOOLEAN NOT NULL,
+    denial_reason TEXT,
+    ip_address TEXT,
+    user_agent TEXT,
+    timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    metadata JSONB
+);
+GRANT ALL ON access_audit_logs TO anon, authenticated, service_role;
+
+-- 5.5: Emergency Access Overrides (Break-glass access records)
+CREATE TABLE emergency_access_overrides (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    granted_to_user_id TEXT NOT NULL,
+    granted_by_user_id TEXT NOT NULL,
+    department TEXT NOT NULL,
+    justification TEXT NOT NULL,
+    granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ,
+    revoked_by_user_id TEXT,
+    requires_review BOOLEAN NOT NULL DEFAULT TRUE,
+    reviewed_at TIMESTAMPTZ,
+    reviewed_by_user_id TEXT,
+    review_notes TEXT
+);
+GRANT ALL ON emergency_access_overrides TO anon, authenticated, service_role;
+
+-- 5.6: Custom Roles (Dynamic role definitions)
+CREATE TABLE custom_roles (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    name TEXT NOT NULL,
+    base_role TEXT NOT NULL,
+    department TEXT NOT NULL,
+    permissions JSONB DEFAULT '{}'::jsonb,
+    created_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+GRANT ALL ON custom_roles TO anon, authenticated, service_role;
+
+-- 5.7: Dynamic Agents (Configuration for dynamically created agents)
+CREATE TABLE dynamic_agents (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    department TEXT NOT NULL,
+    config JSONB DEFAULT '{}'::jsonb,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+GRANT ALL ON dynamic_agents TO anon, authenticated, service_role;
+
+-- 5.8: Documents (PDF records mapping)
+CREATE TABLE documents (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    document_id TEXT NOT NULL,
+    document_type TEXT NOT NULL,
+    patient_id TEXT,
+    encounter_id TEXT,
+    department TEXT,
+    created_by TEXT,
+    pdf_url TEXT,
+    pdf_data TEXT,
+    metadata JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+GRANT ALL ON documents TO anon, authenticated, service_role;
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- DONE — Minimal wizard-ready schema
---
--- Tables created:  system_config · users · departments
--- Seed data:       system_config row (phase=bootstrap) + 2 system departments
---
--- Next tables created automatically by the backend when needed:
---   department_tables  — after wizard data_import phase
---   persona_constraints — after first HR agent onboarding
---   access_audit_logs  — on first RBAC decision
---   emergency_access_overrides — on first break-glass event
---   custom_roles       — when Board creates a custom role
---   audit_logs         — general application audit trail
---   patients, admissions, encounters, prescriptions, billing — clinical ops
---   <dept>_rows tables — created dynamically when CSVs are uploaded
 -- ─────────────────────────────────────────────────────────────────────────────

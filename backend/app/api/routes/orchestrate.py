@@ -216,14 +216,18 @@ def _wrap(result: dict, user: TokenPayload, request: OrchestrateRequest) -> dict
     top_path = agent_path or result.get("path", "unknown")
     
     # ── Format response as beautiful markdown ─────────────────────────────────
-    # Apply markdown formatting to non-structured responses only
-    # Structured database results (Found N result(s): format) are already well-formatted
+    # Skip formatting entirely for wizard/conversation turns — the HR, billing,
+    # and admission agents already write clean, emoji-formatted conversational
+    # messages. Passing them through an LLM formatter causes it to prepend
+    # unwanted ## headers (e.g. "## Welcome to Staff Onboarding 🏥").
+    is_conversation_turn = result.get("status") == "conversation"
+
     formatter = get_markdown_formatter()
-    
+
     # Determine which field contains the main response
     response_content = None
     response_key = None
-    
+
     if "message" in result and result["message"]:
         response_content = result["message"]
         response_key = "message"
@@ -233,34 +237,35 @@ def _wrap(result: dict, user: TokenPayload, request: OrchestrateRequest) -> dict
     elif agent_result.get("message"):
         response_content = str(agent_result["message"])
         response_key = "agent_result_message"
-    
-    # Format the response if we found content
-    if response_content and response_key:
+
+    # Format the response if we found content — but never for wizard turns
+    if response_content and response_key and not is_conversation_turn:
         try:
-            # Skip formatting for structured database results - they're already perfect
+            # Skip structured DB results — already formatted by QueryAgent
             is_structured_db_result = (
                 response_content.startswith("Found ") and "[1]" in response_content
             )
-            
-            # Only format non-structured responses
-            if not is_structured_db_result:
+            # Skip emoji-rich conversational messages — already user-friendly
+            has_emoji_formatting = any(
+                response_content.startswith(pfx)
+                for pfx in ("✅", "❌", "⚠️", "📋", "🏥", "👤", "🔐", "📬", "👋", "🎉")
+            )
+
+            if not is_structured_db_result and not has_emoji_formatting:
                 formatted_content = formatter.format_as_markdown(
                     content=response_content,
                     query=request.query,
-                    preserve_structure=False
+                    preserve_structure=False,
                 )
-                
-                # Update the appropriate field with formatted content
                 if response_key == "message":
                     result["message"] = formatted_content
                 elif response_key == "response":
                     result["response"] = formatted_content
                 elif response_key == "agent_result_message":
                     result["agent_result"]["message"] = formatted_content
-                
+
         except Exception as e:
             logger.warning(f"[Orchestrate] Markdown formatting failed: {e}")
-            # Continue with original content if formatting fails
 
     return {
         **result,
