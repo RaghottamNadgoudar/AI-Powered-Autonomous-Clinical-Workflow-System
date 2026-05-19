@@ -327,6 +327,7 @@ def _register_dept_table(
         )
         payload = {
             "row_count": row_count,
+            "csv_source": csv_source,
             "columns": json.dumps(columns or []),
             "column_types": json.dumps(column_types or {}),
         }

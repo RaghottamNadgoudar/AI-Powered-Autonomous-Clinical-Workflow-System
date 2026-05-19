@@ -149,19 +149,24 @@ GRANT USAGE, SELECT ON SEQUENCE public.audit_logs_id_seq TO anon, authenticated,
 -- ── 3. CLINICAL TABLES ────────────────────────────────────────────────────────
 
 -- patients: patient demographics
+-- NOTE: admission_agent.py reads/writes "dob" (text) directly — keep both dob + date_of_birth.
 CREATE TABLE IF NOT EXISTS public.patients (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     patient_id          TEXT UNIQUE NOT NULL,
     full_name           TEXT NOT NULL,
     date_of_birth       DATE,
+    dob                 TEXT,           -- used directly by admission_agent.py
     gender              TEXT,
+    blood_type          TEXT,
     contact_phone       TEXT,
     contact_email       TEXT,
     address             TEXT,
-    blood_type          TEXT,
-    allergies           TEXT[],
     emergency_contact   TEXT,
+    insurance_provider  TEXT,
     insurance_id        TEXT,
+    allergies           TEXT[],
+    medical_notes       TEXT,
+    status              TEXT DEFAULT 'active',
     restricted          BOOLEAN NOT NULL DEFAULT FALSE,
     restricted_reason   TEXT,
     created_at          TIMESTAMPTZ DEFAULT NOW(),
@@ -176,6 +181,7 @@ CREATE TABLE IF NOT EXISTS public.encounters (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     encounter_id        TEXT UNIQUE NOT NULL,
     patient_id          TEXT NOT NULL,
+    admission_id        TEXT,           -- links back to admissions.admission_id
     provider_id         TEXT,
     provider_name       TEXT,
     facility_department TEXT,
@@ -183,8 +189,11 @@ CREATE TABLE IF NOT EXISTS public.encounters (
     encounter_date      TIMESTAMPTZ DEFAULT NOW(),
     chief_complaint     TEXT,
     diagnosis           TEXT,
+    diagnosis_codes     TEXT[] DEFAULT '{}',  -- ICD-10 codes array used by encounter_service.py
     notes               TEXT,
-    status              TEXT DEFAULT 'active',
+    status              TEXT DEFAULT 'open',
+    created_by          TEXT DEFAULT 'system',
+    closed_at           TIMESTAMPTZ,
     discharge_date      TIMESTAMPTZ,
     discharge_summary   TEXT,
     created_at          TIMESTAMPTZ DEFAULT NOW(),
@@ -202,6 +211,7 @@ CREATE TABLE IF NOT EXISTS public.admissions (
     department          TEXT,
     bed_id              TEXT,
     attending_physician TEXT,
+    admitted_by         TEXT,           -- user_id of staff who admitted (from admission_agent.py)
     chief_complaint     TEXT,
     diagnosis           TEXT,
     acuity_score        INTEGER,
@@ -410,30 +420,52 @@ GRANT ALL ON TABLE public.payments TO anon, authenticated, service_role;
 -- ── 5. INSURANCE & AUTHORIZATION TABLES ──────────────────────────────────────
 
 -- insurance_policies: patient insurance coverage records
+-- NOTE: insurance_service.py uses provider_name (not insurer_name) — trigger auto-fills insurer_name.
 CREATE TABLE IF NOT EXISTS public.insurance_policies (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    policy_id       TEXT UNIQUE NOT NULL,
-    patient_id      TEXT NOT NULL,
-    insurer_name    TEXT NOT NULL,
-    provider_name   TEXT,
-    policy_number   TEXT,
-    group_number    TEXT,
-    subscriber_name TEXT,
-    subscriber_dob  DATE,
-    effective_date  DATE,
-    expiry_date     DATE,
-    type            TEXT DEFAULT 'primary',
-    copay           NUMERIC(8,2) DEFAULT 0,
-    deductible      NUMERIC(10,2) DEFAULT 0,
-    deductible_met  NUMERIC(10,2) DEFAULT 0,
-    coinsurance_pct NUMERIC(5,2) DEFAULT 20,
-    oop_max         NUMERIC(10,2) DEFAULT 0,
-    oop_spent       NUMERIC(10,2) DEFAULT 0,
-    is_active       BOOLEAN DEFAULT TRUE,
-    status          TEXT DEFAULT 'active',
-    created_at      TIMESTAMPTZ DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ DEFAULT NOW()
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    policy_id               TEXT UNIQUE NOT NULL,
+    patient_id              TEXT NOT NULL,
+    insurer_name            TEXT DEFAULT '',      -- auto-filled from provider_name via trigger
+    provider_name           TEXT,                 -- primary field used by insurance_service.py
+    plan_name               TEXT DEFAULT '',
+    policy_number           TEXT,
+    group_number            TEXT,
+    subscriber_name         TEXT,
+    subscriber_relationship TEXT DEFAULT 'self',
+    subscriber_dob          DATE,
+    effective_date          DATE,
+    expiry_date             DATE,
+    end_date                DATE,                 -- used by insurance_service.py deactivate_policy()
+    type                    TEXT DEFAULT 'primary',
+    copay                   NUMERIC(8,2) DEFAULT 0,
+    deductible              NUMERIC(10,2) DEFAULT 0,
+    deductible_met          NUMERIC(10,2) DEFAULT 0,
+    coinsurance_pct         NUMERIC(5,2) DEFAULT 20,
+    oop_max                 NUMERIC(10,2) DEFAULT 0,
+    oop_spent               NUMERIC(10,2) DEFAULT 0,
+    coverage_type           TEXT DEFAULT 'PPO',
+    in_network              BOOLEAN DEFAULT TRUE,
+    is_active               BOOLEAN DEFAULT TRUE,
+    status                  TEXT DEFAULT 'active',
+    created_by              TEXT DEFAULT 'system',
+    last_verified_at        TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ DEFAULT NOW()
 );
+-- Trigger: auto-fill insurer_name from provider_name if not provided
+CREATE OR REPLACE FUNCTION public.fn_insurance_fill_insurer_name()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.insurer_name IS NULL OR NEW.insurer_name = '' THEN
+        NEW.insurer_name := COALESCE(NEW.provider_name, '');
+    END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS trg_insurance_fill_insurer_name ON public.insurance_policies;
+CREATE TRIGGER trg_insurance_fill_insurer_name
+    BEFORE INSERT OR UPDATE ON public.insurance_policies
+    FOR EACH ROW EXECUTE FUNCTION public.fn_insurance_fill_insurer_name();
 ALTER TABLE public.insurance_policies DISABLE ROW LEVEL SECURITY;
 GRANT ALL ON TABLE public.insurance_policies TO anon, authenticated, service_role;
 
