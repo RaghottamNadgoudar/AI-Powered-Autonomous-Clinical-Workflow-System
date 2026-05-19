@@ -181,7 +181,7 @@ async def change_password(
     - Clears the must_change_password flag.
     - Logs the event to the audit trail.
     """
-    from app.services.supabase_client import get_supabase
+    from app.services.supabase_client import get_supabase_admin
 
     # Fetch fresh user record (not from JWT to get current hashed_password)
     user = get_user_by_id(current_user.sub)
@@ -216,7 +216,7 @@ async def change_password(
     # 4. Hash and persist
     new_hash = hash_password(body.new_password)
     try:
-        sb = get_supabase()
+        sb = get_supabase_admin()
         sb.table("users").update({
             "hashed_password": new_hash,
             "must_change_password": False,

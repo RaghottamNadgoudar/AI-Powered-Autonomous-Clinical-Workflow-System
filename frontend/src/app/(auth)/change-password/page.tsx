@@ -40,7 +40,7 @@ export default function ChangePasswordPage() {
     setLoading(true);
 
     try {
-      await authService.changePassword(current, next);
+      await authService.changePassword({ current_password: current, new_password: next }, token || "");
       // Update the local user record so must_change_password is cleared
       if (user && token) {
         login({ ...user, must_change_password: false }, token);
@@ -50,12 +50,22 @@ export default function ChangePasswordPage() {
       const axiosErr = err as {
         response?: { data?: { detail?: string | { message?: string; unmet_rules?: string[] } } };
       };
+      let errorMsg = "Failed to change password. Please try again.";
       const detail = axiosErr?.response?.data?.detail;
-      if (typeof detail === "object" && detail?.message) {
-        setError(detail.message + (detail.unmet_rules ? ": " + detail.unmet_rules.join(", ") : ""));
-      } else {
-        setError((detail as string) ?? "Failed to change password. Please try again.");
+      
+      if (Array.isArray(detail)) {
+        errorMsg = detail.map(d => d.msg || "Validation error").join(", ");
+      } else if (typeof detail === "object" && detail !== null) {
+        if ("message" in detail && typeof detail.message === "string") {
+          errorMsg = detail.message + (detail.unmet_rules ? ": " + detail.unmet_rules.join(", ") : "");
+        } else {
+          errorMsg = JSON.stringify(detail);
+        }
+      } else if (typeof detail === "string") {
+        errorMsg = detail;
       }
+      
+      setError(errorMsg);
     } finally {
       setLoading(false);
     }
