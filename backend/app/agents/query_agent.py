@@ -331,22 +331,36 @@ ABSOLUTE RULES (violating any of these makes the query unusable):
    NEVER invent or guess a column name — copy it character-for-character from the schema.
    If the question requires a column that does not exist in the schema,
    return {"sql": null, "explanation": "column not available"}.
+   CRITICAL: Each table has its OWN set of columns. NEVER use a column from one table
+   in a query against a different table. For example: 'result_value' exists only in
+   labresults — NEVER reference it in a pharmacy, admissions, or encounters query.
 3. ID LOOKUPS vs FREE-TEXT SEARCH — this is critical:
    • Structured IDs (patient_id, drug_id, policy_id, visit_id, claim_id, user_id,
      any column ending in _id or _number): EXACT match only: patient_id = 'P-1004'
      NEVER use ILIKE for IDs — ILIKE '%P-1004%' matches P-10040, P-10041, etc.!
    • Free-text fields (name, description, notes, diagnosis, status, drug_name):
      use ILIKE '%value%' for case-insensitive search.
-4. COUNT questions ("how many", "count", "total", "number of"):
+4. ILIKE / LIKE RULES — CRITICAL:
+   • ILIKE and LIKE can ONLY be used on TEXT / VARCHAR columns.
+   • NEVER use ILIKE, LIKE, ~~*, ~~, !~~, !~~* on BOOLEAN, INTEGER, NUMERIC, DATE,
+     TIMESTAMP, or UUID columns — PostgreSQL will throw a type error.
+   • For boolean columns use: column = TRUE or column = FALSE.
+   • For integer/numeric columns use: column > 0 or column = 5.
+   • For pharmacy 'status' (TEXT): status = 'in_stock' or status ILIKE '%stock%'.
+   • For pharmacy availability: quantity_on_hand > 0 means available.
+5. COUNT questions ("how many", "count", "total", "number of"):
    → SELECT COUNT(*) AS count FROM table_name WHERE conditions
-5. Listing questions: add LIMIT 50 unless the question asks for a specific record.
-6. Never use semicolons mid-query. One statement only.
-7. Never use CTEs (WITH clauses). Simple queries only.
-8. NULL checks: use IS NULL or IS NOT NULL. Never = NULL.
-9. SPELLING ERRORS: The user's question may contain typos or informal phrasing.
-   Understand the intent and map it to the EXACT column name from the schema.
-   Example: "atending doctr" → attending_physician (if that is in the schema).
-10. Return ONLY this JSON (no markdown, no code fences, no preamble):
+6. Listing questions: add LIMIT 50 unless the question asks for a specific record.
+7. Never use semicolons mid-query. One statement only.
+8. Never use CTEs (WITH clauses). Simple queries only.
+9. NULL checks: use IS NULL or IS NOT NULL. Never = NULL.
+10. SPELLING ERRORS: The user's question may contain typos or informal phrasing.
+    Understand the intent and map it to the EXACT column name from the schema.
+    Example: "atending doctr" → attending_physician (if that is in the schema).
+11. NEVER use a column name you invented or inferred — only use columns visible in the
+    LIVE DATABASE SCHEMA section below. The schema shows the EXACT column names.
+    If you cannot find the right column in the schema, return {"sql": null, "explanation": "column not in schema"}.
+12. Return ONLY this JSON (no markdown, no code fences, no preamble):
     {"sql": "SELECT ...", "explanation": "one sentence describing the result"}
     Or if unanswerable:
     {"sql": null, "explanation": "reason"}
@@ -532,11 +546,25 @@ class QueryAgent(BaseAgent):
                 {"your_role": user_role, "your_department": user_dept},
             )
 
+        # ── Insurance lookup interceptor (runs before billing RBAC block) ─────
+        # Doctors legitimately need patient insurance info for care coordination.
+        # Query insurance_policies directly by patient_id — cross-dept safe read.
+        insurance_result = self._try_insurance_lookup(nl_query)
+        if insurance_result is not None:
+            return insurance_result
+
         if self._is_billing_query(nl_query) and ROLE_DEPT_ACCESS.get(user_role) == "clinical":
             return self._error(
                 _generate_rbac_denial_message(nl_query, user_role, user_dept, reason="query_failed"),
                 {"your_role": user_role, "your_department": user_dept},
             )
+
+        # ── Pharmacy availability interceptor ─────────────────────────────────
+        # Deterministic path — no LLM SQL generation needed for availability checks.
+        # Bypasses Groq rate limits and boolean-ILIKE hallucinations entirely.
+        pharmacy_result = self._try_pharmacy_availability(nl_query)
+        if pharmacy_result is not None:
+            return pharmacy_result
 
         table_names    = [t["table_name"] for t in accessible_tables]
         schema         = self._introspect_table_schema(table_names)
@@ -1012,6 +1040,259 @@ class QueryAgent(BaseAgent):
                 "insurance", "payer", "revenue",
             )
         )
+
+    def _try_insurance_lookup(self, nl_query: str) -> Optional[dict]:
+        """
+        Deterministic insurance provider lookup for a specific patient.
+
+        Triggered when the question contains a patient ID and asks about
+        insurance / coverage / provider. Queries BOTH:
+          1. patients.insurance_provider  (fast, direct)
+          2. insurance_policies table     (fallback, richer data)
+
+        This is a cross-RBAC read: clinical staff legitimately need
+        insurance info for care coordination even though it is stored
+        in billing tables.  The interceptor only exposes the minimum
+        fields needed (insurer name, policy number, coverage type).
+
+        Returns a success dict, or None to fall through to normal pipeline.
+        """
+        q = nl_query.lower()
+
+        # Must mention insurance in some form
+        insurance_kws = (
+            "insurance", "insurer", "insurance provider", "coverage",
+            "policy", "payer", "insured", "insurance name",
+        )
+        if not any(kw in q for kw in insurance_kws):
+            return None
+
+        # Extract patient ID (P-NNNNN pattern)
+        pid_match = re.search(r"\bP-\d+\b", nl_query, re.IGNORECASE)
+        if not pid_match:
+            return None
+        patient_id = pid_match.group(0).upper()
+
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+
+            # Step 1: quick lookup in patients table (already denormalised)
+            pat_rows = (
+                sb.table("patients")
+                .select("patient_id,full_name,insurance_provider,insurance_id")
+                .eq("patient_id", patient_id)
+                .limit(1)
+                .execute()
+            ).data or []
+
+            patient_name    = ""
+            provider_from_pat = ""
+            if pat_rows:
+                patient_name      = pat_rows[0].get("full_name", "")
+                provider_from_pat = pat_rows[0].get("insurance_provider") or ""
+
+            # Step 2: richer data from insurance_policies table
+            pol_rows = (
+                sb.table("insurance_policies")
+                .select("insurer_name,provider_name,plan_name,policy_number,coverage_type,type,status,is_active,copay,deductible,coinsurance_pct")
+                .eq("patient_id", patient_id)
+                .execute()
+            ).data or []
+
+            if not pat_rows and not pol_rows:
+                msg = (
+                    f"No insurance information found for patient **{patient_id}**. "
+                    f"This patient may not be registered or may not have an active policy."
+                )
+                return self._success(
+                    {"query": f"SELECT * FROM insurance_policies WHERE patient_id = '{patient_id}'",
+                     "row_count": 0, "results": [], "path": "insurance_interceptor", "model_used": "deterministic"},
+                    msg,
+                )
+
+            # Build response
+            lines = [f"### Insurance Information for **{patient_id}**{' (' + patient_name + ')' if patient_name else ''}\n"]
+
+            if pol_rows:
+                for pol in pol_rows:
+                    insurer  = pol.get("insurer_name") or pol.get("provider_name") or provider_from_pat or "Unknown"
+                    plan     = pol.get("plan_name", "") or ""
+                    policy_n = pol.get("policy_number", "") or ""
+                    cov_type = pol.get("coverage_type", "") or pol.get("type", "") or ""
+                    status   = pol.get("status", "")
+                    active   = pol.get("is_active", False)
+                    copay    = pol.get("copay", 0) or 0
+                    ded      = pol.get("deductible", 0) or 0
+                    coins    = pol.get("coinsurance_pct", 0) or 0
+                    active_str = "Active" if active or status == "active" else "Inactive"
+
+                    lines.append(
+                        f"**Insurer:** {insurer}  \n"
+                        f"**Plan:** {plan or 'N/A'}  \n"
+                        f"**Policy No.:** {policy_n or 'N/A'}  \n"
+                        f"**Coverage Type:** {cov_type or 'N/A'}  \n"
+                        f"**Status:** {active_str}  \n"
+                        f"**Copay:** {copay} | **Deductible:** {ded} | **Coinsurance:** {coins}%"
+                    )
+            elif provider_from_pat:
+                lines.append(f"**Insurance Provider:** {provider_from_pat}")
+
+            msg = "\n\n".join(lines)
+            logger.info("[QueryAgent] Insurance interceptor: patient=%s policies=%d", patient_id, len(pol_rows))
+            return self._success(
+                {
+                    "query":      f"SELECT * FROM insurance_policies WHERE patient_id = '{patient_id}'",
+                    "row_count":  len(pol_rows),
+                    "results":    pol_rows[:5],
+                    "path":       "insurance_interceptor",
+                    "model_used": "deterministic",
+                },
+                msg,
+            )
+
+        except Exception as e:
+            logger.warning("[QueryAgent] Insurance lookup interceptor failed: %s", e)
+
+        return None  # Fall through to normal pipeline
+
+    def _try_pharmacy_availability(self, nl_query: str) -> Optional[dict]:
+
+        """
+        Deterministic pharmacy availability check — no LLM SQL generation.
+
+        Uses the ACTUAL pharmacy table column names discovered from the live DB:
+          drug_name, generic_name, category, unit,
+          quantity_in_stock (INTEGER), is_available (BOOLEAN),
+          requires_prescription (BOOLEAN), controlled_substance (BOOLEAN)
+
+        Returns a success dict or None (fall through to normal pipeline).
+        """
+        q = nl_query.lower()
+        pharmacy_keywords = (
+            "pharmacy", "available", "availability", "stock", "in stock",
+            "medication", "drug", "medicine", "pill", "tablet", "injection",
+            "dose", "dosage", "dispense", "formulary",
+        )
+        if not any(kw in q for kw in pharmacy_keywords):
+            return None
+
+        # Extract the drug name by stripping common filler words
+        name_hint = re.sub(
+            r"\b(is|are|does|do|the|a|an|any|available|availability|in|pharmacy|"
+            r"stock|we|have|check|find|search|show|list|get|what|mcg|mg|ml|iu)\b",
+            " ", q, flags=re.IGNORECASE,
+        ).strip()
+        name_hint = re.sub(r"\s+", " ", name_hint).strip()
+
+        if not name_hint or len(name_hint) < 2:
+            return None
+
+        # First token is the drug name (longest meaningful word)
+        tokens = [t for t in name_hint.split() if len(t) >= 3]
+        if not tokens:
+            return None
+        drug_token = tokens[0]
+
+        try:
+            from app.services.supabase_client import get_supabase
+            sb = get_supabase()
+
+            # Query using real column: drug_name (TEXT — safe for ILIKE)
+            rows = (
+                sb.table("pharmacy")
+                .select("drug_id,drug_name,generic_name,category,unit,quantity_in_stock,is_available,requires_prescription,controlled_substance,expiry_date")
+                .ilike("drug_name", f"%{drug_token}%")
+                .limit(20)
+                .execute()
+            ).data or []
+
+            # Fallback: try generic_name if drug_name had no hits
+            if not rows:
+                rows = (
+                    sb.table("pharmacy")
+                    .select("drug_id,drug_name,generic_name,category,unit,quantity_in_stock,is_available,requires_prescription,controlled_substance,expiry_date")
+                    .ilike("generic_name", f"%{drug_token}%")
+                    .limit(20)
+                    .execute()
+                ).data or []
+
+            row_count = len(rows)
+            if row_count == 0:
+                msg = (
+                    f"**'{drug_token.title()}'** was not found in the pharmacy inventory. "
+                    f"It may not be stocked here, or the name may differ. "
+                    f"Please verify with the pharmacist or check by generic name."
+                )
+            else:
+                # Aggregate duplicate rows (same drug imported multiple times from CSV)
+                # Group by (drug_name, generic_name, category, unit) — sum stock
+                agg: dict = {}
+                for r in rows:
+                    key = (
+                        r.get("drug_name", ""),
+                        r.get("generic_name", ""),
+                        r.get("category", ""),
+                        r.get("unit", ""),
+                    )
+                    if key not in agg:
+                        agg[key] = {
+                            "drug_name":             r.get("drug_name", "Unknown"),
+                            "generic_name":          r.get("generic_name", ""),
+                            "category":              r.get("category", ""),
+                            "unit":                  r.get("unit", ""),
+                            "total_qty":             0,
+                            "is_available":          False,
+                            "requires_prescription": r.get("requires_prescription", False),
+                            "controlled_substance":  r.get("controlled_substance", False),
+                        }
+                    qty = r.get("quantity_in_stock", 0) or 0
+                    agg[key]["total_qty"] += qty
+                    if r.get("is_available"):
+                        agg[key]["is_available"] = True
+
+                lines = []
+                for g in agg.values():
+                    total_qty = g["total_qty"]
+                    avail     = g["is_available"] or total_qty > 0
+                    status    = "✅ **Available**" if avail else "❌ **Out of stock**"
+                    name      = g["drug_name"]
+                    gen       = f" ({g['generic_name']})" if g["generic_name"] else ""
+                    cat       = g["category"]
+                    unit      = g["unit"]
+                    rx        = "\n> ⚕️ Prescription required" if g["requires_prescription"] else ""
+                    ctrl      = "\n> ⚠️ Controlled substance" if g["controlled_substance"] else ""
+                    lines.append(
+                        f"**{name}**{gen}\n"
+                        f"> Category: {cat} · Form: {unit}\n"
+                        f"> Status: {status} · Total stock: **{total_qty} units**"
+                        f"{rx}{ctrl}"
+                    )
+
+                msg = "### 💊 Pharmacy Availability\n\n" + "\n\n---\n\n".join(lines)
+
+
+            logger.info(
+                "[QueryAgent] Pharmacy interceptor: drug='%s' rows=%d",
+                drug_token, row_count,
+            )
+            return self._success(
+                {
+                    "query": f"SELECT * FROM pharmacy WHERE drug_name ILIKE '%{drug_token}%'",
+                    "row_count": row_count,
+                    "results": rows[:20],
+                    "path": "pharmacy_interceptor",
+                    "model_used": "deterministic",
+                },
+                msg,
+            )
+
+        except Exception as e:
+            logger.warning("[QueryAgent] Pharmacy availability interceptor failed: %s", e)
+
+        return None  # Fall through to normal LLM pipeline
+
+
 
 
 

@@ -114,31 +114,6 @@ function BoardPasswordChangePanel({ token, onChanged }: { token: string; onChang
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  /** Safely extract a human-readable string from any FastAPI error shape */
-  const extractErrorMsg = (e: unknown): string => {
-    const detail = (e as { response?: { data?: { detail?: unknown } } })
-      ?.response?.data?.detail;
-    if (!detail) return "Password change failed. Check your current password.";
-    // Plain string error
-    if (typeof detail === "string") return detail;
-    // Password strength dict: {message, unmet_rules}
-    if (typeof detail === "object" && !Array.isArray(detail) && detail !== null) {
-      const d = detail as Record<string, unknown>;
-      if (d.message) {
-        const rules = Array.isArray(d.unmet_rules) ? ` (${(d.unmet_rules as string[]).join(", ")})` : "";
-        return `${d.message}${rules}`;
-      }
-      return JSON.stringify(detail);
-    }
-    // Pydantic v2 validation array: [{type, loc, msg, input}]
-    if (Array.isArray(detail)) {
-      return detail
-        .map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as {msg: unknown}).msg) : JSON.stringify(d)))
-        .join("; ");
-    }
-    return String(detail);
-  };
-
   const handleChange = async () => {
     setError("");
     if (!current || !next || !confirm) { setError("All fields are required."); return; }
@@ -151,7 +126,8 @@ function BoardPasswordChangePanel({ token, onChanged }: { token: string; onChang
       await configService.confirmPasswordChanged(token);
       onChanged();
     } catch (e: unknown) {
-      setError(extractErrorMsg(e));
+      const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setError(msg ?? "Password change failed. Check your current password.");
     } finally {
       setLoading(false);
     }
@@ -379,54 +355,27 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
   const [token, setToken] = useState<string | null>(null);
   const [departments, setLocalDepts] = useState<Department[]>([]);
   const [boardEmail, setBoardEmail] = useState<string | null>(null);
-  const [boardPassword, setBoardPassword] = useState<string | null>(null);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [hospitalSaved, setHospitalSaved] = useState(false);
   const [hospitalName, setHospitalName] = useState("");
+  // Password change enforcement: show change panel until completed
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [passwordChanged, setPasswordChanged] = useState(false);
-  const [isBootstrapping, setIsBootstrapping] = useState(false);
-  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
 
-  // On mount: fetch status, then auto-bootstrap if needed
+  // Fetch full status on mount
   useEffect(() => {
-    const init = async () => {
-      let currentPhase = initialPhase;
-      try {
-        const status = await configService.getStatus();
-        setConfigStatus(status);
-        currentPhase = status.phase;
-        setLocalPhase(status.phase);
-        setLocalDepts(status.departments ?? []);
-        if (status.board_email) setBoardEmail(status.board_email);
-        if (status.hospital_name) {
-          setHospitalSaved(true);
-          setHospitalName(status.hospital_name);
-        }
-      } catch {
-        // Tables missing or backend unreachable — assume bootstrap needed
-        currentPhase = "bootstrap";
+    configService.getStatus().then((status) => {
+      setConfigStatus(status);
+      setLocalPhase(status.phase);
+      setLocalDepts(status.departments ?? []);
+      setBoardEmail(status.board_email ?? null);
+      // If hospital_name already saved in DB, skip the hospital step
+      if (status.hospital_name) {
+        setHospitalSaved(true);
+        setHospitalName(status.hospital_name);
       }
-
-      // Auto-trigger bootstrap if still in bootstrap phase
-      if (currentPhase === "bootstrap") {
-        setIsBootstrapping(true);
-        try {
-          const result = await configService.triggerBootstrap();
-          setBoardEmail(result.board_email ?? "board@hospital.com");
-          setBoardPassword(result.board_password ?? "Board@1234");
-          setLocalPhase("dept_setup");
-        } catch (err: unknown) {
-          const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-          setBootstrapError(msg ?? "Bootstrap failed. Please refresh the page and try again.");
-        } finally {
-          setIsBootstrapping(false);
-        }
-      }
-    };
-    init();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    });
+  }, [setConfigStatus]);
 
   const handleLogin = async (tok: string) => {
     setToken(tok);
@@ -500,11 +449,11 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
 
   // Phase display label
   const phaseLabel: Record<SetupPhase, string> = {
-    bootstrap:   "System Initialization",
-    dept_setup:  hospitalSaved ? "Department Setup" : "Hospital Identity",
+    bootstrap: "System Initialization",
+    dept_setup: hospitalSaved ? "Department Setup" : "Hospital Identity",
     data_import: "Data Import",
-    role_setup:  "Staff & Roles",
-    complete:    "Complete",
+    role_setup: "Staff & Roles",
+    complete: "Complete",
   };
 
   return (
@@ -552,31 +501,8 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
           {/* Phase content */}
           <div className="rounded-2xl border border-border/60 bg-card/80 backdrop-blur-sm p-6 space-y-4">
 
-          {/* BOOTSTRAPPING: show spinner while creating board account */}
-            {isBootstrapping && (
-              <div className="flex flex-col items-center gap-4 py-8">
-                <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center">
-                  <Sparkles className="h-6 w-6 text-primary animate-pulse" />
-                </div>
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                <div className="text-center">
-                  <p className="text-sm font-medium">Initializing hospital system…</p>
-                  <p className="text-xs text-muted-foreground mt-1">Creating Board administrator account</p>
-                </div>
-              </div>
-            )}
-
-            {/* BOOTSTRAP ERROR */}
-            {bootstrapError && !isBootstrapping && (
-              <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 space-y-2">
-                <p className="text-sm font-semibold text-destructive">Initialization Failed</p>
-                <p className="text-xs text-muted-foreground">{bootstrapError}</p>
-                <Button size="sm" variant="outline" onClick={() => window.location.reload()}>Retry</Button>
-              </div>
-            )}
-
-            {/* PHASE: login gate — show when not bootstrapping and user not yet logged in */}
-            {!isBootstrapping && !bootstrapError && !token && phase !== "complete" && (
+            {/* PHASE: login gate — show whenever user is not authenticated, regardless of phase */}
+            {!token && phase !== "complete" && (
               <>
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold flex items-center gap-2">
@@ -584,30 +510,11 @@ export function SetupWizard({ initialPhase }: { initialPhase: SetupPhase }) {
                     Board Administrator Sign-In
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    {phase === "dept_setup" && boardPassword
-                      ? "System initialized. Sign in with the credentials below to begin configuring your hospital."
+                    {phase === "bootstrap"
+                      ? "Your Board account was created automatically. Sign in to begin setting up departments."
                       : `Setup is at the ${phase.replace("_", " ")} phase. Sign in to continue.`}
                   </p>
                 </div>
-                {/* Show auto-generated credentials after bootstrap */}
-                {boardEmail && boardPassword && (
-                  <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2">
-                    <p className="text-xs font-semibold text-primary flex items-center gap-1.5">
-                      <ShieldCheck className="h-3.5 w-3.5" /> Auto-generated Board Credentials
-                    </p>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className="text-muted-foreground">Email:</span>
-                        <code className="ml-1 font-mono text-foreground">{boardEmail}</code>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">Password:</span>
-                        <code className="ml-1 font-mono text-foreground">{boardPassword}</code>
-                      </div>
-                    </div>
-                    <p className="text-[10px] text-amber-600">⚠ You will be required to change this password after login.</p>
-                  </div>
-                )}
                 <BoardLoginPanel boardEmail={boardEmail} onLogin={handleLogin} />
               </>
             )}

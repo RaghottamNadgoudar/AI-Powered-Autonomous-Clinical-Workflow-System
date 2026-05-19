@@ -210,6 +210,105 @@ def _build_pharmacy_stats(data: list[dict]) -> tuple[list, dict, list]:
     return kpis, charts, alerts
 
 
+def _build_billing_stats(data: list[dict]) -> tuple[list, dict, list]:
+    """
+    Build billing-specific KPIs, charts, and alerts from the `billing` table.
+    Also queries claims, claim_transactions, and insurance_policies for richer stats.
+    """
+    kpis   = []
+    charts = {}
+    alerts = []
+
+    # ── Primary billing invoice stats ──────────────────────────────────────
+    total_invoices = len(data)
+    status_dist    = _count_distribution(data, "status")
+    pending_count  = status_dist.get("pending", 0)
+    paid_count     = status_dist.get("paid", 0)
+    overdue_count  = status_dist.get("overdue", 0)
+
+    total_billed = sum(
+        float(r.get("total_amount", 0) or 0) for r in data
+    )
+
+    kpis.append({"label": "Total Invoices",    "value": total_invoices,          "icon": "file-text"})
+    kpis.append({"label": "Total Billed",      "value": f"₹{total_billed:,.2f}", "icon": "dollar-sign"})
+    kpis.append({"label": "Pending Invoices",  "value": pending_count,           "icon": "clock",
+                 "status": "warning" if pending_count > 0 else "normal"})
+    kpis.append({"label": "Paid Invoices",     "value": paid_count,              "icon": "check-circle"})
+
+    charts["invoice_status"] = [
+        {"status": k.title(), "count": v}
+        for k, v in sorted(status_dist.items(), key=lambda x: -x[1])
+    ]
+
+    # ── Pull claims data for additional KPIs ───────────────────────────────
+    claims_data = _safe_query("claims", "status,total_charge,total_paid,balance", limit=500)
+    if claims_data:
+        total_claims    = len(claims_data)
+        claims_status   = _count_distribution(claims_data, "status")
+        total_charged   = sum(float(r.get("total_charge", 0) or 0) for r in claims_data)
+        total_collected = sum(float(r.get("total_paid",   0) or 0) for r in claims_data)
+        total_balance   = sum(float(r.get("balance",      0) or 0) for r in claims_data)
+
+        kpis.append({"label": "Total Claims",       "value": total_claims,                  "icon": "file-check"})
+        kpis.append({"label": "Total Collected",    "value": f"₹{total_collected:,.2f}",    "icon": "trending-up"})
+        kpis.append({"label": "Outstanding Balance","value": f"₹{total_balance:,.2f}",      "icon": "alert-circle",
+                     "status": "warning" if total_balance > 0 else "normal"})
+
+        charts["claims_status"] = [
+            {"status": k.title(), "count": v}
+            for k, v in sorted(claims_status.items(), key=lambda x: -x[1])
+        ]
+        charts["revenue_summary"] = [
+            {"label": "Charged",   "amount": round(total_charged, 2)},
+            {"label": "Collected", "amount": round(total_collected, 2)},
+            {"label": "Balance",   "amount": round(total_balance, 2)},
+        ]
+
+        if total_balance > 10000:
+            alerts.append({
+                "severity": "high",
+                "title":    f"₹{total_balance:,.0f} Outstanding Balance",
+                "description": f"{total_claims} claims have pending balances. Review and follow up.",
+            })
+
+    # ── Insurance policies summary ─────────────────────────────────────────
+    ins_data = _safe_query("insurance_policies", "status,type,insurer_name,is_active", limit=500)
+    if ins_data:
+        active_policies  = sum(1 for r in ins_data if r.get("is_active"))
+        insurer_dist     = _count_distribution(ins_data, "insurer_name")
+
+        kpis.append({"label": "Active Policies", "value": active_policies, "icon": "shield"})
+        charts["top_insurers"] = [
+            {"insurer": k[:20], "count": v}
+            for k, v in sorted(insurer_dist.items(), key=lambda x: -x[1])[:8]
+        ]
+
+    if overdue_count > 0:
+        alerts.append({
+            "severity": "critical",
+            "title":    f"{overdue_count} Overdue Invoice(s)",
+            "description": "Follow up on overdue invoices immediately to maintain cash flow.",
+        })
+
+    return kpis, charts, alerts
+
+
+    kpis = []
+    charts = {}
+    alerts = []
+    department_summaries = []  # For the department overview grid
+
+    # Build specialized stats for known departments
+    KNOWN_BUILDERS = {
+        "er":       _build_er_stats,
+        "icu":      _build_icu_stats,
+        "pharmacy": _build_pharmacy_stats,
+        "billing":  _build_billing_stats,
+    }
+
+    is_admin_view = role in ("board", "cmo", "admin", "receptionist")
+
 def _build_generic_stats(dept_slug: str, table_name: str, data: list[dict]) -> tuple[list, dict, list]:
     """
     Build generic stats for ANY table — used for custom/dynamic departments.
@@ -322,9 +421,10 @@ async def get_dashboard_stats(current_user: TokenPayload = Depends(get_current_u
 
     # Build specialized stats for known departments
     KNOWN_BUILDERS = {
-        "er": _build_er_stats,
-        "icu": _build_icu_stats,
+        "er":       _build_er_stats,
+        "icu":      _build_icu_stats,
         "pharmacy": _build_pharmacy_stats,
+        "billing":  _build_billing_stats,
     }
 
     is_admin_view = role in ("board", "cmo", "admin", "receptionist")

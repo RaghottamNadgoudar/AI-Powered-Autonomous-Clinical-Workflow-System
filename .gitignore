@@ -61,3 +61,10 @@ backend/test_*.py
 supabase
 test_email.py
 openemr
+supabase_db_data
+backend/scripts/dump_db_csv.py
+backend/scripts/check_billing_schema.py
+backend/scripts/check_insurance.py
+backend/scripts/check_pharmacy_schema.py
+backend/scripts/seed_billing_dept.py
+backend/scripts/sync_patient_insurance.py
