@@ -62,9 +62,9 @@ BED_DEPARTMENTS = {
         "display":    "ICU",
     },
     "er": {
-        "table":      "er_beds",
+        "table":      "erbeds",
         "status_col": "er_bed_status",
-        "pk_col":     "id",
+        "pk_col":     "_import_id",
         "display":    "Emergency Room",
     },
 }

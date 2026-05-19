@@ -317,5 +317,68 @@ CREATE TABLE documents (
 GRANT ALL ON documents TO anon, authenticated, service_role;
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- 5.9: Prescription Templates
+-- Used by backend/app/api/routes/prescriptions.py for PDF template management.
+-- Stores uploaded template metadata + LLM-detected field coordinates.
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.prescription_templates (
+    id                  TEXT        PRIMARY KEY,
+    name                TEXT        NOT NULL,
+    hospital_name       TEXT        NOT NULL DEFAULT '',
+    description         TEXT        NOT NULL DEFAULT '',
+    file_name           TEXT        NOT NULL DEFAULT '',
+    file_url            TEXT        NOT NULL DEFAULT '',
+    file_size           TEXT        NOT NULL DEFAULT '',
+    pages               INTEGER     NOT NULL DEFAULT 1,
+    includes            JSONB       NOT NULL DEFAULT '[]',
+    is_active           BOOLEAN     NOT NULL DEFAULT FALSE,
+    field_coords        JSONB,
+    coords_detected_at  TIMESTAMPTZ,
+    coords_model        TEXT,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+GRANT ALL ON public.prescription_templates TO anon, authenticated, service_role;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- STEP 6 : Required PostgreSQL RPC Functions
+--
+-- These functions are called by backend agents via Supabase .rpc().
+-- They must exist in the database for the system to function correctly.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+-- 6.1: execute_select_query
+-- Used by QueryAgent to execute dynamically-generated SELECT statements safely.
+-- Only SELECT is allowed; all DML/DDL is rejected at the function level.
+DROP FUNCTION IF EXISTS public.execute_select_query(text);
+
+CREATE FUNCTION public.execute_select_query(query_text TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    normalized TEXT;
+    result     JSONB;
+BEGIN
+    normalized := regexp_replace(trim(query_text), '\s+', ' ', 'g');
+
+    IF upper(left(normalized, 6)) <> 'SELECT' THEN
+        RAISE EXCEPTION 'Only SELECT statements are allowed. Got: %', left(normalized, 50);
+    END IF;
+
+    IF normalized ~* '\m(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE|EXECUTE|EXEC|CALL|MERGE|REPLACE)\M' THEN
+        RAISE EXCEPTION 'Forbidden SQL keyword detected in query.';
+    END IF;
+
+    EXECUTE format('SELECT jsonb_agg(row_to_json(t)) FROM (%s) t', normalized)
+    INTO result;
+
+    RETURN COALESCE(result, '[]'::jsonb);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.execute_select_query(TEXT) TO anon, authenticated, service_role;
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- DONE — Minimal wizard-ready schema
 -- ─────────────────────────────────────────────────────────────────────────────
