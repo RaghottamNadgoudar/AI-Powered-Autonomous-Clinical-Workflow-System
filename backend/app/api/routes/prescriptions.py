@@ -121,10 +121,10 @@ def _build_coord_overlay(rx: dict, coords: dict) -> bytes:
         pdf.cell(0, 5, _s(text))
 
     # Patient fields
-    stamp("patient_name", rx.get("patient_id", "N/A"))
+    stamp("patient_name", rx.get("_patient_name") or rx.get("patient_id", "N/A"))
     stamp("patient_id",   rx.get("prescription_id", "N/A"))
     stamp("date",         str(rx.get("created_at", ""))[:10])
-    stamp("age_sex",      f"Enc: {rx.get('encounter_id','N/A')}")
+    stamp("age_sex",      rx.get("_age_sex", ""))
     stamp("diagnosis",    _s(str(rx.get("notes","") or rx.get("status","Active"))[:70]))
 
     # Medicine slots — fill up to the number of slots the template provides
@@ -243,12 +243,12 @@ def _build_styled_fallback(rx: dict, tpl: dict) -> bytes:
         pdf.set_text_color(BR,BG,BB); pdf.cell(60,5,_s(val),0,0)
 
     C1,C2=M+3,M+CW/2+2
-    ir("Patient ID:",   rx.get("patient_id","N/A"),           C1,BT+5)
-    ir("Date:",         str(rx.get("created_at",""))[:10],     C2,BT+5)
-    ir("Prescription:", rx.get("prescription_id","N/A"),       C1,BT+14)
-    ir("Encounter:",    str(rx.get("encounter_id","N/A")),      C2,BT+14)
-    ir("Doctor ID:",    str(rx.get("doctor_id","N/A")),         C1,BT+23)
-    ir("Status:",       str(rx.get("status","active")).upper(), C2,BT+23)
+    ir("Patient:",      rx.get("_patient_name") or rx.get("patient_id","N/A"),  C1,BT+5)
+    ir("Date:",         str(rx.get("created_at",""))[:10],                      C2,BT+5)
+    ir("Rx ID:",        rx.get("prescription_id","N/A"),                        C1,BT+14)
+    ir("Age / Sex:",    rx.get("_age_sex","N/A"),                               C2,BT+14)
+    ir("Patient ID:",   rx.get("patient_id","N/A"),                             C1,BT+23)
+    ir("Status:",       str(rx.get("status","active")).upper(),                 C2,BT+23)
 
     RY=BT+BH+7; pdf.set_xy(M,RY); pdf.set_text_color(NR,NG,NB)
     pdf.set_font("Arial","B",30); pdf.cell(22,12,"Rx",0,0)
@@ -316,6 +316,34 @@ def generate_prescription_pdf(prescription_id: str):
     if not r.data:
         raise HTTPException(status_code=404, detail=f"Prescription {prescription_id} not found")
     rx = r.data[0]
+
+    # Enrich rx with patient demographics for PDF display
+    try:
+        from datetime import date as _date
+        pr = sb.table("patients").select("full_name,dob,date_of_birth,gender") \
+               .eq("patient_id", rx.get("patient_id", "")).limit(1).execute()
+        if pr.data:
+            pt = pr.data[0]
+            dob_str = pt.get("dob") or pt.get("date_of_birth", "")
+            age_str = ""
+            if dob_str:
+                try:
+                    dob = _date.fromisoformat(str(dob_str)[:10])
+                    today = _date.today()
+                    age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+                    age_str = f"{age}y"
+                except Exception:
+                    pass
+            gender_str = (pt.get("gender") or "").strip().capitalize()
+            rx["_age_sex"] = f"{age_str} / {gender_str}" if age_str else gender_str
+            rx["_patient_name"] = pt.get("full_name") or rx.get("patient_id", "N/A")
+        else:
+            rx["_age_sex"] = ""
+            rx["_patient_name"] = rx.get("patient_id", "N/A")
+    except Exception as _e:
+        logger.warning(f"[Prescriptions] Patient lookup for PDF failed: {_e}")
+        rx["_age_sex"] = ""
+        rx["_patient_name"] = rx.get("patient_id", "N/A")
 
     tpl = _get_active_template(sb)
     logger.info(f"[Prescriptions] PDF for {prescription_id} | template: {tpl['template_name']}")

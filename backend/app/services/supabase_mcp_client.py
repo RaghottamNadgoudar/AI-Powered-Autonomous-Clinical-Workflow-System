@@ -272,28 +272,30 @@ class SupabaseMCPClient:
             f"Accessible tables: {', '.join(accessible_tables)}\n\n"
             f"Database schema:\n{schema_context}\n\n"
             "RULES:\n"
-            "1. Use execute_sql with SELECT queries ONLY — never INSERT/UPDATE/DELETE/DROP.\n"
-            "2. CRITICAL: Only pass 'query' to execute_sql — no other parameters.\n"
+            "1. ALWAYS call execute_sql to answer the question — never answer from memory.\n"
+            "2. Use execute_sql with SELECT queries ONLY — never INSERT/UPDATE/DELETE/DROP.\n"
+            "3. CRITICAL: Only pass 'query' to execute_sql — no other parameters.\n"
             "   Correct: execute_sql({\"query\": \"SELECT ...\"})\n"
-            "3. For 'how many' / 'count' / 'total' queries: use COUNT(*) with no LIMIT.\n"
-            "4. For listing queries: add LIMIT 50.\n"
-            "5. ID LOOKUPS vs FREE-TEXT SEARCH — this is critical:\n"
+            "4. For 'how many' / 'count' / 'total' queries: use COUNT(*) with no LIMIT.\n"
+            "5. For listing queries: add LIMIT 50.\n"
+            "6. ID LOOKUPS vs FREE-TEXT SEARCH — this is critical:\n"
             "   • Structured IDs (patient_id, drug_id, policy_id, visit_id, claim_id,\n"
             "     any column ending in _id or _number): EXACT match = 'value' only.\n"
             "     NEVER use ILIKE for IDs — ILIKE '%P-1004%' matches P-10040, P-10041, etc.!\n"
             "   • Free-text fields (name, description, notes, diagnosis, status, drug_name):\n"
             "     use ILIKE '%value%' for case-insensitive search.\n"
-            "6. Use ONLY the exact column and table names from the schema above — never guess.\n"
-            "7. After getting results, respond in clear, well-formatted **markdown**:\n"
+            "7. BOOLEAN COLUMNS (type = boolean): NEVER use ILIKE or LIKE on boolean columns.\n"
+            "   Use: column = true  OR  column = false\n"
+            "   WRONG: is_available ILIKE '%true%'  ← runtime error!\n"
+            "   For pharmacy availability: WHERE drug_name ILIKE '%X%' AND quantity_in_stock > 0\n"
+            "8. NUMERIC COLUMNS: NEVER use ILIKE/LIKE. Use =, >, <, >=, <=.\n"
+            "9. Use ONLY the exact column and table names from the schema above — never guess.\n"
+            "10. After getting results, respond in clear, well-formatted **markdown**:\n"
             "   - Use **bold** for field labels: e.g. **Insurance Provider:** Aetna\n"
             "   - For multiple records, use a markdown table.\n"
             "   - Start with a 1-sentence summary of what was found.\n"
             "   - Never output raw JSON or SQL in your final answer.\n"
-            "8. If the query mentions a patient ID (e.g., P-0446), always confirm it in your response.\n\n"
-            "STATUS SYNONYMS:\n"
-            "  vacant/free/empty → ILIKE '%available%'\n"
-            "  occupied/in use   → ILIKE '%occupied%'\n"
-            "  maintenance       → ILIKE '%maintenance%' OR ILIKE '%cleaning%'\n\n"
+            "11. If the query mentions a patient ID (e.g., P-0446), always confirm it in your response.\n\n"
             "Always be concise and professional."
         )
 
@@ -307,11 +309,17 @@ class SupabaseMCPClient:
         last_tool_text: str = ""
 
         for iteration in range(max_iterations):
+            # Force tool use on first iteration — prevents LLM from answering
+            # from training knowledge without querying the database.
+            # On subsequent iterations (synthesis), allow auto so the LLM can
+            # produce a final natural-language answer.
+            effective_tool_choice = "required" if (iteration == 0 and openai_tools) else "auto"
+
             response = await client.chat.completions.create(
                 model=model,
                 messages=messages,
                 tools=openai_tools if openai_tools else None,
-                tool_choice="auto" if openai_tools else None,
+                tool_choice=effective_tool_choice if openai_tools else None,
                 max_tokens=1024,
                 temperature=0.1,
             )

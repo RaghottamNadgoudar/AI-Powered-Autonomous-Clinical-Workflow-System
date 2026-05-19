@@ -22,7 +22,7 @@ class MarkdownFormatterService:
         self._initialize_client()
     
     def _initialize_client(self):
-        """Initialize OpenAI client for Groq (llama-3.3-70b-versatile) — fast markdown formatting."""
+        """Initialize Groq client for fast markdown formatting, with OpenRouter fallback."""
         try:
             http_client = httpx.Client(timeout=8.0)
             self.client = openai.OpenAI(
@@ -31,9 +31,22 @@ class MarkdownFormatterService:
                 http_client=http_client,
             )
         except Exception as e:
-            logger.warning(f"[MarkdownFormatter] Failed to initialize client: {e}")
+            logger.warning(f"[MarkdownFormatter] Failed to initialize Groq client: {e}")
             self.client = None
-    
+
+    def _get_fallback_client(self):
+        """Return an OpenRouter client for use when Groq is rate-limited."""
+        try:
+            http_client = httpx.Client(timeout=15.0)
+            return openai.OpenAI(
+                api_key=settings.active_low_reasoning_api_key,
+                base_url=settings.active_low_reasoning_base_url,
+                http_client=http_client,
+            ), settings.active_low_reasoning_model
+        except Exception as e:
+            logger.warning(f"[MarkdownFormatter] Failed to initialize fallback client: {e}")
+            return None, None
+
     def format_as_markdown(
         self,
         content: str,
@@ -42,52 +55,63 @@ class MarkdownFormatterService:
     ) -> str:
         """
         Convert plain text response to beautiful markdown.
-        
+        Tries Groq first; on 429 rate-limit, falls back to OpenRouter.
+
         Args:
             content: The response content to format
             query: Optional user query for context
             preserve_structure: If True, preserve structured data format (for DB results)
-        
+
         Returns:
             Beautifully formatted markdown string
         """
-        # Skip formatting if client not available
         if not self.client:
             return content
-        
-        # Skip if already well-formatted (has markdown headers, lists, etc.)
+
         if self._is_already_formatted(content):
             return content
-        
-        # Skip if it's a structured database result (preserve the custom format)
+
         if preserve_structure and content.startswith("Found ") and "[1]" in content:
             return self._enhance_structured_format(content)
-        
-        # Skip very short responses
+
         if len(content.strip()) < 20:
             return content
-        
+
+        prompt = self._build_formatting_prompt(content, query)
+
+        # Try Groq first
         try:
-            prompt = self._build_formatting_prompt(content, query)
-            
             response = self.client.chat.completions.create(
-                model=settings.groq_sql_model,  # llama-3.3-70b-versatile
+                model=settings.groq_sql_model,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=800,
                 temperature=0.3,
             )
-            
             formatted = response.choices[0].message.content.strip()
-            
-            # Validate the formatted response
             if self._is_valid_markdown(formatted, content):
                 return formatted
-            else:
-                logger.warning("[MarkdownFormatter] Validation failed, returning original")
-                return content
-                
+            return content
         except Exception as e:
-            logger.warning(f"[MarkdownFormatter] Formatting failed: {e}")
+            err_str = str(e)
+            # On rate limit — try OpenRouter fallback instead of giving up
+            if "429" in err_str or "rate_limit" in err_str.lower():
+                logger.warning("[MarkdownFormatter] Groq rate-limited — falling back to OpenRouter")
+                try:
+                    fb_client, fb_model = self._get_fallback_client()
+                    if fb_client and fb_model:
+                        response = fb_client.chat.completions.create(
+                            model=fb_model,
+                            messages=[{"role": "user", "content": prompt}],
+                            max_tokens=800,
+                            temperature=0.3,
+                        )
+                        formatted = response.choices[0].message.content.strip()
+                        if self._is_valid_markdown(formatted, content):
+                            return formatted
+                except Exception as fb_e:
+                    logger.warning(f"[MarkdownFormatter] Fallback also failed: {fb_e}")
+            else:
+                logger.warning(f"[MarkdownFormatter] Formatting failed: {e}")
             return content
     
     def _build_formatting_prompt(self, content: str, query: Optional[str]) -> str:
