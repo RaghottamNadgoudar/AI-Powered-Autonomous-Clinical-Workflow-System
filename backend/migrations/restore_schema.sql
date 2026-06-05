@@ -651,7 +651,31 @@ ALTER TABLE public.shifts DISABLE ROW LEVEL SECURITY;
 GRANT ALL ON TABLE public.shifts TO anon, authenticated, service_role;
 
 
--- ── 9. GRANT ALL SEQUENCES ────────────────────────────────────────────────────
+-- ── 9. DB TRIGGERS & FUNCTIONS ──────────────────────────────────────────────────
+
+-- Auto-sync patients.insurance_provider whenever insurance_policies is inserted/updated
+CREATE OR REPLACE FUNCTION public.sync_patient_insurance_provider()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF (NEW.is_active = true OR NEW.status = 'active') THEN
+        UPDATE public.patients
+        SET insurance_provider = COALESCE(NEW.insurer_name, NEW.provider_name),
+            insurance_id       = NEW.policy_number,
+            updated_at         = NOW()
+        WHERE patient_id = NEW.patient_id
+          AND (insurance_provider IS NULL OR insurance_provider = '' OR insurance_provider IS DISTINCT FROM COALESCE(NEW.insurer_name, NEW.provider_name));
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_sync_patient_insurance ON public.insurance_policies;
+CREATE TRIGGER trg_sync_patient_insurance
+AFTER INSERT OR UPDATE ON public.insurance_policies
+FOR EACH ROW EXECUTE FUNCTION public.sync_patient_insurance_provider();
+
+
+-- ── 10. GRANT ALL SEQUENCES ───────────────────────────────────────────────────
 DO $$
 DECLARE seq_name TEXT;
 BEGIN
@@ -663,5 +687,6 @@ BEGIN
 END $$;
 
 
--- ── 10. RELOAD POSTGREST SCHEMA CACHE ────────────────────────────────────────
+-- ── 11. RELOAD POSTGREST SCHEMA CACHE ────────────────────────────────────────
+
 SELECT pg_notify('pgrst', 'reload schema');
