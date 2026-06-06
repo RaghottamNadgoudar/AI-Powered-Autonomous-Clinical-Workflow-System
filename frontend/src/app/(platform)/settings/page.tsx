@@ -17,8 +17,10 @@ import {
   Settings, Brain, Layers, Shield, KeyRound, User, Building2,
   CheckCircle, AlertTriangle, RefreshCw, Loader2, Server,
   Activity, Clock, Database, HeartPulse, Zap, ShieldCheck,
-  FileText, Globe, Cpu,
+  FileText, Globe, Cpu, Bell, Mail, Volume2, VolumeX,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { useNotificationStore, NotificationPreferences } from "@/store/notification-store";
 
 const isAdmin = (role: HospitalRole) =>
   [HospitalRole.BOARD, HospitalRole.CMO, HospitalRole.ADMIN].includes(role);
@@ -415,6 +417,163 @@ function SecurityTab() {
   );
 }
 
+// ── Notification Preferences Tab (ALL roles) ──────────────────────────────────
+
+function PreferenceToggleRow({
+  label, description, checked, onToggle, icon: Icon,
+}: {
+  label: string; description: string; checked: boolean;
+  onToggle: () => void; icon: any;
+}) {
+  return (
+    <div className="flex items-center justify-between py-3 border-b border-border/40 last:border-0">
+      <div className="flex items-start gap-3">
+        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+          <Icon className="h-4 w-4 text-primary" />
+        </div>
+        <div>
+          <p className="text-sm font-medium">{label}</p>
+          <p className="text-xs text-muted-foreground">{description}</p>
+        </div>
+      </div>
+      <Switch checked={checked} onCheckedChange={onToggle} />
+    </div>
+  );
+}
+
+function NotificationPrefsTab() {
+  const { preferences, updatePreferences } = useNotificationStore();
+
+  const toggle = (key: keyof NotificationPreferences) => {
+    updatePreferences({ [key]: !preferences[key] } as any);
+  };
+
+  const CATEGORY_ROWS = [
+    {
+      key: "admissions" as const,
+      label: "Patient Admissions",
+      description: "Notify when a new patient is admitted to any department",
+      icon: HeartPulse,
+    },
+    {
+      key: "billing" as const,
+      label: "Billing & Invoices",
+      description: "Notify when a new invoice or charge is generated",
+      icon: Database,
+    },
+    {
+      key: "emergency" as const,
+      label: "Emergency Overrides",
+      description: "Critical break-glass access events — always recommended on",
+      icon: ShieldCheck,
+    },
+    {
+      key: "custom_messages" as const,
+      label: "Messages from Colleagues",
+      description: "In-app messages sent from other staff members",
+      icon: Mail,
+    },
+    {
+      key: "pharmacy" as const,
+      label: "Pharmacy & Prescriptions",
+      description: "Drug dispense events and prescription alerts",
+      icon: Zap,
+    },
+    {
+      key: "system" as const,
+      label: "System Events",
+      description: "Platform health alerts and configuration updates",
+      icon: Server,
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {/* Category toggles */}
+      <Card className="border-border/60">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Bell className="h-4 w-4 text-primary" />Notification Categories
+          </CardTitle>
+          <CardDescription>Choose which types of events you want to be notified about</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {CATEGORY_ROWS.map((row) => (
+            <PreferenceToggleRow
+              key={row.key}
+              label={row.label}
+              description={row.description}
+              checked={preferences[row.key] as boolean}
+              onToggle={() => toggle(row.key)}
+              icon={row.icon}
+            />
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Sound + Severity */}
+      <Card className="border-border/60">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Volume2 className="h-4 w-4 text-primary" />Sound & Severity
+          </CardTitle>
+          <CardDescription>Control audio alerts and the minimum priority level to display</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {/* Sound toggle */}
+          <div className="flex items-center justify-between py-3 border-b border-border/40">
+            <div className="flex items-start gap-3">
+              <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                {preferences.sound_on_email ? (
+                  <Volume2 className="h-4 w-4 text-primary" />
+                ) : (
+                  <VolumeX className="h-4 w-4 text-muted-foreground" />
+                )}
+              </div>
+              <div>
+                <p className="text-sm font-medium">Email Send Sound</p>
+                <p className="text-xs text-muted-foreground">
+                  Play a beep sound in the browser whenever an email notification is dispatched
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={preferences.sound_on_email}
+              onCheckedChange={() => toggle("sound_on_email")}
+            />
+          </div>
+
+          {/* Severity threshold */}
+          <div className="pt-3">
+            <p className="text-sm font-medium mb-2">Minimum Severity to Show</p>
+            <p className="text-xs text-muted-foreground mb-3">
+              Notifications below this level will be silently discarded
+            </p>
+            <div className="flex gap-2">
+              {(["low", "medium", "high", "critical"] as const).map((level) => (
+                <button
+                  key={level}
+                  onClick={() => updatePreferences({ min_severity: level })}
+                  className={`flex-1 py-2 rounded-lg border text-xs font-semibold transition-all ${
+                    preferences.min_severity === level
+                      ? level === "critical" ? "bg-red-500 border-red-500 text-white"
+                        : level === "high" ? "bg-orange-500 border-orange-500 text-white"
+                        : level === "medium" ? "bg-yellow-500 border-yellow-500 text-black"
+                        : "bg-blue-500 border-blue-500 text-white"
+                      : "bg-background border-border text-muted-foreground hover:bg-accent"
+                  }`}
+                >
+                  {level.charAt(0).toUpperCase() + level.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 // ── Departments Tab (Board / CMO / Admin) ─────────────────────────────────────
 
 function DepartmentsTab() {
@@ -497,6 +656,9 @@ export default function SettingsPage() {
           <TabsTrigger value="security" className="gap-1.5">
             <Shield className="h-3.5 w-3.5" />Security
           </TabsTrigger>
+          <TabsTrigger value="notifications" className="gap-1.5">
+            <Bell className="h-3.5 w-3.5" />Notifications
+          </TabsTrigger>
           {adminUser && (
             <TabsTrigger value="system" className="gap-1.5">
               <Server className="h-3.5 w-3.5" />System
@@ -516,6 +678,7 @@ export default function SettingsPage() {
 
         <TabsContent value="profile"><ProfileTab /></TabsContent>
         <TabsContent value="security"><SecurityTab /></TabsContent>
+        <TabsContent value="notifications"><NotificationPrefsTab /></TabsContent>
         {adminUser && <TabsContent value="system"><SystemTab /></TabsContent>}
         {boardOrCmo && <TabsContent value="ai"><AITab /></TabsContent>}
         {adminUser && <TabsContent value="departments"><DepartmentsTab /></TabsContent>}
