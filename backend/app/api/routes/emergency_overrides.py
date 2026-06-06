@@ -83,6 +83,44 @@ async def grant_emergency_override(
             justification=request.justification,
             duration_hours=request.duration_hours
         )
+
+        # ── Mandatory CMO/Board notification: DB rows (Realtime) + email ──────
+        try:
+            from app.services.notification_service import (
+                send_emergency_override_email, notify_department,
+            )
+            override_id = result.get("id", "N/A")
+            send_emergency_override_email(
+                override_id      = override_id,
+                granted_to_name  = result.get("granted_to_user_id", "N/A"),
+                granted_to_dept  = request.department,
+                granted_by_name  = current_user.full_name or current_user.sub,
+                justification    = request.justification,
+                duration_hours   = request.duration_hours,
+            )
+            # Save DB rows for in-app delivery to CMO and Board
+            for auth_role_dept in ["admin", "compliance"]:
+                notify_department(
+                    department=auth_role_dept,
+                    title=f"EMERGENCY OVERRIDE ACTIVATED [{override_id}]",
+                    description=(
+                        f"Break-glass override granted by {current_user.full_name or 'staff'}. "
+                        f"Department: {request.department.upper()}. "
+                        f"Duration: {request.duration_hours}h. "
+                        f"Justification: {request.justification[:80]}. "
+                        f"Mandatory review required."
+                    ),
+                    severity="critical",
+                    category="emergency",
+                    roles=["cmo", "board", "dept_head"],
+                    source_event_id_prefix=f"OVR:{override_id}",
+                )
+        except Exception as notif_err:
+            import logging
+            logging.getLogger(__name__).warning(
+                "[EmergencyOverride] Notification failed (non-fatal): %s", notif_err
+            )
+
         return result
     except PermissionError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
