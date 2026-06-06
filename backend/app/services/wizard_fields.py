@@ -196,6 +196,15 @@ WIZARD_DEFINITIONS: dict[str, dict] = {
                 "options": [f"{k} — {v.split('—')[1].strip()}" for k, v in ACUITY_LABELS.items()],
                 "group": "Admission",
             },
+            {
+                "key": "notify_doctor_email",
+                "label": "Notify Doctor via Email?",
+                "type": "select",
+                "required": False,
+                "options": ["no", "yes"],
+                "group": "Notification",
+                "description": "If yes, an email alert will be sent to the department doctor. Recipient chosen in chat after submission.",
+            },
         ],
     },
 

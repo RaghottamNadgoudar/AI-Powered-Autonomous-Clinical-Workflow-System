@@ -137,7 +137,8 @@ def _run_admission_wizard(fields: dict, user: TokenPayload) -> dict:
         _ADMISSION_SESSIONS,
         STAGE_PATIENT_TYPE, STAGE_PATIENT_ID, STAGE_NAME, STAGE_DOB,
         STAGE_GENDER, STAGE_BLOOD_TYPE, STAGE_CONTACT, STAGE_DEPARTMENT,
-        STAGE_COMPLAINT, STAGE_ACUITY, STAGE_CONFIRM, STAGE_DONE,
+        STAGE_COMPLAINT, STAGE_ACUITY, STAGE_CONFIRM,
+        STAGE_NOTIFY_ASK, STAGE_NOTIFY_PICK_DOCTOR, STAGE_DONE,
     )
 
     patient_type = fields.get("patient_type", "new").strip().lower()
@@ -160,18 +161,24 @@ def _run_admission_wizard(fields: dict, user: TokenPayload) -> dict:
     raw_acuity = fields.get("acuity_score", "3")
     acuity_score = str(raw_acuity).split("—")[0].strip() if "—" in str(raw_acuity) else str(raw_acuity).strip()
 
+    # Determine email notification preference from the wizard form field
+    notify_email = fields.get("notify_doctor_email", "no").strip().lower()
+
     stage_answers = {
-        STAGE_PATIENT_TYPE: patient_type,
-        STAGE_PATIENT_ID:   fields.get("patient_id", "").strip(),
-        STAGE_NAME:         fields.get("full_name", "").strip(),
-        STAGE_DOB:          fields.get("date_of_birth", "").strip(),
-        STAGE_GENDER:       fields.get("gender", "").strip(),
-        STAGE_BLOOD_TYPE:   fields.get("blood_type", "").strip(),
-        STAGE_CONTACT:      fields.get("contact_number", "none").strip(),
-        STAGE_DEPARTMENT:   fields.get("department", "").strip().lower(),
-        STAGE_COMPLAINT:    fields.get("chief_complaint", "").strip(),
-        STAGE_ACUITY:       acuity_score,
-        STAGE_CONFIRM:      "yes",
+        STAGE_PATIENT_TYPE:       patient_type,
+        STAGE_PATIENT_ID:         fields.get("patient_id", "").strip(),
+        STAGE_NAME:               fields.get("full_name", "").strip(),
+        STAGE_DOB:                fields.get("date_of_birth", "").strip(),
+        STAGE_GENDER:             fields.get("gender", "").strip(),
+        STAGE_BLOOD_TYPE:         fields.get("blood_type", "").strip(),
+        STAGE_CONTACT:            fields.get("contact_number", "none").strip(),
+        STAGE_DEPARTMENT:         fields.get("department", "").strip().lower(),
+        STAGE_COMPLAINT:          fields.get("chief_complaint", "").strip(),
+        STAGE_ACUITY:             acuity_score,
+        STAGE_CONFIRM:            "yes",
+        # Notification stages — auto-answer based on form field
+        STAGE_NOTIFY_ASK:         "yes" if notify_email == "yes" else "no",
+        STAGE_NOTIFY_PICK_DOCTOR: "all",   # if yes, notify all doctors in dept
     }
 
     last_result = first
