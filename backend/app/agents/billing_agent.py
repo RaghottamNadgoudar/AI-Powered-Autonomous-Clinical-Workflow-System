@@ -310,6 +310,44 @@ class BillingAgent(BaseAgent):
             from app.services.billing_service import BillingService
             svc = BillingService()
             invoice = svc.generate_invoice(enc_id, created_by=user_id)
+
+            # ── Notify billing staff: DB row (Realtime) + email ──────────
+            try:
+                from app.services.notification_service import (
+                    get_all_staff, send_billing_notification_email, notify_department,
+                )
+                billing_staff = get_all_staff(roles=["billing_staff", "billing_admin", "admin"])
+                billing_emails = [
+                    s.get("contact_email") or s.get("email")
+                    for s in billing_staff
+                    if s.get("contact_email") or s.get("email")
+                ]
+                if billing_emails:
+                    send_billing_notification_email(
+                        invoice_id   = invoice.get("invoice_id", enc_id),
+                        encounter_id = enc_id,
+                        patient_id   = invoice.get("patient_id", "N/A"),
+                        total_amount = float(invoice.get("total_amount", 0)),
+                        recipient_emails = billing_emails,
+                    )
+                # Save DB notification rows for in-app delivery (billing + finance depts)
+                inv_id = invoice.get("invoice_id", enc_id)
+                for dept in ["billing", "finance"]:
+                    notify_department(
+                        department=dept,
+                        title=f"New Invoice Generated - {inv_id}",
+                        description=(
+                            f"Invoice {inv_id} generated for encounter {enc_id}. "
+                            f"Total: ${float(invoice.get('total_amount', 0)):.2f}. "
+                            f"Log in to review and process."
+                        ),
+                        severity="medium",
+                        category="billing",
+                        source_event_id_prefix=f"INV:{inv_id}",
+                    )
+            except Exception as notif_err:
+                logger.warning("[BillingAgent] billing notification failed (non-fatal): %s", notif_err)
+
             return self._success(
                 invoice,
                 f"Invoice generated!\n"
@@ -317,7 +355,8 @@ class BillingAgent(BaseAgent):
                 f"  Patient      : {invoice['patient_id']}\n"
                 f"  Total Amount : ${float(invoice['total_amount']):.2f}\n"
                 f"  Insurance    : {invoice.get('insurance_provider') or 'Self-pay'}\n"
-                f"  Status       : PENDING"
+                f"  Status       : PENDING\n"
+                f"  📧 Billing staff notified."
             )
         except (ValueError, RuntimeError) as e:
             return self._error(str(e))
