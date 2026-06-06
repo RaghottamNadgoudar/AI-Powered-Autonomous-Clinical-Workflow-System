@@ -38,18 +38,20 @@ _ADMISSION_SESSIONS = WizardSessionStore("admission")
 
 
 # ── Conversation stages ──────────────────────────────────────────────────────
-STAGE_PATIENT_TYPE = "patient_type"
-STAGE_PATIENT_ID   = "patient_id"
-STAGE_NAME         = "name"
-STAGE_DOB          = "dob"
-STAGE_GENDER       = "gender"
-STAGE_BLOOD_TYPE   = "blood_type"
-STAGE_CONTACT      = "contact"
-STAGE_DEPARTMENT   = "department"
-STAGE_COMPLAINT    = "complaint"
-STAGE_ACUITY       = "acuity"
-STAGE_CONFIRM      = "confirm"
-STAGE_DONE         = "done"
+STAGE_PATIENT_TYPE      = "patient_type"
+STAGE_PATIENT_ID        = "patient_id"
+STAGE_NAME              = "name"
+STAGE_DOB               = "dob"
+STAGE_GENDER            = "gender"
+STAGE_BLOOD_TYPE        = "blood_type"
+STAGE_CONTACT           = "contact"
+STAGE_DEPARTMENT        = "department"
+STAGE_COMPLAINT         = "complaint"
+STAGE_ACUITY            = "acuity"
+STAGE_CONFIRM           = "confirm"
+STAGE_NOTIFY_ASK        = "notify_ask"         # Ask: send email to dept doctor?
+STAGE_NOTIFY_PICK_DOCTOR = "notify_pick_doctor" # Show doctor list; pick who to email
+STAGE_DONE              = "done"
 
 VALID_BLOOD_TYPES = ["a+", "a-", "b+", "b-", "o+", "o-", "ab+", "ab-", "unknown"]
 
@@ -240,17 +242,19 @@ class AdmissionAgent(BaseAgent):
         stage   = session["stage"]
 
         handlers = {
-            STAGE_PATIENT_TYPE: self._handle_patient_type,
-            STAGE_PATIENT_ID:   self._handle_patient_id,
-            STAGE_NAME:         self._handle_name,
-            STAGE_DOB:          self._handle_dob,
-            STAGE_GENDER:       self._handle_gender,
-            STAGE_BLOOD_TYPE:   self._handle_blood_type,
-            STAGE_CONTACT:      self._handle_contact,
-            STAGE_DEPARTMENT:   self._handle_department,
-            STAGE_COMPLAINT:    self._handle_complaint,
-            STAGE_ACUITY:       self._handle_acuity,
-            STAGE_CONFIRM:      self._handle_confirm,
+            STAGE_PATIENT_TYPE:       self._handle_patient_type,
+            STAGE_PATIENT_ID:         self._handle_patient_id,
+            STAGE_NAME:               self._handle_name,
+            STAGE_DOB:                self._handle_dob,
+            STAGE_GENDER:             self._handle_gender,
+            STAGE_BLOOD_TYPE:         self._handle_blood_type,
+            STAGE_CONTACT:            self._handle_contact,
+            STAGE_DEPARTMENT:         self._handle_department,
+            STAGE_COMPLAINT:          self._handle_complaint,
+            STAGE_ACUITY:             self._handle_acuity,
+            STAGE_CONFIRM:            self._handle_confirm,
+            STAGE_NOTIFY_ASK:         self._handle_notify_ask,
+            STAGE_NOTIFY_PICK_DOCTOR: self._handle_notify_pick_doctor,
         }
 
         if stage == STAGE_DONE:
@@ -496,8 +500,7 @@ class AdmissionAgent(BaseAgent):
             }).execute()
             logger.info("[AdmissionAgent] Admission %s: patient %s → %s", admission_id, patient_id, dept)
 
-            # 4. Done
-            session["stage"] = STAGE_DONE
+            # 4. Build success message
             dept_display = cfg.get("display", dept.upper())
             stats        = _get_bed_stats(dept)
 
@@ -505,7 +508,7 @@ class AdmissionAgent(BaseAgent):
                 bed_num  = allocated_bed.get("bed_number") or bed_id
                 bed_zone = allocated_bed.get("ward") or allocated_bed.get("zone") or "—"
                 success_msg = (
-                    f"Patient admitted successfully!\n\n"
+                    f"✅ Patient admitted successfully!\n\n"
                     f"Admission ID  : {admission_id}\n"
                     f"Patient ID    : {patient_id}\n"
                     f"Patient       : {data.get('full_name', 'N/A')}\n"
@@ -518,7 +521,7 @@ class AdmissionAgent(BaseAgent):
                 )
             elif cfg.get("table") and not bed_id:
                 success_msg = (
-                    f"Admission recorded — no bed available yet.\n\n"
+                    f"✅ Admission recorded — no bed available yet.\n\n"
                     f"Admission ID  : {admission_id}\n"
                     f"Patient ID    : {patient_id}\n"
                     f"Department    : {dept_display}\n"
@@ -527,9 +530,8 @@ class AdmissionAgent(BaseAgent):
                     f"Complaint     : {data.get('chief_complaint', 'N/A')}"
                 )
             else:
-                # General ward — no bed tracking
                 success_msg = (
-                    f"Patient admitted to General Ward!\n\n"
+                    f"✅ Patient admitted to General Ward!\n\n"
                     f"Admission ID  : {admission_id}\n"
                     f"Patient ID    : {patient_id}\n"
                     f"Patient       : {data.get('full_name', 'N/A')}\n"
@@ -539,9 +541,7 @@ class AdmissionAgent(BaseAgent):
                     f"Admitted at {datetime.now().strftime('%Y-%m-%d %H:%M')} by {session['user_role']}."
                 )
 
-            # ── Event side effect: auto-create open encounter ─────────────────
-            # Mirrors OpenEMR's ServiceSaveEvent — admission confirmation
-            # automatically opens a clinical encounter for the patient.
+            # ── Auto-create encounter ─────────────────────────────────────────
             encounter_id = None
             try:
                 from app.services.encounter_service import EncounterService
@@ -565,27 +565,201 @@ class AdmissionAgent(BaseAgent):
                     "[AdmissionAgent] Encounter auto-creation failed (non-fatal): %s", enc_err
                 )
 
-            return self._success(
-                {
-                    "session_id":      sid,
-                    "admission_id":    admission_id,
-                    "encounter_id":    encounter_id,
-                    "patient_id":      patient_id,
-                    "department":      dept,
-                    "bed_id":          bed_id,
-                    "bed_allocated":   bed_id is not None,
-                    "patient_created": not bool(data.get("patient_id")),
-                },
-                success_msg + (
-                    f"\n\nEncounter ID  : {encounter_id}\n"
-                    f"(Clinical encounter opened automatically — use it to add diagnoses and procedure charges.)"
-                    if encounter_id else ""
-                ),
+            # ── Store admission result in session for notification stages ─────
+            session["data"]["_admission_id"]  = admission_id
+            session["data"]["_patient_id"]    = patient_id
+            session["data"]["_encounter_id"]  = encounter_id
+            session["data"]["_bed_id"]        = bed_id
+            session["data"]["_success_msg"]   = success_msg + (
+                f"\n\nEncounter ID  : {encounter_id}\n"
+                f"(Clinical encounter opened automatically.)"
+                if encounter_id else ""
+            )
+
+            # ── Move to notification opt-in stage ────────────────────────────
+            session["stage"] = STAGE_NOTIFY_ASK
+            return self._ask(
+                sid, STAGE_NOTIFY_ASK,
+                f"{success_msg}\n\n"
+                f"📬 Would you like to send an email notification to a doctor in {dept_display}?\n\n"
+                f"  yes — Choose a doctor to email\n"
+                f"  no  — Skip (dashboard alert only)"
             )
 
         except Exception as e:
             logger.error("[AdmissionAgent] Admission failed: %s", e)
             return self._error(f"Admission failed: {str(e)}")
+
+    def _handle_notify_ask(self, sid, session, msg):
+        """Stage: user answers yes/no to email notification."""
+        answer = msg.lower().strip()
+        data   = session["data"]
+        dept   = data.get("department", "")
+
+        if answer in ("no", "n", "skip"):
+            # No email — save DB notification so all dept staff see it in their bell panel
+            try:
+                from app.services.notification_service import notify_department
+                admission_id = data.get("_admission_id", "ADM")
+                notify_department(
+                    department=dept,
+                    title=f"New Patient Admission — {dept.upper()}",
+                    description=(
+                        f"A new patient has been admitted to {dept.upper()}. "
+                        f"Admission ID: {admission_id}. "
+                        f"Acuity: {data.get('acuity_score', 'N/A')}/10. "
+                        f"Complaint: {data.get('chief_complaint', 'N/A')}"
+                    ),
+                    severity="high" if (data.get("acuity_score") or 1) < 8 else "critical",
+                    category="admission",
+                    patient_id=data.get("_patient_id"),
+                    source_event_id_prefix=f"ADM:{admission_id}",
+                )
+            except Exception as _ne:
+                logger.warning("[AdmissionAgent] DB notify_department failed (non-fatal): %s", _ne)
+            session["stage"] = STAGE_DONE
+            return self._success(
+                {"session_id": sid, "admission_id": data.get("_admission_id"),
+                 "patient_id": data.get("_patient_id"), "email_sent": False},
+                data.get("_success_msg", "Admission complete.") +
+                "\n\n✅ Dashboard notification sent to department staff.",
+            )
+
+        if answer in ("yes", "y"):
+            # Fetch dept doctors from DB
+            try:
+                from app.services.notification_service import get_department_staff
+                doctors = get_department_staff(
+                    department=dept,
+                    roles=["doctor", "dept_head", "cmo"],
+                )
+            except Exception as e:
+                logger.error("[AdmissionAgent] fetch doctors failed: %s", e)
+                doctors = []
+
+            if not doctors:
+                session["stage"] = STAGE_DONE
+                return self._success(
+                    {"session_id": sid, "admission_id": data.get("_admission_id"),
+                     "email_sent": False},
+                    data.get("_success_msg", "Admission complete.") +
+                    f"\n\n⚠️ No doctors found in {dept.upper()} to notify. Admission complete.",
+                )
+
+            # Store doctor list in session
+            session["data"]["_doctors"] = doctors
+
+            lines = [f"  {i+1}. {d.get('full_name', 'Unknown')} ({d.get('role', '').replace('_',' ').title()})" for i, d in enumerate(doctors)]
+            doctor_list = "\n".join(lines)
+
+            session["stage"] = STAGE_NOTIFY_PICK_DOCTOR
+            return self._ask(
+                sid, STAGE_NOTIFY_PICK_DOCTOR,
+                f"📋 Doctors available in {dept.upper()}:\n\n{doctor_list}\n\n"
+                f"Reply with the number(s) to email (e.g. 1  or  1,3)\n"
+                f"Or type 'all' to notify everyone listed."
+            )
+
+        return self._ask(
+            sid, STAGE_NOTIFY_ASK,
+            "Please reply with 'yes' to send an email, or 'no' to skip."
+        )
+
+    def _handle_notify_pick_doctor(self, sid, session, msg):
+        """Stage: user picks which doctor(s) to email."""
+        data    = session["data"]
+        doctors = data.get("_doctors", [])
+        answer  = msg.lower().strip()
+
+        if not doctors:
+            session["stage"] = STAGE_DONE
+            return self._success(
+                {"session_id": sid, "email_sent": False},
+                data.get("_success_msg", "Admission complete."),
+            )
+
+        # Parse selection
+        selected: list[dict] = []
+        if answer == "all":
+            selected = doctors
+        else:
+            for token in answer.replace(" ", "").split(","):
+                try:
+                    idx = int(token) - 1
+                    if 0 <= idx < len(doctors):
+                        selected.append(doctors[idx])
+                except ValueError:
+                    pass
+
+        if not selected:
+            return self._ask(
+                sid, STAGE_NOTIFY_PICK_DOCTOR,
+                f"Invalid selection. Please reply with a number (1–{len(doctors)}), "
+                f"comma-separated numbers, or 'all'."
+            )
+
+        # Collect personal emails
+        emails = [
+            d.get("contact_email") or d.get("email")
+            for d in selected
+            if d.get("contact_email") or d.get("email")
+        ]
+
+        # Send emails + save DB notifications for each selected doctor
+        sent_to: list[str] = []
+        try:
+            from app.services.notification_service import send_admission_email, notify_one
+            sent_to = send_admission_email(
+                admission_id   = data.get("_admission_id", "N/A"),
+                patient_name   = data.get("full_name", "Patient"),
+                department     = data.get("department", ""),
+                acuity_score   = data.get("acuity_score", 1),
+                chief_complaint= data.get("chief_complaint", ""),
+                recipient_emails = emails,
+                admitted_by_role = session.get("user_role", "staff"),
+            )
+            # Also save DB notification for each selected doctor → Realtime delivery
+            admission_id = data.get("_admission_id", "ADM")
+            acuity = data.get("acuity_score", 1)
+            for doc in selected:
+                doc_id = doc.get("id")
+                if doc_id:
+                    notify_one(
+                        recipient_id=doc_id,
+                        title=f"New Patient Admission — {data.get('department', '').upper()}",
+                        description=(
+                            f"A new patient has been admitted. "
+                            f"Admission ID: {admission_id}. "
+                            f"Acuity: {acuity}/10. "
+                            f"Complaint: {data.get('chief_complaint', 'N/A')}"
+                        ),
+                        severity="critical" if acuity >= 8 else "high",
+                        category="admission",
+                        patient_id=data.get("_patient_id"),
+                        source_event_id=f"ADM:{admission_id}:{doc_id}",
+                        send_email_flag=False,  # email already sent via send_admission_email above
+                    )
+        except Exception as e:
+            logger.error("[AdmissionAgent] email/notify dispatch failed: %s", e)
+
+        session["stage"] = STAGE_DONE
+        names = ", ".join(d.get("full_name", "Doctor") for d in selected)
+        email_line = (
+            f"\n\n📧 Email notification sent to: {names}"
+            if sent_to else
+            f"\n\n⚠️ Email could not be sent (SMTP issue). Dashboard notification dispatched instead."
+        )
+        return self._success(
+            {
+                "session_id":   sid,
+                "admission_id": data.get("_admission_id"),
+                "patient_id":   data.get("_patient_id"),
+                "encounter_id": data.get("_encounter_id"),
+                "email_sent":   bool(sent_to),
+                "emails_sent_to": sent_to,
+            },
+            data.get("_success_msg", "Admission complete.") + email_line,
+        )
 
     # ── Utilities ────────────────────────────────────────────────────────────
 
