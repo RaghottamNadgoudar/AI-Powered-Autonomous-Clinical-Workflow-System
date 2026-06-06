@@ -106,8 +106,9 @@ def _get_depts_for_role(role: str) -> list[str]:
             return sorted({s for s, t in db_map.items() if t == "billing"})
         if role_lower == "admin":
             return sorted({s for s, t in db_map.items() if t in ("admin", "clinical")})
-        # doctor / nurse / receptionist / dept_head → clinical only
-        return sorted({s for s, t in db_map.items() if t == "clinical"})
+        # doctor / nurse / receptionist / dept_head → clinical departments
+        # Also accept 'general' as a synonym for any dept not yet tagged 'clinical'
+        return sorted({s for s, t in db_map.items() if t in ("clinical", "general")})
 
     # Fallback to static defaults only if DB fails entirely
     if role_lower in ("board", "cmo"):
@@ -617,6 +618,7 @@ class HRAgent(BaseAgent):
             "department": data["department"],
             "hashed_password": hash_password(temp_password),
             "employee_id": emp_id,
+            "contact_email": contact_email,
             "created_by": created_by,
             "is_active": True,
             "must_change_password": True,  # Force password change on first login
