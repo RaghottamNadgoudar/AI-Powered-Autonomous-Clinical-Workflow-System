@@ -26,6 +26,7 @@ from app.agents.dynamic_dept_agent import load_dynamic_dept_agents
 from app.api.routes import hr as hr_routes
 from app.api.routes import config as config_routes
 from app.api.routes import emergency_overrides
+from app.api.routes import notifications as notification_routes
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +196,7 @@ from app.api.routes import billing_forms as billing_form_routes
 app.include_router(billing_form_routes.router,       tags=["Billing Forms"])
 from app.api.routes import pharmacy as pharmacy_routes
 app.include_router(pharmacy_routes.router,           prefix="/api/pharmacy", tags=["Pharmacy"])
+app.include_router(notification_routes.router,       tags=["Notifications"])
 
 
 @app.get("/", tags=["Root"])
