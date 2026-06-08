@@ -380,5 +380,70 @@ $$;
 GRANT EXECUTE ON FUNCTION public.execute_select_query(TEXT) TO anon, authenticated, service_role;
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- 5.10: Notifications
+--
+-- In-app + email notification inbox.  Every staff member has rows here.
+-- Supabase Realtime broadcasts INSERT events so the frontend receives
+-- notifications instantly without polling.
+--
+-- Dedup:  (recipient_id, source_event_id) must be unique (when source_event_id
+--          is not NULL) — prevents double-inserts for the same clinical event.
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.notifications (
+    id               UUID        DEFAULT gen_random_uuid() PRIMARY KEY,
+
+    -- Addressing
+    recipient_id     UUID        NOT NULL,          -- FK → users.id
+    sender_id        UUID,                           -- NULL = system-generated
+
+    -- Content
+    severity         TEXT        NOT NULL DEFAULT 'medium'
+                                 CHECK (severity IN ('low','medium','high','critical')),
+    category         TEXT        NOT NULL DEFAULT 'system'
+                                 CHECK (category IN ('admission','billing','emergency',
+                                                     'custom_message','system','pharmacy')),
+    title            TEXT        NOT NULL,
+    description      TEXT        NOT NULL DEFAULT '',
+
+    -- Context (optional)
+    department       TEXT,
+    patient_id       TEXT,
+
+    -- Dedup key  (e.g. "ADM:<admission_id>:<doctor_id>")
+    source_event_id  TEXT,
+
+    -- State
+    acknowledged     BOOLEAN     NOT NULL DEFAULT FALSE,
+    email_sent       BOOLEAN     NOT NULL DEFAULT FALSE,
+
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Dedup unique constraint: one row per (recipient, source_event) pair
+ALTER TABLE public.notifications
+    DROP CONSTRAINT IF EXISTS uq_notifications_dedup;
+ALTER TABLE public.notifications
+    ADD CONSTRAINT uq_notifications_dedup
+    UNIQUE (recipient_id, source_event_id);
+
+-- Indexes
+CREATE INDEX IF NOT EXISTS idx_notifications_recipient
+    ON public.notifications (recipient_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread
+    ON public.notifications (recipient_id, acknowledged)
+    WHERE acknowledged = FALSE;
+
+-- Permissions (fully open — backend uses custom JWT, not Supabase Auth)
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON public.notifications TO anon, authenticated, service_role;
+
+-- RLS: keep disabled (or use open policy) so custom JWT tokens can read/write
+ALTER TABLE public.notifications DISABLE ROW LEVEL SECURITY;
+
+-- Supabase Realtime: broadcast INSERT events to subscribed frontend clients
+ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- DONE — Minimal wizard-ready schema
 -- ─────────────────────────────────────────────────────────────────────────────
