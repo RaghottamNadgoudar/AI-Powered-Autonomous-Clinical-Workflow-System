@@ -476,6 +476,7 @@ ROLE_PERMISSIONS: dict[HospitalRole, set] = {
         "read:patient_directory",
         "write:claim_submit",
         "write:prior_auth",
+        "write:payment_post",
         "read:billing_reports",
     },
     HospitalRole.BILLING_ADMIN: {

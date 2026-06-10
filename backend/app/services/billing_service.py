@@ -76,6 +76,27 @@ class BillingService:
         if not res.data:
             raise RuntimeError(f"Failed to add line item to encounter {encounter_id}")
         logger.info("[BillingService] Added %s %s ($%.2f) to %s", code_type, code, fee, encounter_id)
+
+        # ── Notify billing staff of new charge (global, service-layer trigger) ─
+        try:
+            from app.services.notification_service import notify_department
+            notify_department(
+                department="billing",
+                title=f"New Charge Posted — {encounter_id}",
+                description=(
+                    f"A charge of ${round(float(fee), 2):.2f} was added to encounter {encounter_id}. "
+                    f"Code: {code_type.upper()} {code} — {code_text}. "
+                    f"Units: {max(1, int(units))}. Review and generate invoice when ready."
+                ),
+                severity="medium",
+                category="billing",
+                patient_id=patient_id,
+                source_event_id_prefix=f"CHG:{encounter_id}:{code}",
+                roles=["billing_staff", "billing_admin"],
+            )
+        except Exception as _notif_err:
+            logger.warning("[BillingService] Charge notification failed (non-fatal): %s", _notif_err)
+
         return res.data[0]
 
     def get_line_items(self, encounter_id: str) -> list:
