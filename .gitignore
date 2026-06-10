@@ -68,4 +68,4 @@ backend/scripts/check_insurance.py
 backend/scripts/check_pharmacy_schema.py
 backend/scripts/seed_billing_dept.py
 backend/scripts/sync_patient_insurance.py
-Documentation\TEAM_CONTRIBUTIONS.md
+Documentation/TEAM_CONTRIBUTIONS.md
